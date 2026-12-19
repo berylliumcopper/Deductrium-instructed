@@ -1,3 +1,4 @@
+import {sectionForLine} from '../curriculum.mjs';
 import { sections as foundations } from './tt-sections.mjs';
 import { spaceSections } from './tt-spaces.mjs';
 import { basics } from './tt-basics.mjs';
@@ -13,15 +14,14 @@ export const sections = [...foundations, ...spaceSections];
 const cases = new Map();
 const sectionsById = new Map(sections.map(section => [section.id, section]));
 for (const collection of [basics, computation, homotopy, higher, counting]) {
-    for (const [slug, table] of Object.entries(collection)) {
+    for (const table of Object.values(collection)) {
         for (const row of table.trim().split('\n')) {
             const [lines, title, reading, hint, detail] = row.split('|');
             if (!detail) throw new Error('类型教材缺少分步说明：' + row);
             for (const key of lines.split(',')) {
                 const line = Number(key);
                 if (cases.has(line)) throw new Error('类型教材重复题：' + line);
-                // Symmetry of equivalence introduces the universe and univalence unit.
-                const section = line === 1423 ? 'tt-univalence' : 'tt-' + slug;
+                const section = sectionForLine.get(line);
                 const unit = sectionsById.get(section);
                 if (!unit) throw new Error('类型教材缺少小节：' + section);
                 const prompt=prompts.get(line);
@@ -41,13 +41,13 @@ function extend(line, ...steps) {
 }
 
 extend(849,
-    ['填写剩下的 b','f x 的类型是 b→c。谁能给出所缺的 b？','把 x:a 交给 g:a→b，得到 g x:b。因此 f x (g x) 的类型就是 c。']);
+    ['检查应用的括号','为什么写成 f x g x 时，工作台会在 g 处报错？','应用向左结合。f x 等的是一个 b，g 却是 a→b 的函数。给 g x 加上括号，才会把算出的 b 作为整体交给 f x。']);
 extend(1038,
     ['零分支','先对第一个分支单独提交证据。','add 0 0 由右零计算为 0。当前目标等同于 0=0，rfl 可完成这一支。'],
-    ['后继分支','现在只寻找把较小等式提升一步的函数。','设 ih:add 0 k=k。作用同一函数 succ，得 ap succ ih : succ(add 0 k)=succ k。左端与归纳目标中的 add 0 (succ k) 定义相等。']);
+    ['后继分支','归纳假设的端点和后继分支的端点相差几层 succ？','完成「后继保持相等」后，可以写 ap succ ih。若还没有 ap，可用 ind_eq 对 ih:eq (add 0 k) k 归纳，返回类型取 eq (succ (add 0 k)) (succ y)，其中 y 是可变终点。']);
 extend(1067,
     ['求出新的一半','先给 Σ 的第一项，随后检查剩下的等式。','若旧证据解出 (y,p)，请选择 succ y。新目标会化为 succ(succ(double y))=succ(succ x)。'],
-    ['把旧等式移到新目标','你需要重复作用哪个函数？','先构造 ap succ p，检查其端点；再作用一次 succ。这样每一步都能单独进行类型检查。']);
+    ['把旧等式移到新目标','你需要重复作用哪个函数？','完成「后继保持相等」后，可先构造 ap succ p，检查两端，再用 ap succ 作用一次。第二次接收的是第一次得到的路径。']);
 extend(1103,
     ['用深度编码','子树函数的定义域是 True，哪个参数能取出唯一的子树？','叶节点给 0。单孩子分支把 true 交给孩子函数，取出那棵子树，再把它的递归结果加一。'],
     ['反向解码','让自然数归纳的返回类型恒为 NW。','零对应一片叶子。后继对应只有一棵子树的节点，子树函数恒取递归得到的那棵树。检查两种节点的深度各是多少。']);
@@ -85,7 +85,7 @@ extend(1044,
     ['选归纳器的返回类型','自然数 n 在返回类型中出现了几次？','令 C(n)=(ftr n)→U，使旧结果 r 接受的恰好是较小一级函数。'],
     ['只看后继一行','新参数 x 的类型是 True→ftr n。','先为每个 a:True 计算 x a，结果可交给 r。写出 Πa:True,r (x a) 后检查 n=1 处是否恢复题面所给的类型。']);
 extend(1075,
-    ['由半数证明偶性','得到 y 和 p:double y=x 后先处理 y。','对 y 归纳证明 Even(double y)，零支用 even0，后继支用 evenss。沿 p 将结果传输到 Even x。'],
+    ['由半数证明偶性','得到 y 和 p:double y=x 后先处理 y。','「任意数的双倍为偶数」给出了 Even (double y) 的证明。对 p 作路径归纳，让返回类型是终点处的偶数证据，便得到 Even x。'],
     ['找回原来的半数','试着先比较 (y,refl(double y)) 与把标准偶数证据拆开后得到的那一对。','对 y 归纳。后继步让配对函数把半数加一，也把等式的两端加二。有了自反情形，再对 p:double y=x 作路径归纳，就能处理任意 (y,p)。']);
 extend(1106,
     ['列表到树','先列 nil 对应的标签，以及 cons x 携带的标签。','叶子选 inl true，没有子树位置。cons x 选 inr x，在 True 的唯一位置放入由表尾递归得到的子树。'],

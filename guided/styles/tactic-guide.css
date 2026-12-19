@@ -34,11 +34,12 @@
 .tactic-goal code{display:block;font-size:1.06rem;margin:.17rem 0;color:var(--ink,#173d32)}
 .tactic-why{margin:.85rem 0}
 .tactic-view .tactic-snippet{background:var(--dark-raised,#fff8e8);border:1px solid var(--line)}
-.tactic-view .tactic-snippet code{font-weight:600;color:var(--ink,#674016)}
+.tactic-view .tactic-snippet code{font-weight:600;color:var(--amber,#674016)}
 .tactic-pending{border-top:1px solid var(--line);margin-top:1.2em;padding-top:.7em;font-size:.82rem;color:var(--soft,#54675a)}
 .tactic-pending>div{margin-top:.45rem;align-items:baseline}
 .tactic-pending button{flex-shrink:0;max-width:44%;text-align:left;border:0;padding:.1rem 0;color:var(--green);text-decoration:underline;text-underline-offset:.22em}
 .tactic-pending code{font-size:.86rem}
+html[data-theme=dark] .tactic-bar button:disabled{color:var(--soft);background:var(--wash);opacity:1}
 @container (max-width:620px){
     .tactic-body{display:block}
     .tactic-start,.tactic-detail{padding:.68rem .75rem}
@@ -50,8 +51,6 @@
     .tactic-bar{gap:.25em}
     .tactic-bar button{padding-inline:.45em}
 }
-html[data-theme=dark] #solution .tactic-recipe button.tactic-step[aria-current]{background:var(--green);color:var(--paper)}
-html[data-theme=dark] #solution .tactic-recipe button.tactic-step[aria-current] code{color:inherit;background:transparent}
 @container (max-width:480px){
     .tactic-rail{display:grid;grid-template-columns:repeat(auto-fit,minmax(2rem,1fr));gap:.24rem}
     .tactic-step{width:100%;max-width:none;justify-content:center;padding:.28em 0}

@@ -10,21 +10,22 @@
 <body>
 <header class="mast">
   <a class="brand" href="#book" aria-label="回到当前书页"><span class="logo" aria-hidden="true">∴</span> Deductrium</a>
-  <span class="subtitle">形式证明研习手册</span>
-  <div class="header-actions"><button id="mobile-pane">证明台</button><button id="open-index" aria-expanded="false" aria-controls="library-dialog"><span aria-hidden="true">☰</span> 目录与检索</button><button id="open-save">存档与设置</button></div>
-  <button id="wallet" type="button" aria-live="polite" title="查看各章的推理素花费" aria-controls="unlock-sheet">当前推理素：—</button>
+  <input type="search" id="search" placeholder="搜题目、定理、术语或解锁方式" aria-label="搜索全书" aria-controls="search-dialog" aria-expanded="false" autocomplete="off">
+  <div class="header-actions"><button id="mobile-pane">证明台</button><button id="open-index" aria-expanded="false" aria-controls="library-dialog"><span aria-hidden="true">☰</span> 目录</button><button id="open-save">存档与设置</button></div>
+  <span id="wallet" aria-live="polite">推理素 —</span>
 </header>
 <main>
   <div class="reader-shell"><div id="splitter" role="separator" aria-orientation="vertical" tabindex="0" aria-label="教材宽度" aria-valuemin="22" aria-valuemax="46" aria-valuenow="33" title="拖动调整教材宽度，双击恢复"></div><section class="book-pane" id="book" aria-label="电子教材">
-    <nav class="page-bar"><button id="chapter-link">研习手册</button><span class="slash">/</span><span id="crumb">序章</span><a id="guide-link" href="guide.html" target="_blank" rel="opener">逐题攻略</a><button class="bookmark" id="bookmark" title="收藏本节" aria-label="收藏本节">☆</button></nav>
+    <nav class="page-bar"><button id="chapter-link" aria-expanded="false" aria-controls="library-dialog" title="展开目录">研习手册 ▾</button><span class="slash">/</span><span id="crumb">序章</span><a id="guide-link" href="guide.html" target="_blank" rel="opener">逐题攻略</a><button id="open-favorites" aria-expanded="false" aria-controls="library-dialog">收藏夹</button></nav>
     <article id="page" tabindex="-1"><p>正在打开本地教材…</p></article>
   </section>
-  <aside id="library-dialog" class="side-sheet" aria-label="目录与检索" hidden><header><h2>目录与检索</h2><button class="close" aria-label="关闭目录">×</button></header>
-  <input type="search" id="search" placeholder="搜索小节、题名、原式或规则…" aria-label="搜索全书">
-  <div class="filters" id="filters"><button data-filter="toc" aria-pressed="true">目录</button><button data-filter="pending">未通过</button><button data-filter="open">可练习</button><button data-filter="saved">已收藏</button><button data-filter="recent">最近做过</button><button data-filter="hints">难点索引</button></div><div id="index-results"></div>
+  <aside id="library-dialog" class="side-sheet" aria-labelledby="index-title" hidden><header><h2 id="index-title">目录</h2><button class="close" aria-label="关闭">×</button></header>
+  <div class="filters" id="filters"><button data-filter="toc" aria-pressed="true">目录</button><button data-filter="pending">未通过</button><button data-filter="open">可练习</button><button data-filter="saved">收藏夹</button><button data-filter="recent">最近做过</button></div><div id="index-results"></div>
 </aside>
-<aside id="tools-dialog" class="side-sheet" aria-label="定理与术语速查" hidden><header><h2>定理、规则与术语速查</h2><button class="close" aria-label="关闭速查">×</button></header>
-  <input type="search" id="tool-search" placeholder="定理、术语、中英文名称或公式" aria-label="搜索定理与术语">
+<aside id="search-dialog" class="side-sheet" aria-label="全书检索" hidden><header><h2>全书检索</h2><button class="close" aria-label="关闭检索">×</button></header>
+  <nav id="search-tabs" class="filters" aria-label="检索范围"><button data-search="all">综合</button><button data-search="questions">题目</button><button data-search="tools">定理与术语</button><button data-search="routes">解锁方式</button><button data-search="hints">难点</button></nav>
+  <div id="search-overview"></div><div id="question-results"></div>
+  <section id="tools-dialog" aria-label="定理、规则与术语">
   <div id="tool-categories" class="filters" role="group" aria-label="速查分类">
     <button data-category="all" aria-pressed="true">全部</button>
     <button data-category="assistant" aria-pressed="false">证明助手</button>
@@ -34,18 +35,17 @@
     <button data-category="packs" aria-pressed="false">定理包</button>
     <button data-category="terms" aria-pressed="false">术语</button>
   </div>
-  <button id="see-unlocks" class="anchor-btn">查找工具的解锁方法</button><button id="see-packs" class="anchor-btn">查看定理包与解锁条件</button>
   <small id="tool-count" role="status"></small><div id="tool-results"></div>
-</aside>
-<aside id="unlock-sheet" class="side-sheet" aria-label="解锁路线" hidden><header><h2>解锁路线</h2><button class="close" aria-label="返回书页">×</button></header>
-  <nav id="route-tabs" class="filters" aria-label="解锁路线分类"><button data-mode="all" aria-pressed="true">全部解锁</button><button data-mode="constructions" aria-pressed="false">构造与记号</button><button data-mode="costs" aria-pressed="false">推理素花费</button></nav>
-  <input type="search" id="unlock-search" placeholder="查定义、公理、规则或题名" aria-label="搜索解锁路线">
+  </section>
+  <section id="unlock-sheet" aria-label="解锁路线">
+  <nav id="route-tabs" class="filters" aria-label="解锁路线分类"><button data-mode="all" aria-pressed="true">全部解锁</button><button data-mode="constructions" aria-pressed="false">构造与记号</button></nav>
   <label id="route-chapter-label" hidden>章节 <select id="route-chapter" aria-label="按章节筛选解锁路线"><option value="">全书</option></select></label>
   <label id="route-kind-label" hidden>题目作用 <select id="route-kind" aria-label="按题目作用筛选"><option value="">全部</option><option value="named">先证构造，再给记号</option></select></label>
-  <div id="unlock-routes"></div></aside>
+  <div id="unlock-routes"></div></section>
+</aside>
 <aside id="pack-sheet" class="side-sheet" aria-label="定理包" hidden><header><h2>定理包</h2><button class="close" aria-label="返回书页">×</button></header><div id="pack-content"></div></aside>
 <aside id="hint-sheet" class="side-sheet" aria-label="本题提示" hidden><header><h2>本题提示</h2><button class="close" aria-label="返回书页">×</button></header><div id="hint-pane"></div></aside>
-<aside id="statement-sheet" class="side-sheet" aria-label="完整题面" hidden><header><h2>完整题面</h2><button class="close" aria-label="返回书页">×</button></header><div id="full-statement"></div></aside>
+<aside id="statement-sheet" class="side-sheet" aria-label="题目详情" hidden><header><h2>题目详情</h2><button class="close" aria-label="返回书页">×</button></header><div id="full-statement"></div></aside>
 <aside id="challenge-sheet" class="side-sheet" aria-label="探索题说明" hidden><header><h2>探索题</h2><button class="close" aria-label="返回书页">×</button></header><div id="challenge-content"></div></aside>
 </div>
   <section class="desk" aria-label="证明工作台">

@@ -1,3 +1,4 @@
+import {hasProofWork,sameProof} from './question-drafts.js';
 import {ASTMgr} from './fs/astmgr.js';
 import {SavesParser} from './fs/savesparser.js';
 import {stageRules,publishRules,replayRow,replayInline,saveOrigins,attachOrigins} from './fs/proof-scope.js';
@@ -10,7 +11,7 @@ const button=(label,click)=>{const b=document.createElement('button');b.type='bu
 // The active sheet lives in FormalSystem.propositions. All other sheets are
 // ordinary save records. Switching sheets does not replay a macro or add a rule.
 export class ClassicSheets {
-    constructor(gui,saved,changed){
+    constructor(gui,saved,changed,sheetReader){
         this.gui=gui;this.changed=changed;this.prior=saved;
         this.nav=document.getElementById('classic-sheets');
         const book=saved?.classic;
@@ -24,10 +25,35 @@ export class ClassicSheets {
         }
         this.sheets[this.current].rows=rows;
         this.restoreShelf(book?.decimals);
+        if(!book?.notebookImported&&saved?.notebook)this.prependNotebook(saved.notebook,sheetReader);
         this.restoreTables();
         this.targets=new Map();
         this.installBatchInput();
         this.render();
+    }
+    prependNotebook(notebook,sheetReader){
+        const old=notebook.s.sheets;
+        if(!old.some(s=>s.cmds.replace(/[;\s]/g,'')))return;
+        let read;
+        try{read=sheetReader?.(notebook,this.gui);}catch{/* Retain the commands in their own tabs. */}
+        const restored=[];
+        for(const [index,{cmds,name}] of old.entries()){
+            if(!cmds.replace(/[;\s]/g,''))continue;
+            const id=notebook.sheetIds?.[index];
+            const sheet={
+                id:typeof id==='string'&&id&&![...this.sheets,...restored].some(s=>s.id===id)?id:newId(),
+                name:name.trim().replace(/^\*\*(.+)\*\*$/,'$1')||'表 '+(index+1),
+                input:'',rows:[],notebookIndex:index
+            };
+            try{
+                const rows=read?.(cmds);
+                if(rows?.length){this.replayDraft(rows,sheet.name);sheet.rows=rows;}
+            }catch{/* An incompatible sheet must not discard the other sheets. */}
+            if(!sheet.rows.length)sheet.originalCommands=cmds;
+            restored.push(sheet);
+        }
+        this.sheets.unshift(...restored);
+        this.current+=restored.length;
     }
     // The save format records a generated rule by its shelf name. Indexing
     // a formula for search never installs it in the live proof environment.
@@ -171,7 +197,8 @@ export class ClassicSheets {
     save(){
         this.capture();
         return {...(this.prior?.notebook?{notebook:this.prior.notebook}:{}),active:true,
-            classic:{index:this.current,sheets:structuredClone(this.sheets),decimals:this.decimalKinds()}};
+            classic:{index:this.current,sheets:structuredClone(this.sheets),decimals:this.decimalKinds(),
+                ...(this.prior?.notebook?{notebookImported:true}:{})}};
     }
     captureDraft(){
         const draft={classic:true,...structuredClone(this.capture())};
@@ -206,26 +233,37 @@ export class ClassicSheets {
         return trial;
     }
     resumeDraft(draft,protect=false){
-        if(!Array.isArray(draft.rows))throw Error('这份草稿使用了另一种命令格式，请从存档中的历史推理表查看原文。');
+        if(!Array.isArray(draft.rows))throw Error('这份草稿使用旧格式。请在推理表栏前面的表中查找相应命令。');
+        if(!hasProofWork(draft))return {skipped:true};
         const trial=this.replayDraft(draft.rows,'草稿',draft.inline);
         this.capture();
         let i=this.sheets.findIndex(s=>s.id===draft.id);
         const prior=this.sheets[i];
-        const contents=s=>JSON.stringify([s.rows,s.input||'',s.pending??[],s.inline??[]]);
-        const separate=!!(protect&&prior&&(prior.rows.length||prior.input||prior.pending)&&contents(prior)!==contents(draft));
+        const separate=!!(protect&&prior&&hasProofWork(prior)&&!sameProof(prior,draft));
         if(separate){
             // A backup from an earlier version may still point at the
             // original tab after a previous restore created a private copy.
-            i=contents(this.sheets[this.current])===contents(draft)?this.current:-1;
+            i=sameProof(this.sheets[this.current],draft)?this.current:-1;
+        }
+        // Older question drafts have no sheet ID. Reuse their existing copy
+        // on the first visit and send its stable ID back to the book.
+        if(!draft.id){
+            const matches=s=>!this.invalid.has(s)&&!s.originalCommands&&sameProof(s,draft);
+            i=matches(this.sheets[this.current])?this.current:this.sheets.findIndex(matches);
+            if(i>=0){
+                this.switchTo(i);
+                const {id,name}=this.sheets[i];
+                return {id,name};
+            }
         }
         const create=i<0||this.invalid.has(this.sheets[i]);
         if(create){
-            let name=draft.name||'恢复的草稿';
+            let name=draft.name||'推理表 '+(this.sheets.length+1);
             if(separate){
-                const base=name.replace(/(?:（草稿(?: \d+)?）)+$/,'');
+                const base=name.replace(/(?:（(?:草稿|副本)(?: \d+)?）)+$/,'');
                 const used=new Set(this.sheets.map(s=>s.name));
-                name=base+'（草稿）';
-                for(let n=2;used.has(name);n++)name=base+'（草稿 '+n+'）';
+                name=base+'（副本）';
+                for(let n=2;used.has(name);n++)name=base+'（副本 '+n+'）';
             }
             i=this.sheets.length;this.sheets.push({id:newId(),name});
         }
@@ -265,10 +303,20 @@ export class ClassicSheets {
         }
         this.capture();this.activate(i);this.changed();
     }
+    refreshActions(){
+        if(!this.copyButton)return;
+        const {cmd,actionInput}=this.gui;
+        // capture() excludes the read-only expansion prompt from a copy.
+        const viewing=cmd.cmdBuffer[0]==='entr';
+        this.copyButton.hidden=!this.sheets[this.current].originalCommands&&
+            !hasProofWork({rows:this.gui.getProps(),input:viewing?'':actionInput.value,pending:viewing?[]:cmd.cmdBuffer});
+    }
     add(copy=false,index=this.current){
         this.capture();
         if(copy&&this.invalid.has(this.sheets[index]))return this.switchTo(index);
-        const src=this.sheets[index],item=copy?{...structuredClone(src),id:newId(),name:src.name+' 副本'}:
+        const src=this.sheets[index];
+        if(copy&&!hasProofWork(src)&&!src.originalCommands)return;
+        const item=copy?{...structuredClone(src),id:newId(),name:src.name+' 副本'}:
             {id:newId(),name:'推理表 '+(this.sheets.length+1),rows:[],input:''};
         this.sheets.push(item);this.activate(this.sheets.length-1);this.changed();
     }
@@ -291,32 +339,37 @@ export class ClassicSheets {
         const rename=()=>{
             const input=document.createElement('input');input.setAttribute('aria-label','推理表名称');input.value=active.name;
             const target=tabs.querySelector('[aria-selected=true]');target.replaceWith(input);input.focus();input.select();
-            let done=false;const finish=commit=>{if(done)return;done=true;if(commit&&input.value.trim()){active.name=input.value.trim();this.changed();}this.render();};
+            let done=false;const finish=commit=>{if(done)return;done=true;if(commit&&input.value.trim()){active.name=input.value.trim();active.userNamed=true;this.changed();}this.render();};
             input.onkeydown=e=>{if(['Enter','Escape'].includes(e.key)){e.preventDefault();e.stopPropagation();finish(e.key==='Enter');}};
             input.onblur=()=>finish(true);
         };
         const add=button('＋',()=>this.add());add.setAttribute('aria-label','新建推理表');add.title='新建推理表；把表签拖到这里可复制';
         drop(add,i=>this.add(true,i));
-        nav.append(tabs,add,button('复制表',()=>this.add(true)),button('改名',rename));
+        nav.append(tabs,add,button('改名',rename));
         if(this.sheets.length>1)nav.append(button('关闭表',()=>{
-            if(this.capture().rows.length&&!confirm('关闭「'+active.name+'」并移除其中的证明行？'))return;
+            if((hasProofWork(this.capture())||active.originalCommands)&&!confirm('关闭「'+active.name+'」并移除其中的内容？'))return;
             this.sheets.splice(this.current,1);
             const next=this.sheets.findIndex((sheet,i)=>i>=this.current&&!this.invalid.has(sheet));
             const fallback=next>=0?next:this.sheets.findIndex(sheet=>!this.invalid.has(sheet));
             if(fallback<0)this.sheets.push({id:newId(),name:'空白推理表',input:'',rows:[]});
             this.activate(fallback<0?this.sheets.length-1:fallback);this.changed();}));
+        this.copyButton=button('复制表',()=>this.add(true));
+        nav.append(this.copyButton);
+        this.refreshActions();
         for(const [sheet,why] of this.invalid){
             const details=document.createElement('details'),summary=document.createElement('summary'),pre=document.createElement('pre');
             summary.textContent=why+' 查看原文';
             pre.textContent=JSON.stringify(sheet.rows,null,2);
             details.append(summary,pre);nav.append(details);
         }
-        const old=this.prior?.notebook?.s?.sheets;
-        if(old?.length){
-            const box=document.createElement('details'),label=document.createElement('summary');
-            label.textContent='历史推理表原文';box.append(label);
-            for(const sheet of old){const heading=document.createElement('strong'),pre=document.createElement('pre');heading.textContent=sheet.name;pre.textContent=sheet.cmds;box.append(heading,pre);}
-            nav.append(box);
+        document.getElementById('sheet-original')?.remove();
+        if(active.originalCommands){
+            const box=document.createElement('div'),pre=document.createElement('pre');
+            box.id='sheet-original';
+            box.textContent='这张表的旧命令未能通过当前规则复核。下方保留原文，未计入证明。';
+            pre.textContent=active.originalCommands.split(';').join('\n');
+            box.append(pre);
+            document.getElementById('prop-list').before(box);
         }
     }
     fillLine(text){

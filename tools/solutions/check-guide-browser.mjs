@@ -86,14 +86,47 @@ try{
                 if(section.commands.length>(longest?.commands.length||0))longest={line,part,commands:section.commands,groups:section.groups};
             }
         }
-        return {missing,order:g.order,numbered:g.route.steps.length,longest,unused:[...unused],passageCount,splitTables,commands};
+        return {missing,order:g.order,longest,unused:[...unused],passageCount,splitTables,commands};
     });
     assert.deepEqual(graph.unused,[],'逐表核对连续攻略中的分段编号');
     console.log('核对 '+graph.commands+' 条命令、'+graph.passageCount+' 段说明，含 '+graph.splitTables+' 张超过 20 条命令的表。');
     assert.deepEqual(graph.missing,[],'每个引理名都应指向先前可见的定义');
     assert.deepEqual(await page.locator('#index a').evaluateAll(links=>links.map(a=>Number(a.hash.slice(3)))),graph.order);
-    assert.deepEqual(await page.locator('#index .step-number').allTextContents(),
-        Array.from({length:graph.numbered},(_,i)=>String(i+1)));
+    assert.equal(await page.locator('#index .step-number').count(),0);
+    await page.goto('http://guide.test/guide.html#q-559');
+    await page.locator('.return[href="index.html#q-559"]').waitFor();
+    const studentSources=await page.evaluate(()=>{
+        const titles=new Map([...document.querySelectorAll('#index a')].map(a=>[a.hash,a.textContent]));
+        const links=[...document.querySelectorAll('.course-gates a,.notebook .sources > li > a,.keep-notes li > a')]
+            .filter(a=>/^#q-\d+$/.test(a.hash));
+        return links.map(a=>({text:a.textContent,title:titles.get(a.hash),hash:a.hash}));
+    });
+    assert(studentSources.some(({hash})=>hash==='#q-555'),'像集记号的取得条件应链接到笛卡尔积练习');
+    for(const {text,title} of studentSources)assert.equal(text,title,'攻略来源应显示题名');
+    assert.match(await page.locator('.course-gates').textContent(),/像集记号/);
+    assert.doesNotMatch(await page.locator('.course-gates').textContent(),/d\{\|@\}|教材\s*\d+|第\s*\d+\s*题/);
+    assert.doesNotMatch(await page.locator('.location').textContent(),/第\s*\d+\s*(?:\/|题)/);
+    assert(!await page.locator('.course-gates code').count(),'工具名称区域不显示存档标识');
+    await page.locator('.proof-tables').evaluate(table=>table.open=true);
+    await page.locator('.proof-part').last().evaluate(table=>table.open=true);
+    const imagePassage=page.locator('.passage-why').filter({hasText:'发放的 d{|@}'});
+    await imagePassage.waitFor();
+    const productTitle=await page.locator('#index a[href="#q-555"]').textContent();
+    assert((await imagePassage.textContent()).includes(productTitle));
+    assert.doesNotMatch(await imagePassage.textContent(),/\b555\b/);
+    const coordinatesTitle=await page.locator('#solution h1').textContent();
+    for(const [line,rule] of [[564,'book559L5'],[565,'book559L10']]){
+        await page.goto('http://guide.test/guide.html#q-'+line);
+        await page.locator('.return[href="index.html#q-'+line+'"]').waitFor();
+        const passage=page.locator('.passage-why').filter({hasText:rule});
+        await passage.waitFor();
+        assert.doesNotMatch(await passage.textContent(),/\b559\s*的/);
+        const source=passage.getByRole('link',{name:coordinatesTitle,exact:true});
+        assert.equal(await source.getAttribute('href'),'#q-559');
+        assert.equal(await page.locator('[data-command="6"] .step-code').textContent(),'d '+rule+' 5');
+        await source.click();
+        await page.waitForURL('**/guide.html#q-559');
+    }
     await page.locator('#find').fill('Fin');
     assert((await page.locator('#index a').count())>0);
     assert((await page.locator('#index a').count())<594);
@@ -281,7 +314,7 @@ try{
         page.waitForEvent('download'),
         page.getByRole('button',{name:'下载本题分表命令'}).click()
     ]);
-    assert.equal(download.suggestedFilename(),'Deductrium-2855.txt');
+    assert.equal(download.suggestedFilename(),(await page.locator('#solution h1').textContent()).replace(/[<>:"/\\|?*]/g,'-')+'.txt');
     const stream=await download.createReadStream();
     const chunks=[];
     for await(const chunk of stream)chunks.push(chunk);

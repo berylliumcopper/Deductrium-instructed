@@ -1,3 +1,8 @@
+import {hasQuestionWork,migrateQuestionDrafts} from '../engine/question-drafts.js';
+import {unlockItems} from '../content/unlock-items.mjs';
+import {cardsByLine,cardForTool} from '../course/unlock-cards.mjs';
+import {lessonFlow} from '../course/lesson-flow.mjs';
+import {revisits} from '../course/revisits.mjs';
 import {sections as fsSections,lessonFor as fsLesson} from '../content/logic/fs.mjs';
 import {sections as ttSections,lessonFor as ttLesson} from '../content/types/tt.mjs';
 import {chapters,chapterIntros,kindLabel,newBook,buildLibrary} from '../course/library.mjs';
@@ -16,9 +21,9 @@ import {theoremPacks,packById,packsFor,packTerms} from '../course/pack-access.mj
 import {mass} from './mass.mjs';
 import {classicLemmaReading,sharedRuleLabel} from '../solutions/classic-lemma-readings.mjs';
 import {achievementRows,unlistedAchievements} from '../course/achievements.mjs';
-import {feeKind,tolls,tollsFor,rewardFor,hintStepsFor,compareFunding} from '../course/economy.mjs';
+import {gateReady,allTolls as tolls,tolls as regularTolls,tollsFor,directRewardsFor,rewardFor,hintStepsFor,compareFunding} from '../course/economy.mjs';
 import {nativeRewardGroups} from '../data/economy-map.mjs';
-import {courseRequirements,hasProofTool,proofUnlocks,requiredProofTools,visibleTools} from '../course/proof-unlocks.mjs';
+import {courseRequirements,hasProofTool,proofSources,meetsProof,requiredProofTools,visibleTools} from '../course/proof-unlocks.mjs';
 import {mulZAssistance,mulZMilestones} from '../content/types/mulz-assistance.mjs';
 import {constructions,constructionKinds,constructionsByLine,namesAfterProof,sourceLines} from '../content/constructions.mjs';
 import {questionStatement} from '../content/statements/statements.mjs';
@@ -27,7 +32,7 @@ const $=id=>document.getElementById(id), sections=[...fsSections,...ttSections];
 const proofTarget=q=>q&&(q.kind==='p'||q.kind==='d')?q.target:'';
 let library, requiredSources, book=newBook(), workState=null, timer, toastTimer, currentFilter='toc', searchLimit=40;
 let engineStatus={tools:[]},examples,examplesRequest,recentTools=[];
-const byLine=new Map(),rewardNames=new Map(),usesByTool=new Map();
+const byLine=new Map();
 let routeScope=null,routeMode='all';
 let onlyMissing=false,pendingKind='all',indexScope=null,activeSheet=null,sheetOpener=null,referenceIds=[];
 let referenceCategory='all';
@@ -59,11 +64,12 @@ function showSheet(id){
     hintsState(current()).open=id==='hint-sheet';
     renderTarget();queueSave();
   }
-  $('open-index').setAttribute('aria-expanded',String(id==='library-dialog'));
+  for(const key of ['open-index','chapter-link','open-favorites'])$(key).setAttribute('aria-expanded',String(id==='library-dialog'));
+  $('search').setAttribute('aria-expanded',String(id==='search-dialog'));
   if(id){
     focusDesk(false);mobilePane(false);
     $(id).scrollTop=0;
-    ($(id).querySelector('input[type=search]')||$(id).querySelector('.close')).focus({preventScroll:true});
+    if(id!=='search-dialog'||document.activeElement!==$('search'))$(id).querySelector('.close').focus({preventScroll:true});
   }
 }
 function closeSheet(restoreFocus=true){
@@ -166,11 +172,11 @@ window.addEventListener('pagehide',event=>{
   if(detail.state)saveOnExit(backup(detail.state));
 });
 const sec=()=>library.sectionMap.get(book.section), current=()=>library.byId.get(book.question);
-const isOpen=s=>library.isOpen(s,book);
+const isOpen=s=>library.isOpen(s,book,engineStatus.tools);
 const statusLabels={verified:'已验证',historical:'已通过（存档）',pending:'未通过'};
 function proofStatus(q){
   if(book.passed.includes(q.id))return 'verified';
-  return book.historical.includes(q.id)?'historical':'pending';
+  return book.historical.includes(q.id)||engineStatus.passed?.includes(q.id)?'historical':'pending';
 }
 const hasPassed=q=>proofStatus(q)!=='pending';
 function qTitle(q){return q.title||q.name||proofTarget(q)||q.target}
@@ -181,15 +187,22 @@ function blocked(section){
     if(!s||isOpen(s)||seen.has(s.id))return;
     seen.add(s.id);
     for(const id of library.prerequisites.get(s.id)||[]){
-      const q=library.byId.get(id);if(!q||hasPassed(q))continue;
+      const q=library.byId.get(id);if(!q||library.entranceSatisfied(id,book,engineStatus.tools))continue;
       visit(library.sectionMap.get(q.section));if(!chain.includes(q))chain.push(q);
     }
   }
   visit(section);
   openIndex();
   const root=clear('index-results');
+  $('index-title').textContent='进入条件';
   append(root,make('h3',section.title,'section-title'),make('p','完成以下关键练习即可进入本节。顺序从当前可做的一题开始。'));
-  for(const q of chain)root.append(questionRow(q,()=>chooseFromIndex(q)));
+  for(const q of chain){
+    const alternative=library.alternatives.get(q.sourceLine);
+    if(alternative)root.append(make('small','以下方式任选一种'));
+    root.append(questionRow(q,()=>chooseFromIndex(q)));
+    for(const n of alternative?.lines||[])root.append(proofLink(n));
+    if(alternative?.tool)root.append(button('或取得 '+toolName(alternative.tool)+' ›',()=>openUnlocks({tool:alternative.tool}),'route-link'));
+  }
   root.append(button('返回目录',()=>openIndex('toc'),'anchor-btn'));
 }
 function readSection(id,remember=true){
@@ -209,10 +222,14 @@ function clearGuideLink(){
   if(/^#q-\d+$/.test(location.hash))history.replaceState(history.state,'',location.pathname+location.search);
 }
 async function resumeQuestionDraft(draft,protect){
-  const result=await rpc('resumeDraft',{draft,protect});
+  const result=await rpc('resumeDraft',{draft,protect,skipUnchanged:true});
+  if(result?.skipped)return;
+  if(result?.proof){
+    draft.proof=result.proof;
+    delete draft.props;delete draft.commandText;
+  }
   if(result?.id&&draft.proof)Object.assign(draft.proof,{id:result.id,name:result.name});
   delete draft.restoreFailed;
-  return result?.separate?'已在新表恢复本题草稿，原表的修改已保留。':'已恢复本题的证明草稿。';
 }
 async function selectQuestion(id,follow=false,forceLayer=true,pay=false){
   const q=library.byId.get(id);if(!q)return;
@@ -223,11 +240,12 @@ async function selectQuestion(id,follow=false,forceLayer=true,pay=false){
     if(changedQuestion&&['hint-sheet','statement-sheet','challenge-sheet'].includes(activeSheet))showSheet(null);
     const wasPreview=book.preview;
     // Do not overwrite a draft that could not be replayed with the unrelated
-    // proof that was still on screen. An explicit save may replace it.
+    // proof that was still on screen.
     let outgoing;
     if(changedQuestion&&current()&&!wasPreview&&!book.drafts[book.question]?.restoreFailed){
       outgoing=await rpc('draft');
-      book.drafts[book.question]=outgoing;
+      if(hasQuestionWork(outgoing,current().kind))book.drafts[book.question]=outgoing;
+      else delete book.drafts[book.question];
     }
     const toll=tollsFor(q).find(tollDue);
     let receipt='';
@@ -247,14 +265,14 @@ async function selectQuestion(id,follow=false,forceLayer=true,pay=false){
     book.question=id;if(forceLayer)book.layer=(q.kind==='t'||q.kind==='t:=')?'tt':'fs';
     if(!preview)book.recentQuestions=[id,...book.recentQuestions.filter(other=>other!==id)].slice(0,24);
     feedback=receipt+achievementNotice(previous,result);
-    if(!preview&&(changedQuestion||wasPreview)&&book.drafts[id]){
+    if(!preview&&(changedQuestion||wasPreview)&&hasQuestionWork(book.drafts[id],q.kind)){
       try{
         const draft=book.drafts[id];
         // An edit on the other workbench, or during a preview, need not
         // have a corresponding copy in the question we just left.
         const protectedDraft=outgoing?.zone!==draft.zone ||
           (draft.proof ? outgoing?.proof?.id!==draft.proof.id : !outgoing||!!outgoing.proof);
-        feedback+=await resumeQuestionDraft(draft,protectedDraft);
+        await resumeQuestionDraft(draft,protectedDraft);
       }
       catch(e){book.drafts[id].restoreFailed=true;feedback+='草稿已保留。工作台提示 '+e.message}
     }
@@ -292,20 +310,19 @@ function questionBadges(q,host){
   tags.append(badge(status,statusLabels[status],status==='pending'?'○':'✓'));
   return tags;
 }
-function questionRow(q,action){
+function questionRow(q,action,...description){
   const selected=book.question===q.id;
   const row=button('',action,'question-row'+(selected?' selected':''));
   if(selected)row.setAttribute('aria-current','true');
   const title=append(make('span',null,'question-heading'),make('span',proofTarget(q).includes('⊢')?'规则':kindLabel[q.kind],'kind-chip'),make('span',qTitle(q),'qname'));
-  const tags=questionBadges(q,row),reward=proofRewardLabel(q);
-  if(reward){
-    const amount=badge('reward',(isKeyQuestion(q)?'+':'选做 +')+reward);
-    amount.title='证明奖励 · '+reward;tags.append(amount);
+  append(row,title,questionBadges(q,row),...description);
+  const rewards=rewardSummary(q);
+  if(rewards){
+    const amount=make('span',rewards,'reward-summary');
+    if(hasSharedReward(q))amount.title=sharedRewards(q).map(sharedText).join('\n');
+    row.append(amount);
   }
-  for(const group of nativeRewardGroups){
-    if(group.lines.includes(q.sourceLine))tags.append(badge('reward',groupRewardLabel(group)));
-  }
-  append(row,title,tags);
+  row.classList.toggle('saved-question',book.markedQuestions.includes(q.id));
   row.dataset.questionId=q.id;row.title=questionStatement(q);return row;
 }
 function openChallenge(q){
@@ -323,52 +340,160 @@ function openChallenge(q){
 }
 function packOwned(pack){return engineStatus.tools?.includes(pack.id)||engineStatus.mode==='creative'}
 const routesByLine=new Map();
-for(const route of proofUnlocks){
+for(const route of proofSources){
   for(const line of route.lines){
     if(!routesByLine.has(line))routesByLine.set(line,[]);
     routesByLine.get(line).push(route);
   }
 }
 function earnedHere(q){return visibleTools((routesByLine.get(q.sourceLine)||[]).flatMap(r=>r.tools))}
-function isKeyQuestion(q){return library.routeKeys.has(q.id)||library.usesOfDefinition.has(q.id)||requiredSources.has(q.sourceLine)}
-function unlockNotes(q,inTarget=false){
+const sourcesFor=id=>proofSources.filter(route=>route.tools.includes(id));
+const pricesFor=id=>tolls.filter(gate=>gate.grants.includes(id));
+const hasChoices=id=>sourcesFor(id).length+pricesFor(id).length>1;
+function isKeyQuestion(q){return !revisits.has(q.sourceLine)&&(library.routeKeys.has(q.id)||library.usesOfDefinition.has(q.id)||requiredSources.has(q.sourceLine))}
+function replacedKey(q){
+  if(library.usesOfDefinition.has(q.id))return false;
+  if(library.routeKeys.has(q.id)&&!library.entranceSatisfied(q.id,book,engineStatus.tools))return false;
+  if(regularTolls.some(g=>g.after?.includes(q.sourceLine)&&tollDue(g)&&!gateReady(g,passedLines(),canUseTool)))return false;
+  return earnedHere(q).every(canUseTool);
+}
+// A book card, a detail panel and a search result use the same condition layout.
+const withStatus=(label,state)=>state?label+' · '+state:label;
+function conditionBlock(...rows){
+  const block=make('div',null,'unlock-condition');
+  const content=make('div',null,'condition-body');
+  append(content,...rows);
+  return append(block,make('span','解锁条件','condition-label'),content);
+}
+function conditionLine(...items){
+  const line=make('div',null,'condition-line');
+  for(const item of items)if(item)line.append(item);
+  return line;
+}
+function subjectLink(q,subject){
+  return q===subject?make('span',qTitle(q),'pack-source'):
+    button(qTitle(q),()=>goToPackQuestion(q),'pack-source route-link');
+}
+function questionCondition(lines,{any=false,prefix='',suffix='',subject}={}){
+  const links=[];
+  for(const n of lines){
+    const q=byLine.get(n);
+    if(links.length)links.push(any?' 或 ':'、');
+    links.push(subjectLink(q,subject));
+  }
+  return conditionLine(prefix||(lines.length===1?'通过 ':any?'任选一题通过：':'全部通过：'),...links,suffix);
+}
+function toolLink(id){
+  return button(toolName(id),()=>openUnlocks({tool:id}),'pack-source route-link');
+}
+function purchaseCondition(rawGate,alternative=false){
+  const gate=rawGate,parts=[];
+  if(gate.requires)parts.push('取得 ',toolLink(gate.requires),' 后');
+  const cost=mass(gate.cost||gate.nativeCost);
+  if(alternative)parts.unshift('或');
+  parts.push('支付 '+cost);
+  return conditionLine(...parts);
+}
+function packConditions(pack,subject){
+  const fee=pack.fee,rows=[];
+  if(fee?.instead){
+    rows.push(conditionLine('取得 ',toolLink(fee.instead),'，或通过 ',
+      subjectLink(byLine.get(pack.line),subject)));
+  }else rows.push(questionCondition(pack.lines,{subject,any:pack.lines.length>1}));
+  if(fee)rows.push(conditionLine('满足上述条件后支付 '+mass(fee.cost)));
+  if(pack.shortcut)rows.push(purchaseCondition(pack.shortcut,true));
+  const block=conditionBlock(...rows);
+  block.classList.add('pack-condition');
+  return block;
+}
+function unlockContents(ids,pack){
+  const row=make('div',null,'unlock-contents'),body=make('span',null,'unlock-items');
+  if(pack){
+    const count=pack.rules.length;
+    if(pack.rules.some(rule=>pack.requires?.[rule])){
+      const ready=pack.rules.filter(rule=>!pack.requires[rule]||canUseTool(pack.requires[rule])).length;
+      const availability=packOwned(pack)?'，当前可用 '+ready+' 条':ready?'，已取得 '+ready+' 条对应公理':'';
+      body.textContent='共 '+count+' 条简写'+availability;
+    }else body.textContent=count+' 条定理';
+  }else{
+    const names=unlockItems(ids);
+    if(!names.length)return null;
+    const bundled=ids.length===1&&['mcpt','met','mvt'].includes(ids[0]);
+    for(const [i,name] of names.entries()){
+      const part=make('span',null,'unlock-item');
+      const suffix=i===names.length-1?(bundled?'）':''):bundled&&i===0?'（含 ':'、';
+      append(part,make(/[一-龥]/.test(name)?'span':'code',name),suffix);
+      body.append(part);
+    }
+  }
+  return append(row,make('span','解锁内容','contents-label'),body);
+}
+function unlockCard(title,state,open,conditions,contents){
+  const card=make('section',null,'unlock-card');
+  const heading=make('div',null,'unlock-heading');
+  const name=open?button(title,open,'pack-name'):make('strong',title,'pack-name');
+  append(heading,name,make('span',' · ','status-divider'),make('span',state,'pack-status'));
+  return append(card,heading,contents,conditions);
+}
+function packPreview(pack,subject){
+  const card=unlockCard(pack.title,packState(pack),()=>openPacks(pack.id),packConditions(pack,subject),unlockContents([],pack));
+  card.classList.add('pack-offer');card.dataset.pack=pack.id;
+  card.append(make('small',pack.purpose,'unlock-purpose'));
+  return card;
+}
+function proofConditions({route,lines,any,gates},subject){
+  const rows=[];
+  if(route?.rewardGroup){
+    rows.push(conditionLine('每组通过一题，共 '+route.requirements.length+' 组'));
+    if(subject)rows.push(...proofChoices(route.rewardGroup,subject));
+    else route.requirements.forEach((part,i)=>rows.push(
+      questionCondition(part.lines,{any:true,prefix:'第 '+(i+1)+' 组：'})));
+  }else if(lines.length)rows.push(questionCondition(lines,{any,subject}));
+  for(const gate of gates){
+    if(gate.after?.length){
+      const oneOf=!!gate.afterAny;
+      const prefix=(route?'或':'')+(oneOf?'任选一题通过：':gate.after.length>1?'全部通过：':'通过 ');
+      const suffix=' 后支付 '+mass(gate.cost);
+      rows.push(questionCondition([...gate.after,...(gate.afterAny||[])],{prefix,any:oneOf,suffix,subject}));
+    }else rows.push(purchaseCondition(gate,!!route));
+  }
+  return conditionBlock(...rows);
+}
+function unlockNotes(q,seen=new Set(),subject){
   const notes=[];
   const uses=library.usesOfDefinition.get(q.id);
   if(uses)notes.push(make('small','在类型层定义 '+q.name.slice(2)+'，后面有 '+uses.length+' 道练习会用到它。','pack-label'));
-  for(const route of routesByLine.get(q.sourceLine)||[]){
-    const names=visibleTools(route.tools).filter(id=>!packById.has(id));
-    if(!names.length)continue;
-    const joint=route.lines.length>1;
-    const text=(joint?'合计完成 '+route.lines.length+' 道构造练习后解锁':'通过后解锁')+' · '+names.map(toolName).join('、');
-    notes.push(joint&&inTarget?button(text+' ›',()=>openUnlocks({tool:names[0]}),'pack-name'):make('small',text,'pack-label'));
+  for(const entry of cardsByLine.get(q.sourceLine)||[]){
+    if(seen.has(entry))continue;
+    seen.add(entry);
+    const {ids,title,purpose,route,any,lines,gates}=entry;
+    const owned=ids.every(canUseTool),passed=passedLines();
+    const eligible=route&&(any?lines.some(n=>passed.has(n)):meetsProof(route,passed,recorded));
+    const state=owned?'已解锁':eligible?'可领取':!route&&gateReady(gates[0],passed,canUseTool)?'可购买':'未解锁';
+    const refs=theoremCards.filter(c=>ids.includes(c.unlock));
+    const id=ids.find(t=>!canUseTool(t))||ids[0];
+    const open=!owned&&(gates.length||eligible||lines.length>1)?()=>openUnlocks({tool:id}):
+      refs.length?()=>openTools('',refs.map(c=>c.id)):null;
+    const card=unlockCard(title,state,open,proofConditions(entry,subject),unlockContents(ids));
+    card.append(make('small',purpose,'unlock-purpose'));
+    notes.push(card);
   }
   return notes;
 }
 function packState(pack){
-  const {fee,line}=pack,q=byLine.get(line);
-  if(packOwned(pack))return '已取得';
-  if(fee&&!tollDue(fee))return '已开通，可领取';
-  const passed=engineStatus.passed?.includes(q.id);
-  if(!fee)return passed?'可领取':'通过后解锁';
-  const price=mass(fee.cost);
-  if(!passed)return '通过后可购买 · '+price;
+  const {fee,shortcut,lines}=pack;
+  if(packOwned(pack))return '已解锁';
+  if(fee&&!tollDue(fee))return '可领取';
+  const passed=lines.some(n=>engineStatus.passed?.includes(byLine.get(n).id));
+  if(!fee){
+    if(passed||shortcut&&!tollDue(shortcut))return '可领取';
+    return '未解锁';
+  }
+  if(!gateReady(fee,passedLines(),canUseTool))return '未解锁';
   const missing=fee.cost-engineStatus.amount;
-  return missing>0?'题目已通过 · 售价 '+price+' · 还差 '+mass(missing):'可购买 · '+price;
+  return missing>0?'还差 '+mass(missing):'可购买';
 }
-function packLabel(pack){return packState(pack)+' · '+pack.title}
-function packRequirement(pack){
-  const q=byLine.get(pack.line);
-  return '通过「'+qTitle(q)+'」'+(pack.fee?'后可花 '+mass(pack.fee.cost)+' 购买':'即可取得');
-}
-function packPreview(pack,position){
-  const q=byLine.get(pack.line),note=make('div',null,'pack-preview pack-offer');
-  note.dataset.pack=pack.id;
-  const heading=make('div',null,'pack-heading');
-  append(heading,button(pack.title+'　›',()=>openPacks(pack.id),'pack-name'),make('strong',packState(pack),'pack-status'));
-  const ref=button('解锁题 · 本组第 '+position+' 题「'+qTitle(q)+'」',()=>goToPackQuestion(q),'pack-source');
-  append(note,heading,ref,make('small',pack.purpose));
-  return note;
-}
+function packLabel(pack){return withStatus(pack.title,packState(pack))}
 function goToPackQuestion(q){
   if(isOpen(library.sectionMap.get(q.section))&&hasPassed(q))onlyMissing=false;
   chooseFromIndex(q);
@@ -380,16 +505,14 @@ function openPacks(id,justEarned=false){
   for(const pack of packs){
     const card=make('details',null,'ref-card pack-card');
     card.open=!!id;card.dataset.pack=pack.id;
-    const q=byLine.get(pack.line),fee=pack.fee;
-    const summary=make('summary',pack.title+'　'+packState(pack));
-    if(!id)summary.append(make('small','解锁题 · '+qTitle(q),'pack-condition'));
-    append(card,summary,button('解锁题 · '+qTitle(q)+' · '+statusLabels[proofStatus(q)],()=>goToPackQuestion(q),'route-link'));
-    if(packOwned(pack)){
-      card.append(make('small',fee?'已经可以使用，无需再付费。':'通过解锁题后自动取得。','pack-condition'));
-    }else if(fee){
-      appendTollActions(card,fee,passedLines(),!!id,true);
-    }else if(engineStatus.passed?.includes(q.id)){
-      card.append(collectProofButton(pack.line));
+    const fee=pack.fee,eligible=pack.lines.find(n=>engineStatus.passed?.includes(byLine.get(n).id));
+    const summary=make('summary',packLabel(pack));
+    append(card,summary,unlockContents([],pack),packConditions(pack));
+    if(packOwned(pack))card.append(make('small','可在推理层的规则库中查找包内规则。','pack-condition'));
+    else if(!fee&&eligible)card.append(collectProofButton(eligible));
+    else if(fee||pack.shortcut){
+      const gate=fee||pack.shortcut;
+      appendTollActions(card,quoted(gate),passedLines(),!!id);
     }
     append(card,make('p',pack.purpose),make('pre',pack.example,'example'));
     const contents=make('details',null,'pack-rules');
@@ -402,12 +525,16 @@ function openPacks(id,justEarned=false){
   }
   if(id)host.append(button('看全部定理包',()=>openPacks(),'anchor-btn'));
   if(justEarned){
-    host.prepend(make('p','已取得「'+packs[0].title+'」。','earned-pack'));
-    for(const card of recentTools)host.append(button('同时解锁 · '+card.name+' · 查看用例',()=>openTools('',[card.id]),'route-link'));
+    host.prepend(make('p',packLabel(packs[0]),'earned-pack'));
+    for(const card of recentTools)host.append(button(card.name+' · 查看用例',()=>openTools('',[card.id]),'route-link'));
   }
   showSheet('pack-sheet');
 }
+function quoted(gate){
+  return gate.shortcut?{...gate,cost:engineStatus.shortcutPrices?.[gate.id]??gate.cost}:gate;
+}
 function tollDue(toll){
+  if(toll&&!toll.lines.length&&toll.grants.length&&toll.grants.every(canUseTool))return false;
   return !!toll&&engineStatus.mode!=='creative'&&!engineStatus.paidTolls?.includes(toll.id)&&!engineStatus.waivedTolls?.includes(toll.id);
 }
 const hintTollsFor=q=>tolls.filter(gate=>gate.hintFor?.includes(q.sourceLine));
@@ -417,47 +544,72 @@ function hintPricing(q){
   const levelCost=entries=>entries.reduce((sum,entry)=>sum+entry.cost,0);
   return {levels,gates,read,total:levelCost(levels),remaining:levelCost(levels.slice(read))+levelCost(gates.filter(tollDue))};
 }
+const sharedRewards=q=>directRewardsFor(q).filter(c=>c.lines.length>1);
+const hasSharedReward=q=>sharedRewards(q).length>0;
+const sharedText=c=>rewardAmount([c])+'，以下练习任选一题，只发一次。'+c.lines.map(n=>qTitle(byLine.get(n))).join('、');
+function sharedRewardNotes(q){
+  return sharedRewards(q).map(coin=>{
+    const details=make('details',null,'income-options');
+    const label='共享奖励：'+rewardAmount([coin]);
+    details.append(make('summary',label,'reward-summary'),make('small',coin.lines.length+' 题任选一题，只发一次。'));
+    for(const n of coin.lines)details.append(proofLink(n,q));
+    return details;
+  });
+}
+// Group amounts by eligibility, never by the exercise that happened
+// to claim the receipt. A shared reward can have several independent parts.
+function rewardAmount(items){
+  const total=items.reduce((sum,c)=>sum+c.amount,0);
+  if(!total)return '';
+  const paid=items.reduce((sum,c)=>sum+(engineStatus.claimedRewards?.includes(c.id)?c.amount:0),0);
+  return withStatus(mass(total),!paid?'未领':paid<total?'已领 '+mass(paid):'已领');
+}
 function proofRewardLabel(q){
-  const reward=rewardFor(q);
-  if(!reward)return '';
-  const remaining=rewardFor(q,engineStatus.claimedRewards)?.amount||0;
-  const total=mass(reward.amount);
-  if(remaining===reward.amount)return total;
-  if(!remaining)return total+' · 已发放';
-  return total+' · 已发放 '+mass(reward.amount-remaining)+'，剩余 '+mass(remaining);
+  return rewardAmount(directRewardsFor(q).filter(c=>c.lines.length===1));
+}
+const rewardGroupsFor=q=>nativeRewardGroups.filter(g=>g.lines.includes(q.sourceLine));
+function rewardSummary(q,groups=rewardGroupsFor(q)){
+  const parts=[];
+  const individual=proofRewardLabel(q),shared=rewardAmount(sharedRewards(q)),joint=rewardAmount(groups);
+  if(individual)parts.push('奖励：'+individual);
+  if(shared)parts.push('共享奖励：'+shared);
+  if(joint)parts.push('合证奖励：'+joint);
+  return parts.join('，');
 }
 function groupRewardLabel(group,showProgress=false){
-  const label='合证奖励 · '+mass(group.amount);
-  if(engineStatus.claimedRewards?.includes(group.id))return label+' · 已发放';
-  return showProgress?label+' · 已完成 '+groupProgress(group).length+' / '+group.lines.length+' 题':label;
-}
-function hintRewardNote(q,hasPaidHints){
-  const reward=proofRewardLabel(q);
-  const labels=[];
-  if(reward)labels.push('本题独立奖励 '+reward);
-  else if(hasPaidHints)labels.push('本题无独立奖励');
-  for(const group of nativeRewardGroups){
-    if(group.lines.includes(q.sourceLine))labels.push(groupRewardLabel(group,true));
-  }
-  return labels.join(' · ');
+  const label='合证奖励：'+rewardAmount([group]);
+  if(!showProgress||engineStatus.claimedRewards?.includes(group.id))return label;
+  return label+' · 已完成 '+groupProgress(group).length+' / '+group.requirements.length+' 组';
 }
 function tollLabel(toll){
-  if(engineStatus.paidTolls?.includes(toll.id))return '已开通';
+  if(engineStatus.paidTolls?.includes(toll.id))return '已解锁';
   if(engineStatus.mode==='creative')return '创造模式可进入';
   if(engineStatus.waivedTolls?.includes(toll.id))return '沿用已有进度';
-  return '一次支付 '+mass(toll.cost);
+  if(!tollDue(toll))return '已解锁';
+  return '一次支付 '+mass(quoted(toll).cost);
 }
-const relatedLines=gate=>[...gate.lines,...(gate.near||[]),...(gate.after||[]),...(gate.hintFor||[])];
-function exercisesUsing(gate){
-  return [...new Set([...gate.lines,...gate.grants.flatMap(tool=>usesByTool.get(tool)||[])])];
-}
-function feeLines(gate){return [...new Set([...relatedLines(gate),...exercisesUsing(gate)])]}
+const relatedLines=gate=>[...gate.lines,...(gate.near||[]),...(gate.after||[]),...(gate.afterAny||[]),...(gate.hintFor||[])];
 const ownsTool=id=>engineStatus.mode==='creative'||engineStatus.tools?.includes(id);
 const canUseTool=id=>hasProofTool(id,ownsTool);
+const recorded=flag=>!!flag&&engineStatus.tools?.includes(flag.id);
 function groupProgress(group){
-  const recorded=key=>key&&engineStatus.tools?.includes(key.id);
   const passed=passedLines();
-  return group.lines.filter((n,i)=>recorded(group.key)||passed.has(n)||recorded(group.tasks[i].key));
+  return group.requirements.filter(part=>recorded(group.legacyFlag)||recorded(part.legacyFlag)||part.lines.some(n=>passed.has(n)));
+}
+function proofChoices(group,subject){
+  const done=groupProgress(group),passed=passedLines();
+  return group.requirements.map((part,i)=>{
+    const {lines}=part;
+    const row=make('div',null,'proof-choices');
+    const header=make('div',null,'choice-heading');
+    const completed=lines.some(n=>passed.has(n))?'已完成':'已完成（存档）';
+    row.dataset.done=String(done.includes(part));
+    header.append(make('span','第 '+(i+1)+' 组'+(lines.length>1?' · 任选一题':'')),
+      make('span',' · '+(done.includes(part)?completed:'待完成')));
+    row.append(header);
+    for(const n of lines)row.append(proofLink(n,subject));
+    return row;
+  });
 }
 function incomeOptions(shortfall,sectionId,exclude=[]){
   if(!(shortfall>0))return null;
@@ -468,7 +620,7 @@ function incomeOptions(shortfall,sectionId,exclude=[]){
     if(engineStatus.claimedRewards?.includes(group.id))continue;
     const done=groupProgress(group);
     for(const line of group.lines){
-      if(group.lines.every(n=>n===line||done.includes(n)))bonuses.set(line,(bonuses.get(line)||0)+group.amount);
+      if(group.requirements.every(part=>part.lines.includes(line)||done.includes(part)))bonuses.set(line,(bonuses.get(line)||0)+group.amount);
     }
   }
   for(const q of library.byId.values()){
@@ -481,43 +633,62 @@ function incomeOptions(shortfall,sectionId,exclude=[]){
   choices.sort((a,b)=>Number(hasPassed(b.q))-Number(hasPassed(a.q))||compareFunding(a,b,shortfall));
   if(!choices.length)return null;
   const details=make('details',null,'income-options');details.append(make('summary','可赚推理素的练习'));
-  for(const {q,amount} of choices.slice(0,3)){
-    details.append(button(qTitle(q)+' · '+mass(amount),()=>chooseFromIndex(q),'route-link'));
-  }
+  for(const {q} of choices.slice(0,3))details.append(questionRow(q,()=>chooseFromIndex(q)));
   return details;
 }
+// Receipt names are for saved data. Only names students can actually use
+// as commands appear alongside the reference title.
+const toolTitles={
+  hyp:'引入假设',sysrule:'系统函数的化简规则',copygateD:'自动抄写推理目标',
+  ttsimplFn:'函数箭头简写',ttlazy:'自动抄写类型目标',ttsimplEq:'等式简写',
+  type:'类型层', 'ifft-EU':'在唯一存在量词内替换',macro:'录制推理宏',
+  'italic-item':'用斜体区分项与公式','omit-fn':'折叠系统函数'
+};
 function toolName(id){
   const pack=packById.get(id);
+  if(pack)return pack.title;
   const card=theoremCards.find(c=>c.unlock===id);
-  const name=pack?.title||card?.name||rewardNames.get(id);
-  return name&&!name.includes(id)?name+'（'+id+'）':name||id;
+  if(metatheorems.includes(card))return card.name+'（m'+card.id+'）';
+  const entry=cardForTool.get(id);
+  if(entry?.ids.length===1)return entry.title;
+  if(card)return card.name;
+  return toolTitles[id]||pricesFor(id)[0]?.title||'前置工具';
 }
 function packKeywords(tool){const pack=packById.get(tool);return pack?packTerms(pack):[]}
-function proofLink(line){
+function proofLink(line,subject){
   const q=byLine.get(line);
-  return button(qTitle(q)+' · '+statusLabels[proofStatus(q)],()=>chooseFromIndex(q),'route-link');
+  const link=q===subject?make('div',null,'proof-link current-proof'):button('',()=>chooseFromIndex(q),'route-link proof-link');
+  link.append(make('span',qTitle(q)),make('span',' · '+statusLabels[proofStatus(q)],'proof-state'));
+  return link;
 }
 function passedLines(){return new Set((engineStatus.passed||[]).map(id=>library.byId.get(id)?.sourceLine))}
 function missingRequirement(gate,passed){
   if(gate.requires&&!canUseTool(gate.requires))return '先取得「'+toolName(gate.requires)+'」。';
+  if(gateReady(gate,passed,canUseTool))return '';
+  const paths=[];
+  if(gate.instead)paths.push('取得'+toolName(gate.instead));
+  const title=n=>'「'+qTitle(byLine.get(n))+'」';
   const pending=gate.after?.filter(n=>!passed.has(n));
-  if(pending?.length)return '先完成'+pending.map(n=>'「'+qTitle(byLine.get(n))+'」').join('、')+'。';
-  return '';
+  if(pending?.length)paths.push('通过'+pending.map(title).join('和'));
+  for(const line of gate.afterAny||[])paths.push('通过'+title(line));
+  return '先'+paths.join('，或')+'。';
 }
-function openUnlocks(scope=null,mode='all'){
-  routeMode=mode;routeScope=scope;$('unlock-search').value='';
+function configureRoutes(scope,mode){
+  routeMode=mode;routeScope=scope;
   $('route-chapter').value=scope?.section?library.sectionMap.get(scope.section).chapter:'';
   $('route-chapter-label').hidden=mode==='all';
   $('route-kind-label').hidden=mode!=='constructions';$('route-kind').value='';
   for(const tab of $('route-tabs').querySelectorAll('button'))tab.setAttribute('aria-pressed',String(tab.dataset.mode===mode));
-  renderUnlocks();showSheet('unlock-sheet');
+}
+function openUnlocks(scope=null,mode='all'){
+  $('search').value='';configureRoutes(scope,mode);searchBook('routes');
 }
 async function purchaseRoute(gate){
   await busy(async()=>{
     const balance=engineStatus.amount;
     engineStatus=await rpc('purchase',{gateId:gate.id});
     const received=engineStatus.newTools||[];
-    engineDirty=true;const stored=await queueSave(true);renderPage(true);renderTarget();renderUnlocks();
+    engineDirty=true;const stored=await queueSave(true);renderPage(true);renderTarget();refreshRoutes();
     if(!stored)throw Error('这次购买已在工作台生效，本地保存失败。请在关闭前导出存档。');
     if(gate.hint){
       const pane=$(activeSheet==='hint-sheet'?'hint-pane':'unlock-routes');
@@ -532,37 +703,30 @@ async function purchaseRoute(gate){
     if(!shown&&activeSheet==='pack-sheet'&&packId)openPacks(packId);
   });
 }
-function showToll(host,gate,passed,expanded,costIndex=false){
-  const pack=theoremPacks.find(p=>p.fee===gate);
-  const owned=pack&&packOwned(pack),open=!tollDue(gate)||owned;
+function showToll(host,gate,passed,expanded,alternative=false){
+  const pack=theoremPacks.find(p=>p.fee===gate||p.shortcut===gate);
+  const owned=gate.grants.length&&gate.grants.every(canUseTool),open=!tollDue(gate)||owned;
+  gate=quoted(gate);
   const card=make('details',null,'ref-card unlock-route');card.open=expanded;
-  card.dataset.gate=String(gate.sourceLine);
-  const type=feeKind(gate);
-  const price=mass(gate.cost,3);
-  card.append(make('summary',gate.title+' · '+(costIndex?type+' · ':gate.hint?'进阶提示 · ':'')+
-    (open?(costIndex?price+' · ':'')+(owned?'已取得':tollLabel(gate)):price)));
-  if(pack)card.firstElementChild.append(make('small','解锁题 · '+qTitle(byLine.get(pack.line)),'pack-condition'));
+  card.dataset.gate=gate.shortcut?gate.id:String(gate.sourceLine);
+  const price=mass(gate.cost||gate.nativeCost,3);
+  const title=alternative&&!open?'直接购买':gate.title;
+  card.append(make('summary',title+' · '+(alternative?'':gate.hint?'仅提示 · ':gate.shortcut?'直接取得 · ':'')+
+    (open?(owned?'已解锁':tollLabel(gate)):price)));
   const tools=visibleTools(gate.grants);
+  append(card,unlockContents(tools,pack),pack?packConditions(pack):null);
   if(gate.description)card.append(make('p',gate.description));
-  if(tools.length&&!pack)card.append(make('p','取得工具　'+tools.map(toolName).join('、')));
-  if(gate.requires)card.append(button('所需工具 · '+toolName(gate.requires),()=>openUnlocks({tool:gate.requires}),'route-link'));
-  if(gate.after?.length)append(card,make('small',pack?'通过后可购买':'先完成以下练习'),...gate.after.map(proofLink));
-  if(costIndex){
-    const linked=(gate.hintFor||gate.near||gate.lines).filter(line=>!gate.after?.includes(line));
-    if(linked.length&&!pack){
-      card.append(make('small',gate.hint?'对应练习':gate.lines.length?'从这道练习进入':'在这里用得上'),proofLink(linked[0]));
-    }
-    const uses=exercisesUsing(gate);
-    if(uses.length){
-      const details=make('details');details.append(make('summary','使用这项权限的练习 · '+uses.length+' 题'));
-      details.ontoggle=()=>{
-        if(details.open&&details.childElementCount===1)details.append(...uses.map(proofLink));
-      };
-      card.append(details);
-    }
+  if(gate.requires&&!pack)card.append(conditionBlock(conditionLine(toolLink(gate.requires),canUseTool(gate.requires)?' · 已解锁':' · 需先解锁')));
+  if(gate.shortcut&&!open&&gate.cost<gate.nativeCost)card.append(make('p','原价 '+mass(gate.nativeCost)+'，已抵扣 '+mass(gate.nativeCost-gate.cost)+'，只需补差价。'));
+  if((gate.shortcut||alternative)&&!open)card.append(make('small',tools.some(t=>sourcesFor(t).some(r=>r.rewardGroup))?'购买只解锁工具。完成三组证明仍能领取合证奖励。':'购买后仍可继续做题。'));
+  if(gate.bypass)append(card,make('small','也可通过下题免付入口费'),proofLink(gate.bypass));
+  if(gate.instead&&!pack)card.append(button('取得'+toolName(gate.instead)+' ›',()=>openUnlocks({tool:gate.instead}),'route-link'));
+  if(gate.after?.length&&!pack){
+    const label=gate.afterAny?'任选一题通过':gate.instead?'或完成以下练习':gate.after.length>1?'以下练习全部通过':'通过下面这道练习';
+    card.append(conditionBlock(make('small',label+(gateReady(gate,passed,canUseTool)?' · 已满足':'')),...[...gate.after,...(gate.afterAny||[])].map(proofLink)));
   }
   if(gate.hint&&open)for(const paragraph of gate.hint.split('\n\n'))card.append(make('p',paragraph,'detail'));
-  if(!owned)appendTollActions(card,gate,passed,expanded);
+  if(!owned)appendTollActions(card,gate,passed,expanded,!!missingRequirement(gate,passed));
   host.append(card);
 }
 function appendTollActions(card,gate,passed,expanded,statusShown=false){
@@ -583,11 +747,11 @@ function appendTollActions(card,gate,passed,expanded,statusShown=false){
     purchase.disabled=!!required||shortage;card.append(purchase);
   }
 }
-function renderCourseIndex(host,query){
+function renderConstructionIndex(host,query){
   const filter=$('route-chapter').value;
   const includeSection=query?null:routeScope?.section;
   const matches=(...words)=>!query||words.flat().join(' ').toLowerCase().includes(query);
-  const grouped=new Map(),passed=passedLines();
+  const grouped=new Map();
   function add(lines,draw){
     const locations=[...new Set(lines.map(n=>byLine.get(n).section))];
     const section=locations.find(id=>(!includeSection||includeSection===id)&&(!filter||library.sectionMap.get(id).chapter===filter));
@@ -595,43 +759,19 @@ function renderCourseIndex(host,query){
     if(!grouped.has(section))grouped.set(section,[]);
     grouped.get(section).push(draw);
   }
-  if(routeMode==='constructions'){
-    const selectedKind=$('route-kind').value;
-    for(const entry of constructions){
-      const lines=sourceLines(entry),kind=constructionKinds[entry.kind];
-      if(selectedKind==='named'&&!namesAfterProof(entry))continue;
-      if(selectedKind&&selectedKind!=='named'&&selectedKind!==entry.kind)continue;
-      if(!query&&routeScope?.line&&!lines.includes(routeScope.line))continue;
-      if(!matches(entry.symbol,kind,entry.reason,entry.tools,lines.map(n=>qTitle(byLine.get(n)))))continue;
-      add(lines,host=>{
-        const card=make('details',null,'ref-card unlock-route');card.dataset.construction=String(entry.line);
-        card.open=!!query||!!routeScope?.line;
-        append(card,make('summary',entry.symbol+' · '+kind),make('p',entry.reason),...lines.map(proofLink));
-        host.append(card);
-      });
-    }
-  }else{
-    for(const gate of tolls){
-      const lines=feeLines(gate);
-      const type=feeKind(gate);
-      if(!matches(gate.title,type,mass(gate.cost,3),gate.cost+' µg',gate.grants,gate.grants.flatMap(packKeywords),lines.map(n=>qTitle(byLine.get(n)))))continue;
-      add(lines,parent=>showToll(parent,gate,passed,false,true));
-    }
-    for(const q of byLine.values()){
-      const line=q.sourceLine,{levels,read,total,remaining}=hintPricing(q);if(!levels.length)continue;
-      const tiered=levels.length>1;
-      const labels=levels.map((level,i)=>i<read?level.title:level.preview||level.title);
-      if(!matches('选读提示 分步提示 付费讲解',qTitle(q),q.target,mass(total),labels,levels.map(l=>l.preview||'')))continue;
-      add([q.sourceLine],parent=>{
-        const card=make('details',null,'ref-card unlock-route');
-        card.dataset.workedHint=String(line);
-        const label=tiered?(line===mulZAssistance.line?'构造整数乘法':'分级讲解'):labels[0];
-        card.append(make('summary',label+' · '+qTitle(q)+' · '+(tiered?'合计 ':'')+mass(total)+(read===levels.length?' · 已开放':read?' · 剩余 '+mass(remaining):'')));
-        if(tiered)for(const [i,level] of levels.entries())card.append(make('small',labels[i]+' · '+mass(level.cost)+(i<read?' · 已开放':'')));
-        card.append(button(qTitle(q)+' · 查看本题提示',()=>openQuestionHints(q),'route-link'));
-        parent.append(card);
-      });
-    }
+  const selectedKind=$('route-kind').value;
+  for(const entry of constructions){
+    const lines=sourceLines(entry),kind=constructionKinds[entry.kind];
+    if(selectedKind==='named'&&!namesAfterProof(entry))continue;
+    if(selectedKind&&selectedKind!=='named'&&selectedKind!==entry.kind)continue;
+    if(!query&&routeScope?.line&&!lines.includes(routeScope.line))continue;
+    if(!matches(entry.symbol,kind,entry.reason,entry.tools,lines.map(n=>qTitle(byLine.get(n)))))continue;
+    add(lines,host=>{
+      const card=make('details',null,'ref-card unlock-route');card.dataset.construction=String(entry.line);
+      card.open=!!query||!!routeScope?.line;
+      append(card,make('summary',entry.symbol+' · '+kind),make('p',entry.reason),...lines.map(proofLink));
+      host.append(card);
+    });
   }
   if(includeSection||routeScope?.line)host.append(button('查看全书',()=>openUnlocks(null,routeMode),'anchor-btn'));
   for(const section of sections){
@@ -645,57 +785,87 @@ function renderCourseIndex(host,query){
 function collectProofButton(line){
   return button('从已通过的练习取得',()=>busy(async()=>{
     engineStatus=await rpc('collectProofUnlock',{id:byLine.get(line).id});
-    engineDirty=true;queueSave();renderUnlocks();renderTarget();renderPage(true);
+    engineDirty=true;queueSave();refreshRoutes();renderTarget();renderPage(true);
     const added=engineStatus.newTools||[];
     const shown=added.length&&introduce(added,engineStatus);
     if(!shown&&activeSheet==='pack-sheet')openPacks(packsFor(byLine.get(line))[0]?.id);
   }),'primary');
 }
-function renderUnlocks(){
-  const host=clear('unlock-routes'),passed=passedLines(),query=$('unlock-search').value.trim().toLowerCase();
-  if(routeMode!=='all'){renderCourseIndex(host,query);return}
+function refreshRoutes(){
+  if(activeSheet!=='search-dialog')return;
+  if(searchScope==='all')searchBook(searchScope);else renderUnlocks();
+}
+function renderUnlocks(limit=Infinity){
+  const host=clear('unlock-routes'),passed=passedLines(),query=$('search').value.trim().toLowerCase();
+  if(routeMode!=='all'){renderConstructionIndex(host,query);return}
   const scope=query?null:routeScope;
   if(scope)host.append(button('查看全部解锁路线',()=>openUnlocks(),'anchor-btn'));
-  let count=0;
-  const match=(title,tools,lines)=>!query||[title,...tools,...tools.map(toolName),...tools.flatMap(packKeywords),...lines.map(line=>qTitle(byLine.get(line)))].join(' ').toLowerCase().includes(query);
-  for(const gate of tolls){
-    if(scope&&(scope.gate&&gate.id!==scope.gate||scope.line&&!relatedLines(gate).includes(scope.line)||scope.tool&&!gate.grants.includes(scope.tool)))continue;
-    if(!match(gate.title,gate.grants,relatedLines(gate)))continue;
-    showToll(host,gate,passed,!!scope);count++;
+  // A direct tool lookup should show its alternatives together. A broad
+  // keyword search keeps the other results folded for browsing.
+  const focusTool=scope?.tool&&hasChoices(scope.tool)?scope.tool:(query&&searchScope==='routes'&&visibleTools(proofSources.flatMap(r=>r.tools))
+    .find(id=>!packById.has(id)&&[id,toolName(id),toolName(id).split('（')[0]].some(name=>name.toLowerCase()===query)&&hasChoices(id)));
+  const others=document.createDocumentFragment();
+  const destination=ids=>focusTool&&!ids.includes(focusTool)?others:host;
+  if(focusTool){
+    const title=toolName(focusTool);
+    host.append(make('p',canUseTool(focusTool)?withStatus(title,'已解锁'):'解锁'+title+'，以下方式任选一种。','progress-intro'));
   }
-  for(const route of proofUnlocks){
-    const tools=visibleTools(route.tools);
+  let count=0;
+  const match=(title,tools,lines)=>!query||[title,...tools,...tools.map(toolName),...tools.map(id=>cardForTool.get(id)?.title),...tools.flatMap(packKeywords),...unlockItems(tools),...lines.map(line=>qTitle(byLine.get(line)))].join(' ').toLowerCase().includes(query);
+  if(!scope?.gate)for(const pack of theoremPacks){
+    if(scope&&(scope.tool&&pack.id!==scope.tool||scope.line&&!pack.lines.includes(scope.line)))continue;
+    if(!match(pack.title,[pack.id],pack.lines))continue;
+    if(++count>limit)continue;
+    const card=make('details',null,'ref-card unlock-route');card.open=!!scope;
+    const summary=make('summary',packLabel(pack));
+    append(card,summary,unlockContents([],pack),packConditions(pack),button('查看定理包与取得方式 ›',()=>openPacks(pack.id),'route-link'));
+    destination([pack.id]).append(card);
+  }
+  for(const route of proofSources){
+    const tools=visibleTools(route.tools).filter(id=>!packById.has(id));
     if(!tools.length||scope&&(scope.gate||scope.tool&&!tools.includes(scope.tool)||scope.line&&!route.lines.includes(scope.line)))continue;
     if(!match('',tools,route.lines))continue;
-    const card=make('details',null,'ref-card unlock-route');card.open=!!scope;
-    append(card,make('summary',tools.map(toolName).join('、')+' · '+(tools.every(ownsTool)?'已取得':'凭证明解锁')),
-      route.lines.length>1?make('small','以下 '+route.lines.length+' 道练习都通过后即可取得。'):null,
-      ...route.lines.map(proofLink));
-    const pack=tools.map(id=>packById.get(id)).find(Boolean);
-    if(pack)card.firstElementChild.append(make('small','解锁题 · '+qTitle(byLine.get(pack.line)),'pack-condition'));
+    if(++count>limit)continue;
+    const card=make('details',null,'ref-card unlock-route');card.open=!!scope||tools.includes(focusTool);
+    const label=tools.every(canUseTool)?'已解锁':'凭证明解锁';
+    const single=tools.includes(focusTool);
+    const names=[...new Set(tools.map(id=>cardForTool.get(id)?.title||toolName(id)))];
+    append(card,make('summary',single?label:withStatus(names.join('、'),label)),unlockContents(tools),
+      route.rewardGroup?make('p',groupRewardLabel(route.rewardGroup,true),'reward-summary'):route.lines.length>1?make('small','以下 '+route.lines.length+' 道练习都通过后即可取得。'):null,
+      conditionBlock(...(route.requirements?proofChoices(route.rewardGroup):route.lines.map(proofLink))));
     for(const entry of constructionsByLine.get(route.lines[0])||[]){
       if(entry.tools.some(id=>tools.includes(id)))card.append(make('p',entry.reason));
     }
-    if(!tools.every(ownsTool)&&route.lines.every(n=>passed.has(n))){
-      card.append(collectProofButton(route.lines[0]));
+    if(!tools.every(ownsTool)&&meetsProof(route,passed,recorded)&&route.lines.some(n=>passed.has(n))){
+      card.append(collectProofButton(route.lines.find(n=>passed.has(n))));
     }
-    host.append(card);count++;
+    destination(tools).append(card);
+  }
+  for(const gate of tolls){
+    if(!scope?.gate&&gate.grants.some(id=>packById.has(id)))continue;
+    if(scope&&(scope.gate&&gate.id!==scope.gate||scope.line&&!relatedLines(gate).includes(scope.line)||scope.tool&&!gate.grants.includes(scope.tool)))continue;
+    if(!match(gate.title,gate.grants,relatedLines(gate)))continue;
+    const alternative=gate.grants.includes(focusTool)&&sourcesFor(focusTool).length>0;
+    if(++count<=limit)showToll(destination(gate.grants),gate,passed,!!scope||alternative,alternative);
   }
   for(const [id,uses] of library.usesOfDefinition){
     const q=library.byId.get(id),name=q.name.slice(2);
     if(scope&&(scope.gate||scope.tool&&scope.tool!==name||scope.line&&scope.line!==q.sourceLine))continue;
     if(!match(name,[],[q.sourceLine]))continue;
+    if(++count>limit)continue;
     const card=make('details',null,'ref-card unlock-route');card.open=!!scope;
-    append(card,make('summary',name+' · 自己构造的定义'),proofLink(q.sourceLine),
+    append(card,make('summary',name+' · 自己构造的定义'),conditionBlock(proofLink(q.sourceLine)),
       make('p','在类型层保存的定义会随存档保留。下面的题面会直接引用 '+name+'。'),
       ...uses.map(other=>proofLink(other.sourceLine)));
-    host.append(card);count++;
+    destination([]).append(card);
   }
+  if(others.childElementCount)host.append(make('h3','其他匹配结果','route-section'),others);
   if(!count)host.append(make('p','没有找到匹配的解锁路线。'));
+  return count;
 }
 function updateWallet(){
   if(!Number.isFinite(engineStatus.amount))return;
-  const value='当前推理素：'+mass(engineStatus.amount);
+  const value='推理素 '+mass(engineStatus.amount);
   if($('wallet').textContent!==value)$('wallet').textContent=value;
   for(const note of $('page').querySelectorAll('.pack-offer')){
     note.querySelector('.pack-status').textContent=packState(packById.get(note.dataset.pack));
@@ -714,100 +884,99 @@ function renderPage(preserve=false){
   const scroll=$('book').scrollTop,page=clear('page'),ch=chapters.find(c=>c.id===s.chapter);
   const siblings=library.byChapter.get(s.chapter),number=siblings.indexOf(s)+1;
   $('crumb').textContent=ch.label+' · '+ch.title;
-  const starred=book.bookmarks.includes(s.id);
   const disclosure=(element,key)=>{
     const id=s.id+'/'+key;element.open=!!book.disclosures[id];
     element.ontoggle=()=>{if(element.isConnected&&element.open!==!!book.disclosures[id]){book.disclosures[id]=element.open;queueSave()}};
   };
-  $('bookmark').textContent=starred?'★':'☆';$('bookmark').setAttribute('aria-pressed',String(starred));
   append(page,make('div',ch.label+'  /  第 '+number+' 节','folio'),make('h1',s.title),make('p',s.lead,'lead'));
   const qs=library.bySection.get(s.id),summary=counts(qs);
   function jumpToExercises(missingOnly){
     onlyMissing=missingOnly;renderPage(true);
-    $('page').querySelector('.practice-head')?.scrollIntoView({block:'start'});
+    ($('page').querySelector('.exercise-group')||$('page').querySelector('.practice-head'))?.scrollIntoView({block:'start'});
   }
-  const shortcut=make('nav',null,'section-shortcuts');
-  shortcut.setAttribute('aria-label','本节题目');
-  append(shortcut,button('查看 '+qs.length+' 题',()=>jumpToExercises(false)),
-    pendingButton(summary.pending,()=>jumpToExercises(true)));
-  const keys=unitsFor(s).flatMap(g=>g.questions).filter(q=>isKeyQuestion(q)&&!hasPassed(q));
+  const keys=unitsFor(s).flatMap(g=>g.questions).filter(q=>isKeyQuestion(q)&&!hasPassed(q)&&!replacedKey(q));
   const key=keys.find(q=>requiredProofTools(q).every(canUseTool)&&!tollsFor(q).some(tollDue))||keys[0];
-  if(key)shortcut.append(button('下一道关键题',()=>selectQuestion(key.id,true)));
-  page.append(shortcut);
   if(number===1){
     const [title,intro]=chapterIntros[ch.id];
     const opening=make('details',null,'toolbox reading');
     disclosure(opening,'chapter-intro');
     append(page,append(opening,make('summary','本章导读 · '+title),make('p',intro)));
   }
-  if(s.visual)append(page,figure(s.visual));
-  const prose=make('div',null,'prose');
-  for(const b of s.blocks||[]){
-    if(b.exercise)continue;
-    append(prose,make('h2',b.title),make('p',b.text));if(b.example)prose.append(make('pre',b.example));
+  const flow=lessonFlow(s,courseReadings);
+  function explainBefore(host,line){
+    if(onlyMissing)return;
+    for(const {kind,item} of flow.get(line)||[]){
+      if(kind==='figure'){
+        host.append(figure(item));
+      }else if(kind==='reading'){
+        const details=readingDetails(item);
+        disclosure(details,item.title);host.append(details);
+      }else{
+        const prose=make('div',null,'prose');
+        append(prose,make('h2',item.title),make('p',item.text));
+        if(item.example)prose.append(make('pre',item.example,'example'));
+        host.append(prose);
+      }
+    }
   }
-  page.append(prose);
-  const referenceNav=make('nav',null,'section-shortcuts');referenceNav.setAttribute('aria-label','本节查阅');
-  const constructionCount=new Set(qs.flatMap(q=>constructionsByLine.get(q.sourceLine)||[])).size;
-  if(constructionCount)referenceNav.append(button('本节构造与记号 · '+constructionCount,()=>openUnlocks({section:s.id},'constructions'),'anchor-btn'));
-  const feeCount=tolls.filter(gate=>feeLines(gate).some(n=>byLine.get(n).section===s.id)).length+
-    qs.filter(q=>hintStepsFor(q).length).length;
-  if(feeCount)referenceNav.append(button('本节推理素花费 · '+feeCount,()=>openUnlocks({section:s.id},'costs'),'anchor-btn'));
-  if(referenceNav.childElementCount)page.append(referenceNav);
-  for(const reading of courseReadings.filter(r=>r.section===s.id&&!r.exercise)){
-    const d=readingDetails(reading);
-    disclosure(d,reading.title);
-    page.append(d);
-  }
-  if(s.tools?.length){
-    const d=make('details',null,'toolbox');disclosure(d,'tools');d.append(make('summary','本节工具与用法 · '+s.tools.length));
-    const list=make('ul');for(const t of s.tools){const li=make('li');append(li,make('strong',t.name+'　'),document.createTextNode(t.text||''));if(t.example)li.append(make('div',t.example,'example'));list.append(li)}
-    append(page,append(d,list));
-  }
-  const related={ 'first-sub':['first-scope'],'sets-ext':['first-sub','first-quant'],'sets-pairs':['sets-build','sets-int'],
-    'sets-int':['sets-pairs','arith-rec'],'arith-prime':['arith-order','arith-ind'],'arith-signed':['sets-int','arith-rec'],
-    'arith-experiment':['arith-ind'],'arith-fractions':['arith-signed','arith-prime'],
-    'arith-cuts':['arith-fractions'],'arith-limits':['arith-cuts','arith-fractions'],
-    'tt-winding':['tt-circle','tt-int','tt-levels'],'tt-interval':['tt-transport','tt-univalence'],
-    'tt-higher':['tt-transport','tt-circle','tt-winding'],'tt-tree':['tt-list'],'tt-infinite':['tt-equivalence','sets-infinite'] }[s.id];
-  if(related){
-    const nav=make('nav',null,'related');nav.setAttribute('aria-label','相关小节');nav.append(make('small','关联阅读'));
-    for(const id of related){const linked=library.sectionMap.get(id);if(linked)nav.append(button(linked.title,()=>readSection(id),'anchor-btn'))}
-    page.append(nav);
+  function references(){
+    const referenceNav=make('nav',null,'section-shortcuts');referenceNav.setAttribute('aria-label','本节查阅');
+    const constructionCount=new Set(qs.flatMap(q=>constructionsByLine.get(q.sourceLine)||[])).size;
+    if(constructionCount)referenceNav.append(button('本节构造与记号 · '+constructionCount,()=>openUnlocks({section:s.id},'constructions'),'anchor-btn'));
+    if(referenceNav.childElementCount)page.append(referenceNav);
+    if(s.tools?.length){
+      const d=make('details',null,'toolbox');disclosure(d,'tools');d.append(make('summary','本节工具与用法 · '+s.tools.length));
+      const list=make('ul');for(const t of s.tools){const li=make('li');append(li,make('strong',t.name+'　'),document.createTextNode(t.text||''));if(t.example)li.append(make('div',t.example,'example'));list.append(li)}
+      append(page,append(d,list));
+    }
+    const related={ 'first-sub':['first-scope'],'sets-ext':['first-sub','first-quant'],'sets-pairs':['sets-build','sets-int'],
+      'sets-int':['sets-pairs','arith-rec'],'arith-prime':['arith-order','arith-ind'],'arith-signed':['sets-int','arith-rec'],
+      'arith-experiment':['arith-ind'],'arith-fractions':['arith-signed','arith-prime'],
+      'arith-cuts':['arith-fractions'],'arith-limits':['arith-cuts','arith-fractions'],
+      'tt-winding':['tt-circle','tt-int','tt-levels'],'tt-interval':['tt-transport','tt-univalence'],
+      'tt-higher':['tt-transport','tt-circle','tt-winding'],'tt-tree':['tt-list'],'tt-infinite':['tt-equivalence','sets-infinite'] }[s.id];
+    if(related){
+      const nav=make('nav',null,'related');nav.setAttribute('aria-label','相关小节');nav.append(make('small','关联阅读'));
+      for(const id of related){const linked=library.sectionMap.get(id);if(linked)nav.append(button(linked.title,()=>readSection(id),'anchor-btn'))}
+      page.append(nav);
+    }
   }
   const practice=make('div',null,'practice-head');
   const filter=button(onlyMissing?'显示全部':'只看未通过',()=>{
     onlyMissing=!onlyMissing;renderPage(true);
-    document.querySelector('.practice-head button')?.focus({preventScroll:true});
+    document.querySelector('.practice-head button[aria-pressed]')?.focus({preventScroll:true});
   });
   filter.setAttribute('aria-pressed',String(onlyMissing));
-  append(page,append(practice,make('h2','本节练习','section-title'),progressTally(summary),filter));
+  practice.setAttribute('aria-label','本节题目');
+  append(practice,progressTally(summary),filter,button('跳到练习',()=>jumpToExercises(onlyMissing)));
+  if(key)practice.append(button('下一道关键题',()=>selectQuestion(key.id,true)));
+  page.append(practice);
+  const shownUnlocks=new Set(),shownPacks=new Set();
   for(const g of unitsFor(s)){
     const remaining=g.questions.filter(q=>!hasPassed(q));
     const visible=onlyMissing?remaining:g.questions;
     if(!visible.length)continue;
+    explainBefore(page,g.lines[0]);
     const part=make('section',null,'exercise-group');part.id=g.id;part.tabIndex=-1;
     append(part,make('h3',g.title),progressTally(counts(g.questions)),make('p',g.intro));
-    const groupTolls=new Set(g.questions.flatMap(tollsFor));
-    for(const toll of groupTolls){
-      const prefix=g.questions.every(q=>tollsFor(q).includes(toll))?'本组练习':'本组部分练习';
-      part.append(button(prefix+' · '+toll.title+' · '+tollLabel(toll),()=>openUnlocks({gate:toll.id}),'anchor-btn'));
-    }
     const list=make('div',null,'question-list');
-    for(const [index,q] of g.questions.entries()){
+    for(const q of g.questions){
+      if(q.sourceLine!==g.lines[0])explainBefore(list,q.sourceLine);
       const shown=!onlyMissing||!hasPassed(q);
       if(shown){
-        const row=questionRow(q,()=>selectQuestion(q.id));
-        if(purposes[q.sourceLine])row.append(make('small',purposes[q.sourceLine],'question-purpose'));
-        row.append(...unlockNotes(q));
+        const row=questionRow(q,()=>selectQuestion(q.id),
+          purposes[q.sourceLine]?make('small',purposes[q.sourceLine],'question-purpose'):null);
         list.append(row);
       }
       for(const pack of packsFor(q)){
-        if(shown||!packOwned(pack))list.append(packPreview(pack,index+1));
+        if(!shownPacks.has(pack)&&(shown||!packOwned(pack))){list.append(packPreview(pack));shownPacks.add(pack)}
       }
+      if(shown)append(list,...unlockNotes(q,shownUnlocks));
     }
     append(page,append(part,list));
   }
+  explainBefore(page,0);
+  references();
   if(onlyMissing&&!summary.pending)page.append(make('p','本节所有题目都已通过。'));
   const end=make('div',null,'page-end'),next=siblings[number];
   for(const q of qs.filter(q=>library.routeKeys.has(q.id)))end.append(make('small','开节题 · '+qTitle(q)));
@@ -855,7 +1024,7 @@ function referenceStep(q,state){
     for(const id of usedPacks){
       const pack=theoremPacks.find(p=>p.id===id);
       note.append(button(packLabel(pack),()=>openPacks(pack.id),'pack-name'));
-      if(!packOwned(pack))note.append(make('small',packRequirement(pack)));
+      if(!packOwned(pack))note.append(packConditions(pack));
     }
     d.append(note);
   }
@@ -955,8 +1124,8 @@ function renderHints(){
   const localOpen=hintAccess(q);
   const pricing=hintPricing(q);
   if(q.challenge)host.append(button('查看探索题说明',()=>openChallenge(q),'anchor-btn'));
-  const rewardNote=hintRewardNote(q,pricing.levels.length||pricing.gates.length);
-  if(rewardNote)host.append(make('p',rewardNote,'economy-note'));
+  const rewardNote=rewardSummary(q);
+  if(rewardNote)host.append(make('p',rewardNote,'reward-summary'));
   if(pricing.remaining)host.append(make('p','未开放的提示共 '+mass(pricing.remaining)+' · 当前推理素 '+mass(engineStatus.amount),'economy-note'));
   for(const gate of pricing.gates)showToll(host,gate,passedLines(),false);
   if(pricing.levels.length)renderPaidHints(host,q,pricing);
@@ -977,15 +1146,6 @@ function renderHints(){
   }
   const note=make('textarea');note.value=book.notes[q.id]||'';note.rows=2;note.placeholder='记下已证引理或卡住的子目标…';note.setAttribute('aria-label','本题证明笔记');
   note.oninput=()=>{book.notes[q.id]=note.value;queueSave()};host.append(note);
-  const saveDraft=button('暂存本题推演',()=>busy(async()=>{
-    book.drafts[q.id]=await rpc('draft');queueSave();renderHints();toast('已暂存本题推演。');
-  }));
-  const resume=button('恢复本题推演',()=>busy(async()=>{
-    const draft=book.drafts[q.id];
-    const note=await resumeQuestionDraft(draft,!!draft.proof);
-    engineDirty=true;queueSave();toast(note);
-  }));resume.disabled=!book.drafts[q.id];
-  append(host,saveDraft,resume);
 }
 function renderPaidHints(host,q,{levels,read:available}){
   const integer=q.sourceLine===mulZAssistance.line;
@@ -1053,21 +1213,82 @@ function renderPaidHints(host,q,{levels,read:available}){
   });
   host.append(box);
 }
+function showStatement(q,groups,statement,showHints){
+  const body=clear('full-statement');
+  append(body,make('h3',qTitle(q)),make('p',purposes[q.sourceLine],'target-purpose'),
+    make('pre',statement,'example'));
+  const reward=proofRewardLabel(q);
+  if(reward)body.append(make('p','奖励：'+reward,'reward-summary'));
+  for(const details of sharedRewardNotes(q)){
+    details.open=true;
+    body.append(details);
+  }
+  for(const group of groups){
+    // The tool card shows these same proof groups, including their completion.
+    if(cardsByLine.get(q.sourceLine)?.some(entry=>entry.route?.rewardGroup===group)){
+      body.append(make('p',groupRewardLabel(group,true),'reward-summary'));
+      continue;
+    }
+    const details=make('details',null,'income-options');
+    details.open=true;
+    details.append(make('summary',groupRewardLabel(group,true),'reward-summary'));
+    if(group.requirements.some(part=>part.lines.length>1))details.append(...proofChoices(group,q));
+    else details.append(make('small','以下练习全部通过后发放。'),...group.lines.map(n=>proofLink(n,q)));
+    body.append(details);
+  }
+  append(body,...packsFor(q).map(pack=>packPreview(pack,q)),...unlockNotes(q,new Set(),q));
+  if(constructionsByLine.has(q.sourceLine))body.append(button('本题与记号的关系',()=>openUnlocks({line:q.sourceLine},'constructions'),'anchor-btn'));
+  body.append(button('分步提示',showHints));
+}
+function updateFavoriteButton(mark,q){
+  const saved=book.markedQuestions.includes(q.id);
+  mark.textContent=saved?'★ 已收藏':'☆ 收藏';
+  mark.title=saved?'取消收藏此题':'收藏此题';
+  mark.setAttribute('aria-pressed',String(saved));
+}
+function setFavorite(q,saved){
+  book.markedQuestions=book.markedQuestions.filter(id=>id!==q.id);
+  if(saved)book.markedQuestions.unshift(q.id);
+  const mark=$('bookmark');
+  if(mark&&q.id===book.question)updateFavoriteButton(mark,q);
+  for(const row of document.querySelectorAll('.question-row')){
+    if(row.dataset.questionId===q.id)row.classList.toggle('saved-question',saved);
+  }
+  if(activeSheet==='library-dialog')renderIndex();
+  queueSave();
+}
 function renderTarget(){
   const root=clear('target'),q=current();if(!q)return;
   $('guide-link').href='guide.html#q-'+q.sourceLine;
   updateWallet();
   const translated=proofTarget(q);
-  const top=make('div',null,'target-top');append(top,make('span',(translated?.includes('⊢')?'规则':kindLabel[q.kind])+'  /  '+qTitle(q)),questionBadges(q,root));
+  const top=make('div',null,'target-top');
+  const groups=rewardGroupsFor(q);
+  const rewards=rewardSummary(q,groups);
+  const statement=questionStatement(q);
+  function openStatement(){
+    showSheet('statement-sheet');
+    showStatement(q,groups,statement,showHints);
+  }
+  const heading=button((translated?.includes('⊢')?'规则':kindLabel[q.kind])+' / '+qTitle(q)+' ›',openStatement,'target-heading');
+  heading.setAttribute('aria-label','读完整题面');
+  heading.title=qTitle(q)+' · 查看完整题面与解锁条件';
+  append(top,heading,questionBadges(q,root));
+  if(rewards){
+    const summary=button(rewards,openStatement,'target-reward reward-summary');
+    summary.title='查看奖励条件和领取记录';
+    top.append(summary);
+  }
+  if(activeSheet==='statement-sheet')showStatement(q,groups,statement,showHints);
   const actions=make('div',null,'target-actions');
   const toll=tollsFor(q).find(tollDue);
   const missing=requiredProofTools(q).find(id=>!canUseTool(id)&&!toll?.grants.includes(id));
   let submit,notice='',canSubmit=true;
   if(missing){
-    const source=proofUnlocks.find(route=>route.tools.includes(missing));
-    const prerequisite=source?.lines.map(line=>byLine.get(line)).find(other=>!hasPassed(other));
-    notice='本题会用到「'+toolName(missing)+'」。'+(prerequisite?'先完成「'+qTitle(prerequisite)+'」。':'请先取得这项工具。');
-    submit=button(prerequisite?'去做前置题':'查看解锁条件',()=>prerequisite?chooseFromIndex(prerequisite):openUnlocks({tool:missing}),'primary');
+    const source=sourcesFor(missing)[0],choices=hasChoices(missing);
+    const prerequisite=!choices&&source?.lines.map(line=>byLine.get(line)).find(other=>!hasPassed(other));
+    notice='本题会用到「'+toolName(missing)+'」。'+(prerequisite?'先完成「'+qTitle(prerequisite)+'」。':choices?'可以选择不同的取得方式。':'请先取得这项工具。');
+    submit=button(prerequisite?'去做前置题':choices?'选择解锁方式':'查看解锁条件',()=>prerequisite?chooseFromIndex(prerequisite):openUnlocks({tool:missing}),'primary');
   }else if(toll){
     const requirement=missingRequirement(toll,passedLines());
     if(requirement){
@@ -1089,37 +1310,19 @@ function renderTarget(){
   }
   const hintButton=button(activeSheet==='hint-sheet'?'收起提示':'分步提示',showHints);
   hintButton.title='先看本题的免费设问';
-  append(actions,submit,hintButton,
-    button('定理与术语速查',()=>openTools()),button('回到题目',()=>goToQuestion(q)));
-  if(constructionsByLine.has(q.sourceLine))actions.append(button('本题与记号的关系',()=>openUnlocks({line:q.sourceLine},'constructions'),'anchor-btn'));
-  for(const pack of packsFor(q)){
-    actions.append(button(packLabel(pack),()=>openPacks(pack.id),'pack-name'));
-  }
-  const statement=questionStatement(q);
+  append(actions,submit,hintButton,button('回到题目',()=>goToQuestion(q)));
+  for(const pack of packsFor(q))actions.append(button(packLabel(pack),()=>openPacks(pack.id),'pack-name'));
+  const mark=button('',()=>setFavorite(q,!book.markedQuestions.includes(q.id)));
+  mark.id='bookmark';
+  updateFavoriteButton(mark,q);
+  actions.append(mark);
   const typeSymbols={'->':' → ','~=':' ≃ ','===':' ≡ '};
   const math=q.kind==='t'?statement.replace(/===|->|~=/g,t=>typeSymbols[t]):statement;
-  const original=q.statement??q.target;
   const formula=make('div',math,'formula');formula.title=statement;
-  actions.append(button('复制原式',async()=>{try{await navigator.clipboard.writeText(original);toast('已复制公式。')}catch{const r=document.createRange();formula.textContent=original;r.selectNodeContents(formula);getSelection().removeAllRanges();getSelection().addRange(r);toast('已选中原式，可按 Ctrl+C 复制。')}}));
-  const marked=book.markedQuestions.includes(q.id);
-  const mark=button(marked?'已标记':'标记此题',()=>{
-    book.markedQuestions=marked?book.markedQuestions.filter(id=>id!==q.id):[q.id,...book.markedQuestions];
-    renderTarget();if(activeSheet==='library-dialog')renderIndex();queueSave();
-  });
-  mark.setAttribute('aria-pressed',String(marked));actions.append(mark);
   if(q.kind==='t:='||math.length>100||math.includes('\n')){
-    const full=button('读完整题面',()=>{
-      append(clear('full-statement'),make('h3',qTitle(q)),make('p',purposes[q.sourceLine],'progress-intro'),
-        make('pre',statement,'example'),button('分步提示',showHints));
-      showSheet('statement-sheet');
-    },'anchor-btn');
-    top.append(full);formula.classList.add('long-formula');formula.tabIndex=0;
+    formula.classList.add('long-formula');formula.tabIndex=0;
   }
-  const purpose=purposes[q.sourceLine];
-  const reward=proofRewardLabel(q);
-  append(root,top,formula,purpose?make('p',purpose,'target-purpose'):null,
-    ...unlockNotes(q,true),
-    notice?make('p',notice,'economy-note'):null,actions,reward?make('small','证明奖励 · '+reward,'economy-note'):null,
+  append(root,top,formula,notice?make('p',notice,'economy-note'):null,actions,
     feedback?make('p',feedback,'feedback'):null);
   const namedInputs=library.namedInputs.get(q.id);
   if(namedInputs){
@@ -1127,20 +1330,18 @@ function renderTarget(){
     for(const source of namedInputs)prior.append(button(source.name.slice(2)+' · 查看定义题',()=>chooseFromIndex(source),'anchor-btn'));
     root.append(prior);
   }
-  for(const group of nativeRewardGroups.filter(g=>g.lines.includes(q.sourceLine))){
-    const details=make('details',null,'income-options');
-    details.append(make('summary',groupRewardLabel(group,true)));
-    for(const line of group.lines)details.append(proofLink(line));
-    root.append(details);
-  }
   if(toll&&!missing&&engineStatus.amount<toll.cost)append(root,incomeOptions(toll.cost-engineStatus.amount,q.section));
-  if(recentTools.length)root.append(button('新学 · '+recentTools.map(t=>t.name).slice(0,2).join('、'),()=>openTools('',recentTools.map(t=>t.id)),'recent-link'));
+  if(recentTools.length)root.append(button(recentTools.map(t=>t.name).slice(0,2).join('、')+' · 查看用例',()=>openTools('',recentTools.map(t=>t.id)),'recent-link'));
   if(hasPassed(q)){
     const peers=unitsFor(library.sectionMap.get(q.section)).flatMap(g=>g.questions);
     const index=peers.indexOf(q);
     const remaining=[...peers.slice(index+1),...peers.slice(0,index)].filter(other=>!hasPassed(other));
     const next=remaining.find(other=>!other.challenge)||remaining[0];
     if(next)actions.append(button(next.challenge?'查看下一道探索题':'下一道未通过题',()=>selectQuestion(next.id,true)));
+    if(remaining.length&&remaining.every(other=>revisits.has(other.sourceLine))){
+      const following=library.routeSections[library.routeSections.indexOf(library.sectionMap.get(q.section))+1];
+      if(following&&isOpen(following))actions.append(button('继续读下一节',()=>{focusDesk(false);mobilePane(false);openSectionFromIndex(following)}));
+    }
   }
   renderHints();
 }
@@ -1162,9 +1363,17 @@ const referenceCards={
   packs:fsReference.filter(card=>packById.has(card.id)),
   terms:terminology
 };
+// A strategy can be upgraded before the assistant or its base tactic is available.
+// Point to the missing tool, even if the upgrade itself has already been earned.
+function missingCardTool(card,status){
+  const owns=id=>status.tools?.includes(id);
+  if(card.unlock&&![card.unlock,...(card.alsoUnlocksWith||[])].some(owns))return card.unlock;
+  if(assistantCards.includes(card)&&!owns('ttactic1'))return 'ttactic1';
+  return card.prerequisites?.find(id=>!owns(id));
+}
 function cardAvailable(card,status){
   if(metatheorems.includes(card))return status.metarules?.includes(card.id)||status.mode==='creative';
-  return !card.unlock||status.mode==='creative'||[card.unlock,...(card.alsoUnlocksWith||[])].some(id=>status.tools?.includes(id));
+  return status.mode==='creative'||!missingCardTool(card,status);
 }
 function introduce(added,status){
   const newlyOwned=new Set(added.map(t=>t.id));
@@ -1174,7 +1383,9 @@ function introduce(added,status){
       return status?.metarules?.includes(c.id)&&
         [c.unlock,...(c.alsoUnlocksWith||[])].some(reward=>newlyOwned.has(reward));
     }
-    return c.unlock&&[c.unlock,...(c.alsoUnlocksWith||[])].some(id=>newlyOwned.has(id));
+    if(!c.unlock||!cardAvailable(c,status||engineStatus))return false;
+    return [c.unlock,...(c.alsoUnlocksWith||[]),...(c.prerequisites||[])].some(id=>newlyOwned.has(id))||
+      (newlyOwned.has('ttactic1')&&assistantCards.includes(c));
   });
   if(status)engineStatus=status;
   // A purchase can include earlier metarules. Open the example for the tool
@@ -1188,8 +1399,8 @@ function introduce(added,status){
   else openTools('',fresh.map(c=>c.id));
   queueSave();return true;
 }
-function renderTools(){
-  const host=clear('tool-results'),query=$('tool-search').value.trim().toLowerCase();
+function renderTools(limit=Infinity){
+  const host=clear('tool-results'),query=$('search').value.trim().toLowerCase();
   const cards=referenceCards[referenceCategory];
   for(const filter of $('tool-categories').children)filter.setAttribute('aria-pressed',String(filter.dataset.category===referenceCategory));
   if(referenceIds.length&&!query){
@@ -1206,19 +1417,20 @@ function renderTools(){
     if(!query&&referenceIds.length&&!referenceIds.includes(card.id))continue;
     const pack=packById.get(card.id);
     const searchable=[card.name,card.id,card.unlock,...(metatheorems.includes(card)?['m'+card.id,'元规则 元定理']:[]),card.prefix&&'规则名前缀 '+card.prefix,...card.aliases,card.when,card.example,card.pitfall,
-      ...(pack?[...packTerms(pack),pack.purpose,qTitle(byLine.get(pack.line)),'定理包 大礼包']:[])].join(' ').toLowerCase();
+      ...(pack?[...packTerms(pack),pack.purpose,...pack.lines.map(n=>qTitle(byLine.get(n))),'定理包 大礼包']:[])].join(' ').toLowerCase();
     if(query&&!searchable.includes(query))continue;
+    if(++matches>limit)continue;
     const d=make('details',null,'ref-card');
     d.dataset.card=card.id;
-    const badge=pack?packState(pack):engineStatus.restrictedTools?.includes(card.unlock)?'本题受限':cardAvailable(card,engineStatus)?'可用':'可预读';
-    const identifier=metatheorems.includes(card)?'m'+card.id:card.id;
+    const badge=pack?packState(pack):[card.unlock,...(card.prerequisites||[])].some(id=>engineStatus.restrictedTools?.includes(id))?'本题受限':cardAvailable(card,engineStatus)?'可用':'可预读';
+    const identifier=pack?'':metatheorems.includes(card)?'m'+card.id:card.id;
     const shortcut=card.prefix?' · 前缀 '+card.prefix:'';
-    const heading=card.term?card.name:(pack?.title||card.name)+' · '+identifier+shortcut+'　'+badge;
+    const heading=card.term?card.name:withStatus((pack?.title||card.name)+(identifier&&!card.name.includes(identifier)?' · '+identifier:'')+shortcut,badge);
     append(d,make('summary',heading),make('p',card.when),make(card.term?'p':'pre',card.example,'example'),make('p',card.pitfall,'pitfall'));
-    if(pack)d.append(make('small',packRequirement(pack),'pack-condition'),button('查看包内规则与取得条件',()=>openPacks(pack.id),'route-link'));
-    else if(card.unlock&&!cardAvailable(card,engineStatus))d.append(button('查看解锁条件',()=>openUnlocks({tool:card.unlock}),'anchor-btn'));
+    if(pack)d.append(packConditions(pack),button('查看包内规则与取得条件',()=>openPacks(pack.id),'route-link'));
+    else if(card.unlock&&!cardAvailable(card,engineStatus))d.append(button('查看解锁条件',()=>openUnlocks({tool:missingCardTool(card,engineStatus)||card.unlock}),'anchor-btn'));
     d.open=exact===card||(!query&&referenceIds[0]===card.id);
-    host.append(d);matches++;
+    host.append(d);
   }
   if(!referenceIds.length||query){
     for(const section of sections){
@@ -1228,10 +1440,11 @@ function renderTools(){
         const categories=item.referenceCategory?.split(' ')??(typeSection?[]:['rules']);
         if(referenceCategory!=='all'&&!(typeSection&&referenceCategory==='types')&&!categories.includes(referenceCategory))continue;
         if(query&&![section.title,item.name,item.text,item.example].join(' ').toLowerCase().includes(query))continue;
+        if(++matches>limit)continue;
         const d=make('details',null,'ref-card');
         append(d,make('summary',item.name+' · '+section.title),make('p',item.text),item.example?make('pre',item.example,'example'):null,
           button('读这一节',()=>openSectionFromIndex(section),'anchor-btn'));
-        host.append(d);matches++;
+        host.append(d);
       }
     }
   }
@@ -1240,13 +1453,14 @@ function renderTools(){
     host.append(make('p','没有找到匹配的条目。'));
     if(query&&referenceCategory!=='all')host.append(button('在全部分类中搜索',()=>selectReferenceCategory('all'),'anchor-btn'));
   }
+  return matches;
 }
 function selectReferenceCategory(category){
   referenceCategory=category;referenceIds=[];renderTools();
 }
 function openTools(query='',ids=[],category=ids.length||query?'all':referenceCategory){
   if(!library)return;
-  referenceCategory=category;referenceIds=ids;$('tool-search').value=query;renderTools();showSheet('tools-dialog');
+  referenceCategory=category;referenceIds=ids;$('search').value=query;searchBook('tools');
 }
 async function check(){
   const q=current();
@@ -1254,12 +1468,12 @@ async function check(){
   feedback=q.kind==='t:='?'正在检查定义…':'正在验证证明…';renderTarget();
   const ok=await rpc('check',{id:q.id,explain:true});
   if(ok===true||ok?.passed===true){
-    engineStatus=await rpc('status');
     const before=new Set(sections.filter(isOpen).map(s=>s.id));
+    engineStatus=await rpc('status');
     if(!book.passed.includes(q.id))book.passed.push(q.id);
     const unlocked=sections.filter(s=>isOpen(s)&&!before.has(s.id));
     const earned=engineStatus.amount-previous.amount;
-    feedback=(q.kind==='t:='?'定义已通过本题的计算检查。':'证明已验证。')+(earned>0?'推理素 +'+mass(earned)+'，已到账。':'')+achievementNotice(previous,engineStatus)+(unlocked.length?'已解锁 '+unlocked.map(s=>s.title).join('、')+'。':'');
+    feedback=(q.kind==='t:='?'定义已通过本题的计算检查。':'证明已验证。')+(earned>0?'本次已领 '+mass(earned)+'。':'')+achievementNotice(previous,engineStatus)+(unlocked.length?'已解锁 '+unlocked.map(s=>s.title).join('、')+'。':'');
     toast(feedback);engineDirty=true;queueSave();renderPage(true);if(activeSheet==='library-dialog')renderIndex();
   }else feedback=ok?.reason||{p:'尚未找到此次目标的无假设推导。检查定理表中的结论及假设行。',d:'尚未找到结论和条件都匹配的自录规则。检查前提次序，并把推演录成宏。',t:'暂未找到具有该类型的完整证据。检查类型、尚未解决的目标及依赖行。','t:=':'定义尚未通过本题的计算检查。核对定义名称、输入顺序与边界例子。'}[q.kind];
   renderTarget();
@@ -1350,12 +1564,60 @@ function renderProgress(){
     append(row,make('strong',chapter.label+'　'+chapter.title),make('span','关键题 '+passedGates+' / '+gates.length),bar,figures);
     chapterPanel.append(row);
   }
-  append(chapterPanel,button('查看全书未通过题',()=>openIndex('pending')),button('定理与术语速查',()=>openTools()),button('已取得定理包 '+theoremPacks.filter(packOwned).length+' / '+theoremPacks.length,()=>openPacks()),button('存档与恢复',()=>showDialog('save-dialog')));
+  append(chapterPanel,button('查看全书未通过题',()=>openIndex('pending')),button('定理包 · 已解锁 '+theoremPacks.filter(packOwned).length+' / '+theoremPacks.length,()=>openPacks()));
+}
+const previewLimit=3;
+let searchScope='all';
+function searchBook(scope){
+  if(!library)return;
+  searchScope=scope;searchLimit=40;
+  const term=$('search').value.trim().toLowerCase();
+  const overview=clear('search-overview'),questions=clear('question-results');
+  for(const tab of $('search-tabs').children)tab.setAttribute('aria-pressed',String(scope===tab.dataset.search));
+  overview.hidden=scope!=='all';questions.hidden=!['questions','hints'].includes(scope);
+  $('tools-dialog').hidden=scope!=='tools';$('unlock-sheet').hidden=scope!=='routes';
+  if(scope==='tools')renderTools();
+  else if(scope==='routes')renderUnlocks();
+  else if(scope!=='all')renderQuestions(questions,scope,term);
+  else if(!term){
+    for(const [key,label,detail] of [
+      ['questions','题目','用题名、原式或记号找练习'],
+      ['tools','定理与术语','查规则的用法、定理包和证明助手命令'],
+      ['routes','解锁方式','查前置题、可选捷径和推理素价格'],
+      ['hints','难点','查免费设问和已开放的讲解']
+    ]){
+      const item=button('',()=>switchSearch(key),'search-jump');
+      append(item,make('strong',label+' ›'),make('small',detail));overview.append(item);
+    }
+  }else{
+    const group=(key,label,count,items)=>{
+      if(!count)return;
+      const heading=button(label+' · '+count+'　查看全部 ›',()=>switchSearch(key),'anchor-btn');
+      overview.append(heading,...Array.from(items.children).slice(0,previewLimit));
+    };
+    group('tools','定理与术语',renderTools(previewLimit),$('tool-results'));
+    group('questions','题目',renderQuestions(questions,'questions',term,previewLimit),questions);
+    group('routes','解锁方式',renderUnlocks(previewLimit),$('unlock-routes'));
+    const prompts=make('div');
+    group('hints','难点',renderQuestions(prompts,'hints',term,previewLimit),prompts);
+    if(!overview.children.length)overview.append(make('p','没找到匹配的内容。可以试试题名、公式的一部分或规则名。'));
+  }
+  if(activeSheet!=='search-dialog')showSheet('search-dialog');
+  else $('search-dialog').scrollTop=0;
+}
+function switchSearch(scope){
+  referenceCategory='all';referenceIds=[];configureRoutes(null,'all');
+  searchBook(scope);
+}
+function searchInput(){
+  if(activeSheet!=='search-dialog')return switchSearch('all');
+  referenceIds=[];routeScope=null;
+  searchBook(searchScope);
 }
 function openIndex(filter,scope=null,kind='all'){
   if(!library)return;
   if(filter==='pending')pendingKind=kind;
-  if(filter){currentFilter=filter;indexScope=scope;$('search').value='';searchLimit=40}
+  if(filter){currentFilter=filter;indexScope=scope;searchLimit=40}
   chapterFolders.add(sec().chapter);sectionFolders.add(sec().id);
   renderIndex();showSheet('library-dialog');
 }
@@ -1376,44 +1638,71 @@ function goToQuestionIfDesktop(q){
 function openSectionFromIndex(s,group){
   if(!isOpen(s))return blocked(s);
   closeSheet(false);readSection(s.id);
+  if(!group){$('book').scrollTop=0;$('page').focus({preventScroll:true})}
   if(group){
     if(onlyMissing){onlyMissing=false;renderPage(true)}
     const anchor=$(group);anchor?.scrollIntoView({block:'start'});anchor?.focus({preventScroll:true});
   }
 }
-function treeBranch(title,id,opened,totals,locked=false){
+function treeBranch(title,id,opened,totals,section){
   const details=make('details',null,'tree-branch');details.open=opened.has(id);
   const heading=make('summary');
-  heading.append(make('span',title,'branch-title'),' ',progressTally(totals));
+  const locked=!isOpen(section);
+  const jump=button(title,()=>openSectionFromIndex(section),'branch-title');
+  jump.title=locked?'查看解锁条件':'从节首阅读';
+  heading.title='展开或收起子目录';
+  heading.append(jump,' ',progressTally(totals));
   if(locked)heading.append(' ',make('small','待解锁','branch-lock'));
   details.append(heading);
   details.ontoggle=()=>{if(details.isConnected){if(details.open)opened.add(id);else opened.delete(id)}};
   return details;
 }
 function renderIndex(){
-  const root=clear('index-results'),term=$('search').value.trim().toLowerCase();
+  const root=clear('index-results');
+  $('index-title').textContent=currentFilter==='saved'?'收藏夹':'目录';
   document.querySelectorAll('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===currentFilter)));
-  if(currentFilter==='recent'||currentFilter==='saved'){
-    const ids=currentFilter==='recent'?book.recentQuestions:book.markedQuestions;
-    for(const id of ids){
-      const q=library.byId.get(id);
-      if(q&&(!term||[qTitle(q),q.target,...packsFor(q).flatMap(packTerms),purposes[q.sourceLine]].join(' ').toLowerCase().includes(term)))
-        root.append(questionRow(q,()=>chooseFromIndex(q)));
-    }
-    if(currentFilter==='recent'){
-      if(!root.childNodes.length)root.append(make('p','这里按进入练习的时间排列，最近的一题在最前面。'));
+  if(currentFilter==='saved'){
+    const saved=book.markedQuestions.map(id=>library.byId.get(id)).filter(Boolean);
+    if(!saved.length){
+      root.append(make('p','收藏夹还是空的。在题目下方点「☆ 收藏」，就能从这里回到这道题。','progress-intro'));
       return;
     }
+    root.append(make('p','共 '+saved.length+' 题，未通过 '+saved.filter(q=>!hasPassed(q)).length+' 题','progress-intro'));
+    for(const [i,q] of saved.entries()){
+      const section=library.sectionMap.get(q.section),chapter=chapters.find(c=>c.id===section.chapter);
+      const entry=make('div',null,'saved-entry');
+      const jump=button('',()=>chooseFromIndex(q),'saved-jump');
+      jump.dataset.questionId=q.id;
+      if(book.question===q.id)jump.setAttribute('aria-current','true');
+      append(jump,make('strong',qTitle(q)),make('small',chapter.label+' · '+section.title+' · '+statusLabels[proofStatus(q)]));
+      const remove=button('移除',()=>{
+        const offset=$('library-dialog').scrollTop;
+        setFavorite(q,false);
+        const buttons=root.querySelectorAll('.saved-remove');
+        (buttons[Math.min(i,buttons.length-1)]||document.querySelector('[data-filter=saved]')).focus({preventScroll:true});
+        $('library-dialog').scrollTop=offset;
+      },'saved-remove');
+      remove.setAttribute('aria-label','取消收藏「'+qTitle(q)+'」');
+      root.append(append(entry,jump,remove));
+    }
+    return;
   }
-  if(!term&&(currentFilter==='toc'||currentFilter==='saved')){
+  if(currentFilter==='recent'){
+    for(const id of book.recentQuestions){
+      const q=library.byId.get(id);
+      if(q)root.append(questionRow(q,()=>chooseFromIndex(q)));
+    }
+    if(!root.childNodes.length)root.append(make('p','这里按进入练习的时间排列，最近的一题在最前面。'));
+    return;
+  }
+  if(currentFilter==='toc'){
     for(const ch of chapters){
-      const items=library.byChapter.get(ch.id).filter(s=>currentFilter!=='saved'||book.bookmarks.includes(s.id));if(!items.length)continue;
+      const items=library.byChapter.get(ch.id);if(!items.length)continue;
       const total=counts(items.flatMap(s=>library.bySection.get(s.id)));
-      const chapter=treeBranch(ch.label+'　'+ch.title,ch.id,chapterFolders,total);
+      const chapter=treeBranch(ch.label+'　'+ch.title,ch.id,chapterFolders,total,items.find(isOpen)||items[0]);
       for(const s of items){
         const qs=library.bySection.get(s.id),status=counts(qs);
-        const entry=treeBranch(s.title,s.id,sectionFolders,status,!isOpen(s));
-        entry.append(button(isOpen(s)?'从节首阅读':'查看解锁条件',()=>openSectionFromIndex(s),'anchor-btn'));
+        const entry=treeBranch(s.title,s.id,sectionFolders,status,s);
         for(const g of unitsFor(s)){
           const row=button('',()=>openSectionFromIndex(s,g.id),'toc-entry');
           append(row,make('span',g.title),progressTally(counts(g.questions)));
@@ -1423,10 +1712,13 @@ function renderIndex(){
       }
       root.append(chapter);
     }
-    if(!root.childNodes.length)root.append(make('p','在证明台标记一道题，或用书页右上角的星号收藏一节，就能从这里回来。'));return;
+    return;
   }
-  const hintIndex=currentFilter==='hints';
-  if(currentFilter==='pending'){
+  renderQuestions(root,currentFilter);
+}
+function renderQuestions(root,filter,term='',limit=searchLimit){
+  const hintIndex=filter==='hints',directory=!hintIndex&&filter!=='questions';
+  if(filter==='pending'){
     const options=make('div',null,'filters pending-kinds');
     options.setAttribute('role','group');options.setAttribute('aria-label','未通过的题目类型');
     for(const [kind,label] of [['all','全部'],['regular','常规题'],['explore','探索题']]){
@@ -1435,14 +1727,14 @@ function renderIndex(){
     }
     root.append(options);
   }
-  if(hintIndex)root.append(make('p','可以搜题名，也可以搜设问里的词。点开先看设问，需要具体做法时再选讲解。','progress-intro'));
-  if(indexScope)root.append(button((chapters.find(c=>c.id===indexScope)?.title||'本章')+'　× 移除范围',()=>{indexScope=null;renderIndex()},'anchor-btn'));
+  if(hintIndex&&limit!==previewLimit)root.append(make('p','可以搜题名，也可以搜设问里的词。点开先看设问，需要具体做法时再选讲解。','progress-intro'));
+  if(directory&&indexScope)root.append(button((chapters.find(c=>c.id===indexScope)?.title||'本章')+'　× 移除范围',()=>{indexScope=null;renderIndex()},'anchor-btn'));
   let matches=0;for(const s of sections){
-    if(indexScope&&s.chapter!==indexScope)continue;
-    if(currentFilter==='open'&&!isOpen(s)||currentFilter==='saved'&&!book.bookmarks.includes(s.id))continue;
+    if(directory&&indexScope&&s.chapter!==indexScope)continue;
+    if(filter==='open'&&!isOpen(s))continue;
     let firstMatch=true;
     for(const q of library.bySection.get(s.id)){
-      if(currentFilter==='pending'&&(hasPassed(q)||pendingKind==='regular'&&q.challenge||pendingKind==='explore'&&!q.challenge))continue;
+      if(filter==='pending'&&(hasPassed(q)||pendingKind==='regular'&&q.challenge||pendingKind==='explore'&&!q.challenge))continue;
       const levels=hintIndex?hintStepsFor(q):[];
       const gates=hintIndex?hintTollsFor(q):[];
       const prompt=hintIndex?reflectionQuestions[q.sourceLine]:'';
@@ -1452,22 +1744,22 @@ function renderIndex(){
         ...levels.map((level,i)=>(i<read?level.title:level.preview||level.title)+' · '+(i<read?'已开放':mass(level.cost))),
         ...gates.map(gate=>gate.title+' · '+(tollDue(gate)?mass(gate.cost):'已开放'))];
       const boughtText=term?levels.slice(0,read).flatMap(level=>level.paragraphs??level.text??[]):[];
-      if(term&&![s.title,qTitle(q),q.target,q.name||'',...packsFor(q).flatMap(packTerms),purposes[q.sourceLine],prompt,...(s.tools||[]).map(t=>t.name),...localSteps,...boughtText,...(showSteps?q.steps.flatMap(step=>[step.hint,step.detail]):[])].join(' ').toLowerCase().includes(term))continue;
-      if(++matches>searchLimit)continue;
-      if(hintIndex&&firstMatch){root.append(make('div',s.title,'toc-title'));firstMatch=false}
-      const row=questionRow(q,()=>hintIndex?openQuestionHints(q):chooseFromIndex(q));
-      if(hintIndex){
-        row.classList.add('hint-index-row');
-        row.append(make('span',prompt,'index-question'));
-        if(localSteps.length)row.append(make('small',localSteps.join('　·　'),'index-steps'));
-      }
+      if(hintIndex&&term&&limit===previewLimit&&![prompt,...localSteps,...boughtText].join(' ').toLowerCase().includes(term))continue;
+      if(term&&![s.title,qTitle(q),q.target,q.statement,q.name||'',...packsFor(q).flatMap(packTerms),purposes[q.sourceLine],prompt,...(s.tools||[]).map(t=>t.name),...localSteps,...boughtText,...(showSteps?q.steps.flatMap(step=>[step.hint,step.detail]):[])].join(' ').toLowerCase().includes(term))continue;
+      if(++matches>limit)continue;
+      if(hintIndex&&firstMatch&&limit!==previewLimit){root.append(make('div',s.title,'toc-title'));firstMatch=false}
+      const row=questionRow(q,()=>hintIndex?openQuestionHints(q):chooseFromIndex(q),
+        hintIndex?make('span',prompt,'index-question'):null,
+        hintIndex&&localSteps.length?make('small',localSteps.join('　·　'),'index-steps'):null);
+      if(hintIndex)row.classList.add('hint-index-row');
       root.append(row);
     }
   }
+  if(limit===previewLimit)return matches;
   if(!matches)root.append(make('p','没有符合条件的题目。'));
-  if(matches>searchLimit)root.append(button('继续显示（共 '+matches+' 题）',()=>{searchLimit+=40;renderIndex()}));
+  if(matches>searchLimit)root.append(button('继续显示（共 '+matches+' 题）',()=>{searchLimit+=40;if(directory)renderIndex();else{root.replaceChildren();renderQuestions(root,filter,term)}}));
 }
-function cleanBook(raw){
+function cleanBook(raw,engine){
   if(!raw||typeof raw!=='object')throw Error('缺少教材记录');
   const result=newBook();
   for(const key of ['passed','historical','legacyTools','opened','bookmarks']){
@@ -1480,8 +1772,10 @@ function cleanBook(raw){
   }
   for(const key of ['positions','hints','notes','drafts','disclosures']){if(raw[key]&&typeof raw[key]==='object'&&!Array.isArray(raw[key]))result[key]=raw[key]}
   for(const [id,h] of Object.entries(result.hints)){if(!h||!Array.isArray(h.steps)||!Array.isArray(h.details))throw Error('无效的提示记录 '+id)}
+  result.section=raw.section;result.question=raw.question;
   library.retainPreviousAccess(result,raw.routeRevision);
-  result.section=raw.section;result.question=raw.question;result.layer=raw.layer;result.preview=raw.preview===true;return result;
+  migrateQuestionDrafts(result,engine,library.byId);
+  result.layer=raw.layer;result.preview=raw.preview===true;return result;
 }
 function restoreLocation(){
   let q=library.byId.get(book.question)||library.byId.get('aa')||library.byId.values().next().value;
@@ -1502,7 +1796,7 @@ function stageImport(text,name){
     let data=null;
     if(text.trimStart().startsWith('{')){
       try{data=JSON.parse(text)}catch{ /* 原版打乱的文本也可能以左花括号开头。 */ }
-      if(data){if(data.format!=='deductrium-guided'||data.version!==1||!data.engine)throw Error('无法识别这份工作区备份的格式');data.book=cleanBook(data.book)}
+      if(data){if(data.format!=='deductrium-guided'||data.version!==1||!data.engine)throw Error('无法识别这份工作区备份的格式');data.book=cleanBook(data.book,data.engine)}
     }
     staged={text,data};
     const preview=clear('import-preview');preview.hidden=false;
@@ -1528,7 +1822,7 @@ async function importStaged(){
   }
   if(activeSheet)closeSheet(false);
   clearGuideLink();
-  book=next;recentTools=[];onlyMissing=false;indexScope=null;restoreLocation();feedback='存档已载入。';workState=await rpc('snapshot');
+  engineStatus=status;book=next;recentTools=[];onlyMissing=false;indexScope=null;restoreLocation();feedback='';toast('存档已载入。');workState=await rpc('snapshot');
   applyReaderWidth(book.readerWidth);
   engineStatus=await rpc('select',{id:book.question,preview:true});await presentLayer(book.layer);renderPage();renderTarget();$('book').scrollTop=book.positions[book.section]||0;
   if(hintsState(current()).open)showSheet('hint-sheet');
@@ -1543,26 +1837,18 @@ async function download(full){
   document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);$('save-result').textContent='已生成下载文件。'+(note||'');
 }
 async function init(){
-  const [response,awards]=await Promise.all([fetch('data/catalog.json'),fetch('data/rewards.json')]);if(!response.ok||!awards.ok)throw Error('题库读取失败');
+  const response=await fetch('data/catalog.json');if(!response.ok)throw Error('题库读取失败');
   library=buildLibrary(await response.json(),sections,fsLesson,ttLesson);
-  requiredSources=courseRequirements([...library.byId.values()].filter(q=>!q.challenge).flatMap(requiredProofTools),tolls).proofs;
+  requiredSources=courseRequirements([...library.byId.values()].filter(q=>!q.challenge).flatMap(requiredProofTools),regularTolls).proofs;
   for(const q of library.byId.values())byLine.set(q.sourceLine,q);
-  for(const q of byLine.values())for(const id of requiredProofTools(q)){
-    if(!usesByTool.has(id))usesByTool.set(id,[]);
-    usesByTool.get(id).push(q.sourceLine);
-  }
-  for(const r of await awards.json()){
-    const label=r.title.replace(/^解锁\s*/,'').split(/\s+(?:提示|即|可|它|建议|例如|并拆除|将|后方)|[，。]/)[0];
-    if(r.name&&label.length<28&&!/地图|闸门|#|拆门|门后|刚才|这个定义|斜对面/.test(label))rewardNames.set(r.name,label);
-  }
   let saved;try{saved=await loadBook()}catch(e){toast('无法打开本地进度库，可用文件备份。')}
-  if(saved){book=cleanBook(saved.book);workState=saved.engine}
+  if(saved){book=cleanBook(saved.book,saved.engine);workState=saved.engine}
   applyReaderWidth(book.readerWidth);
   // Restore the actual balance, purchased gates and tools before building
   // any exercise actions. A paid exercise can be the first page on reload.
-  restoreLocation();
   $('engine').src='workbench.html';await waitReady;
-  if(workState)await rpc('restore',{state:workState});
+  if(workState){await rpc('restore',{state:workState});engineStatus=await rpc('status')}
+  restoreLocation();
   engineStatus=await rpc('select',{id:book.question,preview:!!workState});active=true;await presentLayer(book.layer);
   renderPage();renderTarget();$('book').scrollTop=book.positions[book.section]||0;
   if(!workState)introduce(engineStatus.newTools||[],engineStatus);
@@ -1582,16 +1868,15 @@ async function init(){
   });
   await followGuide();
 }
-$('open-index').onclick=$('chapter-link').onclick=()=>activeSheet==='library-dialog'?closeSheet():openIndex();
-$('see-packs').onclick=()=>openPacks();
-$('see-unlocks').onclick=()=>openUnlocks();
-$('wallet').onclick=()=>{if(library)openUnlocks(null,'costs')};
+$('open-index').onclick=$('chapter-link').onclick=()=>activeSheet==='library-dialog'?closeSheet():openIndex('toc');
+
+
 for(const ch of chapters)$('route-chapter').add(new Option(ch.label+' · '+ch.title,ch.id));
 for(const [key,title] of Object.entries(constructionKinds))$('route-kind').add(new Option(title,key));
-$('route-kind').onchange=renderUnlocks;
-for(const tab of $('route-tabs').querySelectorAll('button'))tab.onclick=()=>openUnlocks(null,tab.dataset.mode);
+$('route-kind').onchange=()=>renderUnlocks();
+for(const tab of $('route-tabs').querySelectorAll('button'))tab.onclick=()=>{configureRoutes(null,tab.dataset.mode);renderUnlocks()};
 $('route-chapter').onchange=()=>{routeScope=null;renderUnlocks()};
-$('unlock-search').oninput=renderUnlocks;
+
 $('focus-desk').onclick=()=>{if(activeSheet)closeSheet(false);focusDesk(!document.body.classList.contains('focus-desk'))};
 const splitter=$('splitter');
 splitter.onpointerdown=e=>{
@@ -1616,11 +1901,13 @@ document.addEventListener('keydown',e=>{
 $('open-save').onclick=()=>showDialog('save-dialog');
 document.querySelectorAll('dialog .close').forEach(b=>b.onclick=()=>b.closest('dialog').close());
 document.querySelectorAll('dialog').forEach(d=>d.addEventListener('click',e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close()}}));
-$('bookmark').onclick=()=>{const id=book.section;if(book.bookmarks.includes(id))book.bookmarks=book.bookmarks.filter(x=>x!==id);else book.bookmarks.push(id);renderPage(true);queueSave()};
+$('open-favorites').onclick=()=>openIndex('saved');
 document.querySelectorAll('[data-layer]').forEach(b=>b.onclick=()=>busy(()=>{clearGuideLink();return presentLayer(b.dataset.layer)}));
 document.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>setFilter(b.dataset.filter));
-$('search').oninput=()=>{searchLimit=40;renderIndex()};
-$('tool-search').oninput=renderTools;
+for(const tab of $('search-tabs').children)tab.onclick=()=>switchSearch(tab.dataset.search);
+$('search').onclick=()=>{if(activeSheet!=='search-dialog')switchSearch('all')};
+$('search').oninput=searchInput;
+$('search').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)searchInput()};
 for(const filter of $('tool-categories').children)filter.onclick=()=>selectReferenceCategory(filter.dataset.category);
 $('book').addEventListener('scroll',()=>{if(active){notePosition();queueSave()}},{passive:true});
 $('import-file').onchange=async e=>{

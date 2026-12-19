@@ -73,9 +73,9 @@ function explain(e){
     if(e instanceof Error)return e.message;
     if(typeof e==='string')return e;
     if(e?.type==='dname404')return '规则库中缺少 '+e.ruleName;
-    if(e?.type==='lockedFeature')return '尚未解锁 '+(e.feature??'所需工具');
+    if(e?.type==='lockedFeature')return '请先取得这条规则所需的工具。';
     if(e?.cause)return explain(e.cause);
-    return e?.type?'未通过核验（'+e.type+'）':'规则参数不一致';
+    return e?.type?'这条规则未通过复核。':'规则参数不一致';
 }
 
 export function translateClassicFormula(ast,item=false){

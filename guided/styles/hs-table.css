@@ -72,3 +72,101 @@ body.rules-hidden #ruleList{display:none}
   body:not(.rules-hidden) #ruleList{grid-area:1/1;z-index:2;width:min(83%,20rem);box-shadow:4px 0 12px #213c2a26}
   body:not(.rules-hidden) #propList{grid-area:1/1}
 }
+
+/* The HS fixture loads the upstream theme after this sheet. Scope its palette
+   to this table and keep the locally styled controls above upstream defaults. */
+html[data-theme=dark]:has(#table) {
+  --blue: #9bcaff;
+  --amber: #ffd396;
+  --danger: #ffb5ae;
+  --hs-selected: #34425a;
+  --theme-page: var(--slate);
+  --theme-surface: var(--paper);
+  --theme-raised: var(--dark-raised);
+  --theme-inset: var(--slate);
+  --theme-hover: var(--wash);
+  --theme-border: var(--line);
+  --theme-line: var(--line);
+  --theme-text: var(--ink);
+  --theme-muted: var(--soft);
+  --theme-accent: var(--blue);
+  --theme-accent-bg: #2c384a;
+  --theme-focus: var(--blue);
+  --theme-success: var(--success);
+  --theme-warning: var(--amber);
+  --theme-danger: var(--danger);
+  --theme-danger-bg: #422e2c;
+  scrollbar-color: #737882 var(--slate);
+}
+html[data-theme=dark] #table :is(#ruleList,.card-header,.rule-row,.rule-navigation) { border-color: var(--line); }
+html[data-theme=dark] #table .card-header { color: var(--ink); }
+html[data-theme=dark] #table .cmd-footer {
+  background: var(--paper);
+  border-color: var(--line);
+  box-shadow: none;
+}
+html[data-theme=dark] #table :is(.proof-archive,.saved-rule-steps,.rule-navigation:has(#rule-path:not([hidden]))) {
+  background: var(--wash);
+  color: var(--ink);
+  border-color: var(--line);
+}
+html[data-theme=dark] #table :is(.proof-archive,.saved-rule-steps) summary { color: var(--green); }
+html[data-theme=dark] #table :is(#bulk small,.library-summary,.rule-location,.rule-empty) { color: var(--soft); }
+html[data-theme=dark] #table :is(#rule-search,#destination) {
+  background: var(--slate);
+  color: var(--ink);
+  border-color: var(--line);
+}
+html[data-theme=dark] #ruleList :is(.actions button,#bulk button,.folder-tree-actions button) {
+  background: var(--wash);
+  color: var(--ink);
+  border-color: var(--line);
+}
+html[data-theme=dark] #ruleList :is(.actions button,#bulk button,.folder-tree-actions button):is(:hover,[aria-pressed=true]) {
+  background: var(--hs-selected);
+  color: var(--green);
+  border-color: var(--green);
+}
+html[data-theme=dark] #ruleList :is(#rule-path button,.rule-name,.folder,.rule-actions) { background: transparent; color: var(--green); }
+html[data-theme=dark] #ruleList :is(#rule-path button,.rule-name,.folder,.rule-actions):hover { background: var(--hs-selected); }
+html[data-theme=dark] #table :is(#selection-count,#rule-status) { color: var(--green); }
+html[data-theme=dark] #deduct-list .rule-formula { color: var(--ink); }
+html[data-theme=dark] #deduct-list .rule-row:hover { background: var(--dark-raised); }
+html[data-theme=dark] #deduct-list.organizing .rule-row[aria-selected=true] {
+  background: var(--hs-selected);
+  box-shadow: inset 3px 0 var(--green);
+}
+html[data-theme=dark] #deduct-list.organizing:focus .is-focused { outline-color: var(--blue); }
+html[data-theme=dark] :is(#rule-path button[data-drop=into],#deduct-list [data-drop=into],#deduct-list[data-drop=into]) {
+  outline-color: var(--green);
+  background: var(--hs-selected);
+}
+html[data-theme=dark] #deduct-list [data-drop=before] { box-shadow: inset 0 3px var(--green) !important; }
+html[data-theme=dark] #deduct-list [data-drop=after] { box-shadow: inset 0 -3px var(--green) !important; }
+html[data-theme=dark] .rule-action-menu {
+  background: var(--dark-raised);
+  border-color: var(--line);
+  box-shadow: var(--theme-shadow);
+}
+html[data-theme=dark] .rule-action-menu button { background: transparent; color: var(--ink); }
+html[data-theme=dark] .rule-action-menu button:is(:hover,:focus) { background: var(--hs-selected); }
+html[data-theme=dark] #definition-dialog {
+  background: var(--dark-raised);
+  color: var(--ink);
+  border-color: var(--line);
+}
+html[data-theme=dark] #definition-dialog input,
+html[data-theme=dark] #definition-dialog textarea,
+html[data-theme=dark] #definition-dialog select { background: var(--slate); border-color: var(--line); }
+html[data-theme=dark] #definition-dialog :is(form [role=status],.definition-skipped) { color: var(--danger); }
+html[data-theme=dark] #definition-dialog h2 { color: var(--green); }
+
+/* The HS textarea must let the syntax layer show through the shared form theme. */
+html[data-theme=dark] #hs-cmd-input .editor-textarea { background: transparent; color: transparent; caret-color: var(--ink); }
+html[data-theme=dark] #hs-cmd-input .editor-textarea::selection { color: transparent; }
+html[data-theme=dark] #table :is(#cmd-prompt,#hs-last-gate) { color: var(--soft); }
+html[data-theme=dark] #table #cmd-error { color: var(--danger) !important; }
+html[data-theme=dark] #table :is(.token-atom-const,.token-layer-1) { color: var(--blue); }
+html[data-theme=dark] #table :is(.token-atom-var,.token-layer-0,.token-rule-def) { color: var(--success); }
+html[data-theme=dark] #table :is(.token-rule-axiom,.token-layer-4) { color: var(--amber); }
+html[data-theme=dark] #table :is(.token-atom-free-var,.token-layer-3) { color: var(--danger); }

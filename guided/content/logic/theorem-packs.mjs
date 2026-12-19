@@ -24,14 +24,14 @@ export const theoremPacks = [
         questionAlias:'在共同前提下使用分离规则',
         rules:rules(propRules), requires:{},
         purpose:'把手证过的蕴含、否定和互推用在长证明里。想从合取取出一边，或把一个子式换成与它等价的式子，都可以在这里找规则。',
-        example:'如果第 1 行是 P→Q，第 2 行是 Q→R，输入 .t 1 2，得到 P→R。若手中的第 1 行是 (P→Q)∧R，可以先用 ./\\1 1 取出 P→Q。',
+        example:'如果第 1 行是 P→Q，第 2 行是 Q→R，输入 d .t 1 2，得到 P→R。若手中的第 1 行是 (P→Q)∧R，可以先用 d .&1 1 取出 P→Q。',
     },
     {
         id:'.1st', title:'一阶逻辑定理包', sourceLine:399,
         questionAlias:'把全称量词移出蕴含的前件',
         rules:rules(firstOrderRules), requires:{},
         purpose:'式子里有多层量词时，可以换掉约束变量的名字、把量词移过连接词，或在量词内部替换等价式。遇到 #nf 时要检查指定变量有没有自由出现。',
-        example:'已有第 1 行 ∀x:x=a，想写成 ∀y:y=a。输入 .\\acn 1 y，得到的式子只改了绑定名。若选 a，原本自由的 a 也会被绑住，这次换名就不成立。',
+        example:'已有第 1 行 ∀x:x=a，想写成 ∀y:y=a。输入 d .Vcn 1 y，得到的式子只改了绑定名。若选 a，原本自由的 a 也会被绑住，这次换名就不成立。',
     },
     {
         id:'.zfc', title:'ZFC 公理简写包', sourceLine:517,

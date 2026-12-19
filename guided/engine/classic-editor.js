@@ -104,6 +104,7 @@ export function attachClassicEditor(gui, {favorites, changed, fsData, creative, 
     }
     return {
         refresh,
+        closeOrganizer: () => library.setEditing(false),
         dispose() {
             events.abort();
             brackets.dispose();

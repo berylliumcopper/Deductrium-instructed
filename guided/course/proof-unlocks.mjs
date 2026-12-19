@@ -1,3 +1,4 @@
+import {nativeRewardGroups} from '../data/economy-map.mjs';
 import {typeProofUnlocks} from './type-proof-unlocks.mjs';
 import {proofRoutesFromMap} from './course-tolls.mjs';
 import {formalConstructions} from '../content/logic/formal-constructions.mjs';
@@ -35,13 +36,27 @@ const formalRoutes=[
     [2836,'dR*'],[2839,'dR/'],[2830,'dsqrt'],[2841,'dQsqrt2'],
     [[542,609,613,616,618],'del-pn'], [653,'delAl']
 ];
-export const proofUnlocks=[
+// The rule and its one-time bonus share the same list of proof choices.
+const replacement=nativeRewardGroups.find(g=>g.sourceLine===695);
+export const proofSources=[
     ...formalRoutes.map(([line,names])=>({lines:[line].flat(),tools:names.split(' ')})),
     ...formalConstructions.filter(entry=>entry.tools.length).map(({line,lines,tools})=>({lines:lines||[line],tools})),
-    ...typeProofUnlocks,...proofRoutesFromMap
+    ...typeProofUnlocks,...proofRoutesFromMap,
+    {lines:replacement.lines,requirements:replacement.requirements,rewardGroup:replacement,tools:['mifft']}
 ];
-export function unlocksAfter(question,passedLines){
-    return proofUnlocks.filter(route=>route.lines.includes(question.sourceLine)&&route.lines.every(line=>passedLines.has(line)))
+// Planners consume independent paths. The book displays a single card per
+// condition so it never lists the Cartesian product of equivalent options.
+export const proofUnlocks=proofSources.flatMap(route=>route.requirements
+    ?route.requirements.reduce((paths,part)=>paths.flatMap(prev=>part.lines.map(n=>[...prev,n])),[[]])
+        .map(lines=>({lines,tools:route.tools}))
+    :route);
+export function meetsProof(route,passedLines,hasLegacy=()=>false){
+    return route.requirements
+        ?route.requirements.every(part=>part.lines.some(n=>passedLines.has(n))||hasLegacy(part.legacyFlag))
+        :route.lines.every(n=>passedLines.has(n));
+}
+export function unlocksAfter(question,passedLines,hasLegacy){
+    return proofSources.filter(route=>route.lines.includes(question.sourceLine)&&meetsProof(route,passedLines,hasLegacy))
         .flatMap(route=>route.tools);
 }
 
@@ -155,6 +170,7 @@ export function requiredProofTools(q){
     else if((q.sourceLine>=441&&q.sourceLine<=675||q.sourceLine>=1700)&&!quantifierExercises.has(q.sourceLine))needed.unshift('aExt');
     else if(q.sourceLine>=703&&q.sourceLine<=794)needed.unshift('peano');
     // These goals state mathematical content beyond what their visible symbols express.
+    if([504,505].includes(q.sourceLine))needed.push('aPair');
     if(q.sourceLine===555)needed.push('dU','dPow','aSep');
     if(q.sourceLine===663)needed.push('d{..}','aUnion','aSep');
     if(q.sourceLine===666)needed.push('aPow');

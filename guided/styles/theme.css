@@ -1,23 +1,15 @@
+/* Shared palette only. Each view owns the colors of its components and states. */
 html[data-theme=dark] {
-    --paper:#182522; --wash:#22342e; --slate:#14201d; --ink:#e3eee7;
-    --green:#9cddbb; --soft:#acc0b4; --line:#41584c;
-    --dark-raised:#253932; color:var(--ink); background:var(--slate);
+    color-scheme:dark;
+    --paper:#202124; --wash:#292b2f; --slate:#17181b; --ink:#e2e3e7;
+    --green:#abc9f6; --soft:#b0b4bd; --line:#464950; --dark-raised:#313339;
+    --success:#95d9b5; --blue:#a6ccff; --amber:#ffd396; --danger:#ffb5ae;
+    color:var(--ink); background:var(--slate);
+    accent-color:var(--green);
 }
-html[data-theme=dark] body {color:var(--ink);background:var(--slate)}
-html[data-theme=dark] :is(button,input,textarea,select,dialog) {color:var(--ink);background-color:var(--wash);border-color:var(--line)}
-html[data-theme=dark] :is(a,summary,h1,h2,h3,h4) {color:var(--green)}
-html[data-theme=dark] :is(#book,#page,.page-bar,.side-sheet,.side-sheet>header,.side-sheet>div,#desk,#target,#progress,.ref-card,.question-row,.question-card,.index-item,.step,.section-card,.type-bar,.work-nav,.reference-lane,.proof-lane,.target-top,.proof-part,.type-rule-filter,.proof-archive,aside,article) {background-color:var(--paper);color:var(--ink);border-color:var(--line)}
-html[data-theme=dark] :is(.progress-intro,.prose p,dialog p,.step p,.lead,.location,.requirements,.detail,.line-result,.type-rule-family>small,.rule-location,.library-summary,.copy-result,aside p) {color:var(--soft)}
-html[data-theme=dark] :is(.example,pre.target,.step-code,.note,.unit-intro,.construction-help,.visual,.proof-part li code,.type-folder-list,.type-rule-entries,.folder-actions,.move-actions,.rule-navigation,#bulk,.work-area) {background-color:var(--wash);color:var(--ink);border-color:var(--line)}
-html[data-theme=dark] :is(button:hover,.ref-card:hover,#index a:hover,#index a[aria-current=true],.type-folder-list [aria-selected=true]) {background-color:#324c40;color:#e9fff0}
-html[data-theme=dark] :is(.mast,.mast a) {color:#ecf6ed}
-html[data-theme=dark] #inhabit-list :is(.wrapper,.type-source-colors,.val) {background-color:var(--paper);color:var(--ink)}
-html[data-theme=dark] #inhabit-list .type-source {caret-color:#e3eee7}
-html[data-theme=dark] .tt-token-type{color:#94c4fa}
-html[data-theme=dark] .tt-token-ctor{color:#f2b38e}
-html[data-theme=dark] .tt-token-ind{color:#d7b0f5}
-html[data-theme=dark] .tt-token-def{color:#a3d8bf}
-html[data-theme=dark] :is(.tt-token-universe,.tt-token-sym,.tt-token-layer){color:#c4cec8}
-html[data-theme=dark] .type-rule-family>summary,html[data-theme=dark] .work-nav strong {color:var(--green)}
-html[data-theme=dark] :is(.type-source-colors,.inhabitat,.type-rule-entries) :is(.bound,.var,.variable) {color:#a6beff}
-html[data-theme=dark] #inhabit-list .error :is(output,.type-feedback) {color:#ffb9b0}
+:where(html[data-theme=dark]) body {color:var(--ink);background:var(--slate)}
+:where(html[data-theme=dark]) :where(button,input,textarea,select,dialog) {
+    color:var(--ink);background-color:var(--wash);border-color:var(--line)
+}
+:where(html[data-theme=dark]) :where(a, summary) {color:var(--green)}
+:where(html[data-theme=dark]) :where(input,textarea)::placeholder {color:var(--soft);opacity:1}

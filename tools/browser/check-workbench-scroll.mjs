@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile,readdir} from 'node:fs/promises';
 import {createRequire} from 'node:module';
+import {ruleManager} from './check-rule-manager.mjs';
 
 const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_PACKAGE||'playwright');
 const mime={'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.html':'text/html','.json':'application/json'};
@@ -76,14 +77,20 @@ try{
       },entries);
       results.push({width,height,label,...metric});
     }
+    const manager=ruleManager(frame);
+    const shelf=frame.locator('[data-shelf-page=rules]');
     const ruleScroller='[data-shelf-page=rules] > .lane-scroll';
-    const controls=frame.locator('.library-controls');
+    const controls=shelf.locator('.library-controls');
+    const bulk=shelf.locator('#bulk');
     async function measureRules(label,entries){
       const initial=await controls.boundingBox();
+      const actions=await bulk.boundingBox();
       await measure(label,ruleScroller,entries);
       assert.deepEqual(await controls.boundingBox(),initial,'The rule toolbar moved with the list');
+      assert.deepEqual(await bulk.boundingBox(),actions,'Organizer actions moved with the list');
       const shelfBottom=await frame.locator(ruleScroller).evaluate(el=>el.getBoundingClientRect().top);
       assert(initial.y>=0&&initial.y+initial.height<=shelfBottom+1,'The rule toolbar must be visible above the list');
+      if(actions)assert(actions.y>=initial.y+initial.height-1&&actions.y+actions.height<=shelfBottom+1,'Organizer actions overlap the header or list');
     }
     await measureRules('FS rules','#deduct-list .rule-row');
     if(height===650){
@@ -95,8 +102,9 @@ try{
       await frame.locator('#prop-list > .val').last().locator('span').first().waitFor();
       assert(await frame.locator('#prop-list > .val:has(span)').count()<160,'Offscreen proof formulas should use their text preview');
     }
-    await frame.locator('#organize').click();
+    await manager.open();
     await measureRules('FS organizer','#deduct-list .rule-row');
+    await manager.close();
     await rpc('layer',{layer:'tt'});
     await frame.locator('#inhabit-list .pending').first().waitFor({state:'hidden'});
     await measure('TT proofs','#panel-2 .proof-lane .lane-scroll','#inhabit-list .wrapper');
@@ -129,7 +137,7 @@ try{
     });
     const before=await visibleRule();
     assert(before,'The filtered rule list must have a scroll anchor');
-    const context=frame.locator('.rule-context-menu');
+    const context=shelf.locator('.rule-context-menu');
     const rule=frame.locator('#deduct-list [data-key='+JSON.stringify(before.key)+']');
     await rule.click({button:'right',position:{x:10,y:Math.ceil(-before.offset)+4}});
     await context.getByRole('button',{name:'删除规则'}).waitFor();
@@ -146,44 +154,73 @@ try{
       await rename.click();
       await renamePrompt;
     }
-    await frame.locator('#organize').click();
-    assert(await frame.locator('#delete-rules').isVisible(),'Delete must be available next to Organize');
-    assert(await frame.locator('#rename-item').isVisible(),'Rename must be visible in the organizer');
-    assert(await frame.locator('.rule-navigation').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'The selection and rename controls should fit');
-    await frame.locator('#bulk-actions').click();
-    assert(await frame.locator('#new-folder').isVisible(),'Organizer actions must be available from the toolbar');
-    await frame.locator('#bulk').press('Escape');
+    const original=await shelf.evaluateHandle(el=>({shelf:el,toggle:el.querySelector('#organize'),list:el.querySelector('#deduct-list')}));
+    const sameShelf=async()=>assert(await shelf.evaluate((el,old)=>
+      el===old.shelf&&el.querySelector('#organize')===old.toggle&&el.querySelector('#deduct-list')===old.list,
+      original),'Opening or closing replaced the live rule shelf');
+    await manager.open();
+    await sameShelf();
+    assert.equal(await search.inputValue(),'>');
+    assert(await controls.evaluate(header=>{
+      const close=header.querySelector('#organize').getBoundingClientRect();
+      const search=header.querySelector('#rule-search').getBoundingClientRect();
+      return close.left>=search.right&&close.top<search.bottom&&close.bottom>search.top&&close.right<=innerWidth;
+    }),'Close must be visible to the right of the search field in the dialog header');
+    assert.equal(await manager.toolbar.getAttribute('popover'),null);
+    assert.equal(await manager.dialog.getByRole('button',{name:/更多操作/}).count(),0);
+    const missing=await manager.toolbar.evaluate(bar=>{
+      const ids=['new-folder','cut-rules','paste-rules','delete-rules','select-rules','rename-item','destination','move'];
+      // A flat directory has no search result or nested row to locate.
+      if(!bar.querySelector('#locate-item')?.hidden)ids.push('locate-item');
+      const bounds=bar.getBoundingClientRect();
+      return ids.filter(id=>{
+        const item=bar.querySelector('#'+id);
+        if(!item)return true;
+        const box=item.getBoundingClientRect();
+        return box.left<bounds.left-1||box.right>bounds.right+1||box.top<bounds.top-1||box.bottom>bounds.bottom+1||
+          !item.contains(document.elementFromPoint(box.left+box.width/2,box.top+box.height/2));
+      });
+    });
+    assert.deepEqual(missing,[],`Toolbar actions must be directly visible at ${width}x${height}`);
+    assert(await manager.dialog.locator('.rule-navigation').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'The path and selection controls should fit');
     const during=await visibleRule();
     assert.equal(during?.key,before.key,'Entering the organizer changed the visible rule');
     assert(Math.abs(during.offset-before.offset)<=3,`Entering the organizer changed the rule offset (${before.offset} to ${during.offset})`);
-    await frame.locator('#organize').click();
+    await manager.close();
+    await sameShelf();
+    await original.dispose();
+    assert.equal(await search.inputValue(),'>');
     const after=await visibleRule();
     assert.equal(after?.key,before.key,`Leaving the organizer changed the visible rule ${JSON.stringify({width,height,before,during,after})}`);
     assert(Math.abs(after.offset-before.offset)<=3,`Leaving the organizer changed the rule offset ${JSON.stringify({width,height,before,during,after})}`);
-    await frame.locator('#organize').click();
-    await frame.locator('#deduct-list').press('ArrowDown');
-    await frame.locator('#deduct-list').press('Shift+ArrowDown');
-    await frame.locator('#deduct-list').press('Shift+F10');
+    await manager.open();
+    const list=manager.dialog.locator('#deduct-list');
+    await list.press('ArrowDown');
+    await list.press('Shift+ArrowDown');
+    await list.press('Shift+F10');
     await context.getByRole('button',{name:'删除所选规则'}).waitFor();
-    assert.equal(await frame.locator('#selection-count').innerText(),'已选 2 项');
+    const selected=manager.dialog.locator('#selection-count');
+    assert.equal(await selected.innerText(),'已选 2 项');
     await context.press('Escape');
     await context.waitFor({state:'hidden'});
-    await frame.locator('#organize').click();
+    assert.equal(await selected.innerText(),'已选 2 项');
+    await list.press('Escape');
+    assert(await manager.dialog.isVisible(),'Escape must clear the selection before closing');
+    assert.equal(await selected.innerText(),'已选 0 项');
+    await list.press('Escape');
+    await manager.assertClosed();
     await search.clear();
     await measureRules('FS virtual rules',lastRule);
-    await frame.locator('#organize').click();
+    await manager.open();
     const organizedCount=Number.parseInt(await frame.locator('#pages').innerText(),10);
     await measureRules('FS virtual organizer','#deduct-list [data-index="'+(organizedCount-1)+'"]');
     await search.fill('missing-rule-for-scroll-test');
     await frame.locator('#deduct-list .rule-empty').waitFor();
     await search.clear();
-    await frame.locator('#pinned').click();
-    assert.equal(await frame.locator('#pinned').getAttribute('aria-pressed'),'true');
+    assert.equal(await frame.locator('#pinned,#favorite').count(),0);
     if(height===650){
-      await frame.locator('#pinned').click();
-      await frame.locator('#bulk-actions').click();
       const createFolder=page.waitForEvent('dialog').then(dialog=>dialog.accept('菜单测试'));
-      await frame.locator('#new-folder').click();
+      await manager.toolbar.locator('#new-folder').click();
       await createFolder;
       const folder=frame.locator('#deduct-list [data-name="菜单测试"]');
       await folder.click({button:'right'});
@@ -195,6 +232,7 @@ try{
       await dissolve;
       await folder.waitFor({state:'detached'});
     }
+    await manager.close();
     await page.close();
   }
   console.table(results);

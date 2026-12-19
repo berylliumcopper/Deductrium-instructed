@@ -22,15 +22,17 @@ export class TypeFolders{
         if(!bar)return;
         this.dialog=make('dialog');this.dialog.className='type-folders';
         this.dialog.setAttribute('aria-label','类型证明目录');
+        this.dialog.onclose=()=>{this.dragged=null};
         this.openButton=action('整理证明',()=>{
             const lane=this.gui.inhabitList.closest('.lane-scroll');
             const rect=lane.getBoundingClientRect();
             const row=document.elementFromPoint(rect.left+rect.width/2,rect.top+12)?.closest('#inhabit-list>.wrapper');
             const input=row?.querySelector('.type-source');
             this.dialog.showModal();
-            this.visit(this.gui.folderView?.folder??input?.dataset.folder??(input?'':this.active));
+            this.visit(input?(input.dataset.folder||''):(this.gui.folderView?.newRowFolder??''));
             if(input)this.rowButtons.get(input)?.scrollIntoView({block:'nearest'});
         });
+        this.openButton.onmouseenter=this.openButton.onfocus=()=>this.updateDestination();
         bar.append(this.openButton);bar.after(this.dialog);
     }
     snapshot(){
@@ -40,13 +42,15 @@ export class TypeFolders{
         const result={folders:[...this.folders.values()],rows:files.map(input=>input.dataset.folder||null)};
         if(this.destination)result.destination=this.destination;
         if(viewFolder!=='')result.viewFolder=viewFolder;
+        const expanded=[...(this.gui.folderView?.expanded??[])].filter(id=>this.folders.has(id));
+        if(expanded.length)result.expanded=expanded;
         if(files.some(el=>this.ranks.has(el)))result.ranks=files.map(el=>this.ranks.get(el)??null);
         return result;
     }
     restore(data){
         this.folders.clear();this.active='';this.destination='';this.selection.clear();this.anchor=null;
         this.ranks=new WeakMap();
-        this.cutRows=[];
+        this.cutRows=[];this.dragged=null;
         this.scrollByFolder.clear();
         this.renderedFolder=undefined;
         if(!Array.isArray(data?.folders)||!Array.isArray(data.rows)){
@@ -71,7 +75,7 @@ export class TypeFolders{
             if(Number.isSafeInteger(data.ranks?.[i]))this.ranks.set(input,data.ranks[i]);
         });
         const viewFolder=data.viewFolder===null||this.folders.has(data.viewFolder)?data.viewFolder:'';
-        this.gui.folderView?.open(viewFolder,{restore:true});
+        this.gui.folderView?.open(viewFolder,{restore:true,expanded:data.expanded});
         this.updateDestination();
     }
     path(id){
@@ -79,28 +83,45 @@ export class TypeFolders{
         for(let f=this.folders.get(id);f;f=this.folders.get(f.parent))result.unshift(f);
         return result;
     }
-    files(id){
-        return this.gui.getInhabitatArray().filter(el=>el.value.trim()&&(el.dataset.folder||'')===id)
-            .sort((a,b)=>(this.ranks.get(a)??Infinity)-(this.ranks.get(b)??Infinity));
+    sortFiles(files){
+        return files.sort((a,b)=>(this.ranks.get(a)??Infinity)-(this.ranks.get(b)??Infinity));
     }
-    move(id,before,folderId=this.draggedFolder,chosen=this.files(this.active).filter(el=>this.selection.has(el))){
-        if(id&&!this.folders.has(id))return;
+    files(id,rows=this.gui.getInhabitatArray()){
+        return this.sortFiles(rows.filter(el=>el.value.trim()&&(el.dataset.folder||'')===id));
+    }
+    // Both views file rows by membership and display rank. Never reorder the proof inputs.
+    moveItems({folderId,inputs},targetId,beforeInput=null){
+        if(targetId!==''&&!this.folders.has(targetId))return '目标目录不存在。';
         if(folderId){
             const folder=this.folders.get(folderId);
-            if(!folder||this.path(id).includes(folder))return '不能移入当前目录或它的子目录。';
-            if([...this.folders.values()].some(f=>f!==folder&&f.parent===id&&f.name===folder.name))return '目标目录已有同名文件夹。';
-            folder.parent=id;
+            if(!folder||this.path(targetId).includes(folder))return '不能移入当前目录或它的子目录。';
+            if([...this.folders.values()].some(f=>f!==folder&&f.parent===targetId&&f.name===folder.name))return '目标目录已有同名文件夹。';
+            folder.parent=targetId;
         }else{
-            if(!chosen.length)return;
-            const target=this.files(id).filter(el=>!chosen.includes(el));
-            const position=before?target.indexOf(before):-1;
-            target.splice(position<0?target.length:position,0,...chosen);
-            target.forEach((el,i)=>{el.dataset.folder=id;this.ranks.set(el,i)});
+            const chosen=new Set(inputs);
+            if(!chosen.size)return '请先选择证明行。';
+            const rows=this.gui.getInhabitatArray(),current=new Set(rows);
+            for(const el of chosen)if(!current.has(el)||!el.value.trim())return '只能移动当前笔记中非空的证明行。';
+            const target=this.files(targetId,rows).filter(el=>!chosen.has(el));
+            const position=beforeInput===null?target.length:target.indexOf(beforeInput);
+            if(position<0)return '请在目标目录中选择另一行作为插入位置。';
+            target.splice(position,0,...chosen);
+            target.forEach((el,i)=>{el.dataset.folder=targetId;this.ranks.set(el,i)});
+            this.cutRows=this.cutRows.filter(el=>!chosen.has(el));
         }
-        this.draggedFolder=null;this.dragging=false;
-        this.selection.clear();this.anchor=null;this.changed();this.render();
+        this.changed();
+    }
+    selectedRows(){
+        return [...this.rowButtons.keys()].filter(el=>this.selection.has(el));
+    }
+    move(id,before=null,items={inputs:this.selectedRows()}){
+        const error=this.moveItems(items,id,before);
+        if(error){this.dialog.querySelector('output').textContent=error;return}
+        this.selection.clear();this.anchor=null;this.render();
+        this.dialog.querySelector('.type-folder-files').focus({preventScroll:true});
     }
     changed(){
+        this.updateDestination();
         this.gui.folderView?.refresh();
         this.gui.onStateChange();
     }
@@ -109,28 +130,59 @@ export class TypeFolders{
         if(this.dialog.open)this.dialog.querySelector('.type-folder-files').focus({preventScroll:true});
     }
     updateDestination(){
-        const target=this.path(this.destination).map(f=>f.name).join(' / ');
         if(!this.openButton)return;
-        this.openButton.title=target?'在“全部证明”中新增的行将归入 '+target:'新建文件夹、归档和整理证明行';
+        const target=this.gui.folderView?.newRowFolder??this.destination;
+        this.openButton.title='新证明将存到 '+(this.path(target).map(f=>f.name).join(' / ')||'根目录');
     }
-    entry(label,id,child=false){
-        const btn=action(label,()=>this.visit(id));
-        if(child){
-            btn.draggable=true;
-            btn.ondragstart=e=>{
-                this.dragging=true;this.draggedFolder=id;
-                e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',this.folders.get(id).name);
-            };
-            btn.ondragend=()=>{this.dragging=false;this.draggedFolder=null};
-        }
-        btn.ondragover=e=>{if(this.dragging){e.preventDefault();e.dataTransfer.dropEffect='move'}};
-        btn.ondrop=e=>{if(this.dragging){e.preventDefault();const error=this.move(id);this.dragging=false;this.draggedFolder=null;
-            if(error)this.dialog.querySelector('output').textContent=error}};
+    dropTarget(btn,id,before=null){
+        const allowed=()=>this.dragged&&(!before||this.dragged.inputs&&!this.selection.has(before));
+        const mark=before?'type-drop-before':'type-drop-into';
+        btn.ondragover=e=>{
+            if(!allowed())return;
+            e.preventDefault();e.dataTransfer.dropEffect='move';btn.classList.add(mark);
+        };
+        btn.ondragleave=()=>btn.classList.remove(mark);
+        btn.ondrop=e=>{
+            if(!allowed())return;
+            e.preventDefault();btn.classList.remove(mark);
+            this.move(id,before,this.dragged);this.dragged=null;
+        };
         return btn;
+    }
+    entry(label,id){
+        return this.dropTarget(action(label,()=>this.visit(id)),id);
+    }
+    folderRow(folder,expanded,redraw){
+        const {id,name}=folder;
+        const row=this.dropTarget(make('div'),id);
+        row.className='type-folder-row';row.dataset.folder=id;
+        const open=expanded.has(id);
+        const toggle=action(open?'▾':'▸',()=>{
+            if(open)expanded.delete(id);
+            else expanded.add(id);
+            const view=this.gui.folderView;
+            if(open&&this.path(view?.newRowFolder).includes(folder))view.open(folder.parent);
+            else this.changed();
+            redraw(id);
+        });
+        toggle.setAttribute('aria-expanded',String(open));
+        toggle.setAttribute('aria-label',open?'折叠':'展开');
+        toggle.setAttribute('aria-description',name);
+        toggle.title=(open?'折叠 ':'展开 ')+name;
+        const enter=action(name,()=>this.visit(id));
+        enter.title='进入 '+name;
+        enter.draggable=true;
+        enter.ondragstart=e=>{
+            this.dragged={folderId:id};
+            e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',name);
+        };
+        enter.ondragend=()=>{this.dragged=null};
+        row.append(toggle,enter);
+        return row;
     }
     reveal(input){
         this.dialog.close();
-        if(this.gui.folderView?.folder!=null)this.gui.folderView.open(input.dataset.folder||'');
+        this.gui.folderView?.reveal(input);
         const row=input.parentElement;
         row.scrollIntoView({block:'center'});
         row.querySelector('.type-expand')?.focus({preventScroll:true});
@@ -141,14 +193,16 @@ export class TypeFolders{
         if(previous&&this.renderedFolder!==undefined)this.scrollByFolder.set(this.renderedFolder,previous.scrollTop);
         this.renderedFolder=this.active;
         d.replaceChildren();
-        this.updateDestination();
+        const here=this.active,view=this.gui.folderView;
+        const expanded=view?.expanded??new Set();
         const header=make('header'),title=make('h3','类型证明目录');
-        header.append(title,action('关闭',()=>d.close()));
         const nav=make('nav');
         nav.append(this.entry('根目录',''));
         for(const f of this.path(this.active))nav.append(document.createTextNode(' / '),this.entry(f.name,f.id));
+        nav.lastElementChild.setAttribute('aria-current','page');
+        header.append(title,nav,action('关闭',()=>d.close()));
         const controls=make('div');controls.className='type-folder-controls';
-        const input=make('input');input.placeholder='文件夹名称';input.setAttribute('aria-label',input.placeholder);
+        const input=make('input');input.type='text';input.placeholder='文件夹名称';input.setAttribute('aria-label',input.placeholder);
         const message=make('output');message.ariaLive='polite';
         const saveName=(rename=false)=>{
             const name=input.value.trim();
@@ -168,16 +222,13 @@ export class TypeFolders{
         };
         controls.append(input,action('新建文件夹',()=>saveName()));
         if(this.active)controls.append(action('当前目录改名',()=>saveName(true)));
-        const here=this.active;
-        controls.append(action('在工作区打开',()=>{
-            d.close();
-            this.gui.folderView?.open(here);
-        }));
-        if(here!==this.destination){
-            controls.append(action('新证明默认存到这里',()=>{
-                this.destination=here;this.changed();this.render();
-            }));
-        }else controls.append(make('small','新证明的默认目录'));
+        const setDefault=action('新证明默认存到这里',()=>{
+            this.destination=here;
+            if(view)view.open(here);
+            else this.changed();
+            this.render();
+        });
+        controls.append(setDefault);
         if(here)controls.append(action('解散文件夹',()=>{
             const folder=this.folders.get(here);
             const children=[...this.folders.values()].filter(f=>f.parent===here);
@@ -194,8 +245,8 @@ export class TypeFolders{
             [...parentFiles,...contents].forEach((el,index)=>this.ranks.set(el,index));
             for(const child of children)child.parent=folder.parent;
             if(this.destination===here)this.destination=folder.parent;
-            this.folders.delete(here);
-            if(this.gui.folderView?.folder===here)this.gui.folderView.open(folder.parent,{restore:true});
+            this.folders.delete(here);expanded.delete(here);
+            if(view?.folder===here)view.open(folder.parent,{restore:true,expanded:[...expanded]});
             this.changed();this.visit(folder.parent);
         }));
         input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();saveName()}};
@@ -203,26 +254,42 @@ export class TypeFolders{
         destination.add(new Option('未归档',''));
         for(const id of this.folders.keys())destination.add(new Option(this.path(id).map(f=>f.name).join(' / '),id));
         const move=action('移动所选',()=>this.move(destination.value));
-        controls.append(destination,move);
+        const operations=make('div');operations.className='type-folder-controls';
+        operations.append(destination,move);
         if(here){
             destination.value=this.folders.get(here).parent;
-            controls.append(action('移动当前文件夹',()=>{
-                const error=this.move(destination.value,undefined,here);
-                if(error)message.textContent=error;
-            }));
+            operations.append(action('移动当前文件夹',()=>this.move(destination.value,null,{folderId:here})));
         }
-        const children=make('div');children.className='type-folder-children';
-        for(const f of this.folders.values())if(f.parent===this.active)children.append(this.entry('▸ '+f.name,f.id,true));
-        const index=new Map(this.gui.getInhabitatArray().map((el,i)=>[el,i]));
-        const rows=this.files(here).map(el=>({el,i:index.get(el)}));
+        const groups=new Map([['',{folders:[],files:[]}]]);
+        for(const id of this.folders.keys())groups.set(id,{folders:[],files:[]});
+        for(const f of this.folders.values())groups.get(f.parent).folders.push(f);
+        const index=new Map();
+        this.gui.getInhabitatArray().forEach((el,i)=>{
+            index.set(el,i);
+            if(el.value.trim())groups.get(el.dataset.folder||'')?.files.push(el);
+        });
+        for(const group of groups.values()){
+            group.folders.sort((a,b)=>a.name.localeCompare(b.name,'zh-CN'));
+            this.sortFiles(group.files);
+        }
+        this.cutRows=this.cutRows.filter(el=>index.has(el)&&el.value.trim());
         const list=make('div');list.className='type-folder-files';list.tabIndex=0;
         list.setAttribute('role','listbox');list.setAttribute('aria-label','证明行');list.setAttribute('aria-multiselectable','true');
         const search=make('input');
         search.type='search';
         search.placeholder='筛选当前目录的证明';
         search.setAttribute('aria-label',search.placeholder);
-        let matches=rows;
+        let matches=[];
         const buttons=this.rowButtons=new Map();
+        const selectAll=action('全选',()=>{
+            this.selection=new Set(matches);this.anchor=null;refresh();list.focus({preventScroll:true});
+        });
+        const cut=action('剪切',()=>{
+            this.cutRows=this.selectedRows();refresh();
+            message.textContent='已剪切 '+this.cutRows.length+' 行，可进入目标目录后粘贴。';
+        });
+        const paste=action('粘贴',()=>this.move(here,null,{inputs:this.cutRows}));
+        paste.title='粘贴到当前目录';
         const remove=action('删除所选证明行',()=>{
             if(!this.selection.size||!window.confirm('删除这 '+this.selection.size+' 行证明？后面用过这些定义的行将重新检查。'))return;
             const all=this.gui.getInhabitatArray();
@@ -234,88 +301,110 @@ export class TypeFolders{
             if(next)this.gui.invalidateAfter?.(next);
             this.selection.clear();this.anchor=null;this.changed();this.render();
         });
-        controls.append(remove);
+        operations.prepend(selectAll,cut,paste);
+        operations.append(remove);
         const refresh=()=>{
-            for(const [el,button] of buttons)button.setAttribute('aria-selected',String(this.selection.has(el)));
-            move.disabled=remove.disabled=!this.selection.size;
-            message.textContent='显示 '+matches.length+' / '+rows.length+' 行，已选 '+this.selection.size+' 行';
+            const clipped=new Set(this.cutRows);
+            for(const [el,button] of buttons){
+                button.setAttribute('aria-selected',String(this.selection.has(el)));
+                button.classList.toggle('is-cut',clipped.has(el));
+            }
+            selectAll.disabled=!matches.length;
+            paste.disabled=!this.cutRows.length;
+            move.disabled=remove.disabled=cut.disabled=!this.selection.size;
+            message.textContent='显示 '+matches.length+' / '+buttons.size+' 行，已选 '+this.selection.size+' 行';
         };
-        for(const [position,{el,i}] of rows.entries()){
-            const line=action((i+1)+'　'+el.value, e=>{
+        const fileRow=el=>{
+            const check=make('span');
+            check.className='type-select-box';
+            check.setAttribute('aria-hidden','true');
+            const line=action((index.get(el)+1)+'　'+el.value, e=>{
                 if(e.shiftKey&&this.anchor!==null){
                     if(!e.ctrlKey&&!e.metaKey)this.selection.clear();
-                    for(const {el} of rows.slice(Math.min(position,this.anchor),Math.max(position,this.anchor)+1).filter(row=>!buttons.get(row.el).hidden))this.selection.add(el);
+                    const position=matches.indexOf(el),start=matches.indexOf(this.anchor);
+                    for(const item of matches.slice(Math.min(position,start),Math.max(position,start)+1))this.selection.add(item);
                 }else{
-                    const toggle=e.ctrlKey||e.metaKey;
+                    const toggle=e.ctrlKey||e.metaKey||e.target===check;
                     if(!toggle)this.selection.clear();
                     if(toggle&&this.selection.has(el))this.selection.delete(el);
                     else this.selection.add(el);
-                    this.anchor=position;
+                    this.anchor=el;
                 }
                 refresh();
             });
+            line.prepend(check);
             line.setAttribute('role','option');line.title=el.value;
-            line.ondblclick=()=>this.reveal(el);
+            line.ondblclick=e=>{if(e.target!==check)this.reveal(el)};
             line.draggable=true;
             line.ondragstart=e=>{
-                if(!this.selection.has(el)){this.selection.clear();this.selection.add(el);refresh()}
-                this.dragging=true;this.draggedFolder=null;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',el.value);
+                if(!this.selection.has(el)){this.selection.clear();this.selection.add(el);this.anchor=el;refresh()}
+                this.dragged={inputs:this.selectedRows()};
+                e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',el.value);
             };
-            line.ondragend=()=>{this.dragging=false};
-            line.ondragover=e=>{
-                if(!this.dragging||this.draggedFolder||this.selection.has(el))return;
-                e.preventDefault();line.classList.add('type-drop-before');e.dataTransfer.dropEffect='move';
-            };
-            line.ondragleave=()=>line.classList.remove('type-drop-before');
-            line.ondrop=e=>{
-                if(!this.dragging||this.draggedFolder||this.selection.has(el))return;
-                e.preventDefault();this.move(here,el);
-            };
-            buttons.set(el,line);list.append(line);
-        }
+            line.ondragend=()=>{this.dragged=null};
+            buttons.set(el,line);
+            return this.dropTarget(line,el.dataset.folder||'',el);
+        };
         search.oninput=()=>{
             const query=search.value.trim().toLowerCase();
-            matches=rows.filter(({el})=>el.value.toLowerCase().includes(query));
-            const visible=new Set(matches.map(({el})=>el));
+            matches=[];
             for(const [el,button] of buttons){
-                button.hidden=!visible.has(el);
-                button.style.display=button.hidden?'none':'';
-                if(button.hidden)this.selection.delete(el);
+                button.hidden=!!query&&!el.value.toLowerCase().includes(query);
+                if(!button.hidden)matches.push(el);
             }
-            this.anchor=null;
+            const visible=new Set(matches);
+            for(const el of this.selection)if(!visible.has(el))this.selection.delete(el);
+            if(!visible.has(this.anchor))this.anchor=null;
             refresh();
         };
+        const redraw=focusId=>{
+            this.updateDestination();
+            setDefault.hidden=here===(view?.newRowFolder??this.destination);
+            const scroll=list.scrollTop;
+            buttons.clear();
+            const fragment=document.createDocumentFragment();
+            let focus;
+            const visit=(id,depth)=>{
+                const group=groups.get(id);
+                const append=row=>{
+                    row.style.setProperty('--depth',Math.min(8,depth));
+                    fragment.append(row);
+                };
+                for(const f of group.folders){
+                    const row=this.folderRow(f,expanded,redraw);
+                    append(row);
+                    if(f.id===focusId)focus=row.firstElementChild;
+                    if(expanded.has(f.id))visit(f.id,depth+1);
+                }
+                for(const el of group.files)append(fileRow(el));
+            };
+            visit(here,0);
+            list.replaceChildren(fragment);search.oninput();
+            list.scrollTop=scroll;focus?.focus({preventScroll:true});
+        };
         list.onkeydown=e=>{
-            if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='a'){
-                e.preventDefault();this.selection=new Set(matches.map(({el})=>el));refresh();
-            }
             if(e.key==='Delete'&&this.selection.size){e.preventDefault();remove.click()}
             if(e.key==='Enter'&&e.target===list&&this.selection.size===1){
                 e.preventDefault();this.reveal([...this.selection][0]);
             }
         };
         d.onkeydown=e=>{
+            if(e.key==='Escape'&&!e.target.closest('input,select')&&(this.cutRows.length||this.selection.size)){
+                e.preventDefault();
+                this.cutRows=[];this.selection.clear();this.anchor=null;refresh();
+                return;
+            }
             if(!(e.ctrlKey||e.metaKey)||e.target.closest('input, select, textarea'))return;
-            const key=e.key.toLowerCase();
-            if(key==='x'&&this.selection.size){
-                e.preventDefault();
-                this.cutRows=this.files(here).filter(el=>this.selection.has(el));
-                message.textContent='已剪切 '+this.cutRows.length+' 行，可进入目标目录后粘贴。';
-            }
-            if(key==='v'&&this.cutRows.length){
-                e.preventDefault();
-                const current=new Set(this.gui.getInhabitatArray());
-                const chosen=this.cutRows.filter(el=>current.has(el));
-                this.cutRows=[];
-                if(chosen.length){
-                    this.move(here,undefined,null,chosen);
-                    d.querySelector('.type-folder-files')?.focus({preventScroll:true});
-                }
-            }
+            const button={a:selectAll,x:cut,v:paste}[e.key.toLowerCase()];
+            if(button){e.preventDefault();button.click()}
         };
-        refresh();
-        const help=make('small','双击查看原行。Ctrl 或 ⌘ 多选，Shift 连选。Ctrl 或 ⌘ + X / V 可跨目录剪切和粘贴。拖到文件夹可归档，拖到另一行可调整目录内的显示顺序。行号始终对应证明的检查顺序。');
-        d.append(header,nav,controls,children,help,search,list,message);
+        redraw();
+        const help=make('small','点箭头展开，点文件夹名进入。勾选多行可一起移动，按 Shift 连选。双击证明行可查看原文。行号对应验算顺序。');
+        const toolbar=make('div');toolbar.className='type-folder-toolbar';
+        toolbar.append(controls,operations);
+        const filter=make('div');filter.className='type-folder-filter';filter.append(search,message);
+        d.append(header,toolbar,filter,list,help);
+        nav.scrollLeft=nav.scrollWidth;
         list.scrollTop=this.scrollByFolder.get(here)??0;
     }
 }

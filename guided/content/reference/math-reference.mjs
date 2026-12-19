@@ -13,7 +13,7 @@ const ruleRows = [
 ];
 const strategyRows = [
   ['intro','ttactic1','引入函数的参数',['λ','引入','前提'],'目标是函数类型时，先假定有一个输入，看看还要返回什么。','目标 True→True。执行 intro x 后，上下文中有 x : True，剩下的目标是 True，可交出 x。','依赖函数引入参数后，返回类型也可能出现这个参数。'],
-  ['rfl','ttrfl','用自反性证明等式',['refl','定义相等','自反'],'等号两边都能算成同一个表达式时，rfl 就是这条等式的证明。','add n 0 = n 可以直接用 rfl。加法检查右边的参数，看到 0 就返回左边的 n。','换成 add 0 n = n，计算会停在 n，因为还不知道 n 是零还是后继。这时对 n 归纳。后继分支需要把归纳假设的两边都放进 succ。'],
+  ['rfl','ttrfl','用自反性证明等式',['refl','定义相等','自反'],'等号两边都能算成同一个表达式时，rfl 就是这条等式的证明。','在目标 eq ((Lx:True.x) true) true 中，左边的函数把输入原样返回。两边都算成 true，用 rfl 就能完成。','如果等号两边是两个不同的变量，即便手里有证明它们相等的假设，rfl 也不会自动使用那条假设。'],
   ['destruct','ttdestruct','按构造子分情况',['分类讨论','Bool','分类'],'手里有一个布尔值或其他归纳数据，目标依赖它的取值时，可以对它分类。','对 b : Bool 作 destruct b，分别处理 0b 与 1b。','依赖这个数据的目标会随分支改变。'],
 ];
 const typeRows = [
@@ -23,7 +23,7 @@ const typeRows = [
   ['compeq','ttcompeq','拼接两条路径',['复合路径','传递'],'想从 x 到 z 时，可以在中间点 y 接上两条路径。','给出 p : x=y 和 q : y=z，便得到从 x 到 z 的路径。','第一条的终点必须能与第二条的起点对上。'],
   ['ind_S1','ttindS1','圆周的依赖消去',['S1','ind_S1','loop','基点'],'先选 b:B(base)，把它定为函数在基点的值。loop 从 base 出发又回到 base，所以还要检查，沿 loop 搬运 b 之后能否回到原先选的 b。','ind_S1 B b l 里的 l 要证明 trans B loop b = b。等号左边是走完一圈带回来的值，右边是出发时的 b。二者都属于 B(base)。','例如一个类型族在基点放着整数，每绕一圈就把整数加一。若想选 0Z 当基点值，这里就得证明 1=0。基点上有数可选，还不足以给整个圆周选值。'],
   ['ua','ttua','泛等公理',['单值公理','一价公理','univalence','等价'],'有了两个类型 A、B 之间的等价 e，可以用 ua 得到一条从 A 到 B 的路径，沿这条路径传输 A 中的值。','e : A≃B 时，ua e : A=B。把这条路径转回等价，得到的等价与 e 相等。','只写一个从 A 到 B 的函数还缺一步。要用 ua，还得证明这个函数给出等价。'],
-  ['fnext','ttfnext','函数外延性',['逐点相等','函数相等'],'要比较同一函数类型中的 f 与 g，可以给每个输入 x 一条 f(x)=g(x) 的路径。','对任意 x 构造 p(x) : f(x)=g(x)。外延性把这一族路径变成 f=g。','函数外延实验要求你亲自推导这个结论。进入实验时选用区间 I 或泛等公理 ua，按所选路线完成证明。']
+  ['fnext','ttfnext','函数外延性',['逐点相等','函数相等'],'要比较同一函数类型中的 f 与 g，可以给每个输入 x 一条 f(x)=g(x) 的路径。','对任意 x 构造 p(x) : f(x)=g(x)。外延性把这一族路径变成 f=g。','只比较几个输入，通常无法得到所有输入上的等式。若题目要求证明函数外延性本身，也不能用这个原理来证明自己。']
 ];
 export const mathReference=Object.entries({rules:ruleRows,assistant:strategyRows,types:typeRows})
   .flatMap(([category,rows])=>rows.map(([id,unlock,name,aliases,when,example,pitfall])=>({category,id,unlock,name,aliases,when,example,pitfall})));

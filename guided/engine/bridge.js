@@ -1,3 +1,4 @@
+import {hasQuestionWork,questionProof,sameQuestionWork} from './question-drafts.js';
 import {createClassicGUI,attachClassicEditor} from './classic-editor.js';
 import {ClassicSheets} from './classic-sheets.js';
 import {readSavedTable,writeSavedTable,validateTable} from './proof-table.js';
@@ -13,10 +14,15 @@ import {readTypeFolders,writeTypeFolders} from './tt/folder-save.js';
 import {LegacyCodec} from './legacy-codec.js';
 import {Unlocks} from './unlocks.js';
 import {experiment,extensionalityTools} from './tools-for.mjs';
-import {account,buyHintStep,buyToll,canEnter,collectReward,recognizeLegacyAccess,tolls,tollsFor} from '../course/economy.mjs';
+import {account,buyHintStep,buyToll,canEnter,collectReward,recognizeLegacyAccess,allTolls,tollsFor} from '../course/economy.mjs';
 import {hasProofTool,initialTools,requiredProofTools,unlocksAfter} from '../course/proof-unlocks.mjs';
 import {earnedAchievements,legacyAchievementEntries,mathematicalRewardsAfter,recordAchievement,recordZFC,recoverAchievements} from '../course/achievements.mjs';
 import {theoremPacks} from '../content/logic/theorem-packs.mjs';
+import {metatheorems} from '../content/logic/metatheorems.mjs';
+import {mathReference} from '../content/reference/math-reference.mjs';
+import {extraReference} from '../content/reference/reference-extra.mjs';
+import {fsReference} from '../content/reference/reference-fs.mjs';
+import {strategyReference} from '../content/reference/strategy-reference.mjs';
 import {mulZAssistance,previousCancelOpp,workedRowsForNotebook} from '../content/types/mulz-assistance.mjs';
 
 const [catalog,rewardList]=await Promise.all(['catalog','rewards'].map(async name=>{
@@ -26,6 +32,14 @@ const [catalog,rewardList]=await Promise.all(['catalog','rewards'].map(async nam
 }));
 const indexed=rows=>new Map(rows.flatMap(row=>[[row.id,row],[row.hash,row],[row.name??row.id,row]]));
 const tasks=indexed(catalog), rewards=indexed(rewardList);
+const toolCards=[...metatheorems,...mathReference,...fsReference,...extraReference,...strategyReference];
+function missingToolsMessage(ids){
+    const names=ids.map(id=>id==='1st'?'一阶逻辑的量词与公理':
+        theoremPacks.find(pack=>pack.id===id)?.title??toolCards.find(card=>card.unlock===id)?.name).filter(Boolean);
+    const known=[...new Set(names)].map(name=>'「'+name+'」').join('、');
+    if(!known)return '请先在教材中查看所需工具的解锁条件。';
+    return '请先取得'+known+'。'+(names.length<ids.length?'其他所需工具的解锁条件见教材。':'');
+}
 // These rewards put entries on the rule shelf. Literal permissions dQn and
 // dRn are restored via fastmetarules before the shelf is deserialized.
 const numberRulePacks=['dZ+','dZop',...rewardList
@@ -51,6 +65,7 @@ function emit(action,data={}){
 }
 function changed(){
     if(silent)return;
+    proofTable?.refreshActions();
     clearTimeout(notifyTimer);
     notifyTimer=setTimeout(()=>emit('changed'),0);
 }
@@ -258,11 +273,23 @@ function restoreTactic(){
 }
 function setLayer(value){
     layer=value==='tt'?'tt':'fs';
-    if(layer!=='tt')tt.setRowEditorActive(false);
+    if(layer==='tt')editor?.closeOrganizer();
+    if(layer!=='tt'){
+        tt.folders.dialog?.close();
+        tt.setRowEditorActive(false);
+    }
     byId('panel-1').classList.toggle('show',layer==='fs');
     byId('panel-2').classList.toggle('show',layer==='tt');
     if(layer==='tt'){renderTypes();restoreTactic();tt.setRowEditorActive(true);}
     notebookReplay.setActive(layer==='tt');
+}
+let sheetReader;
+async function prepareSheetReader(records){
+    if(sheetReader||!records.some(record=>{
+        const saved=record?.hsTable;
+        return !saved?.classic?.notebookImported && saved?.notebook?.s?.sheets?.some(s=>s.cmds?.replace(/[;\s]/g,''));
+    }))return;
+    ({sheetReader}=await import('./hs/restore-sheets.js'));
 }
 function boot(raw){
     validate(raw);notebookReplay?.stop();rowObserver?.disconnect();clearTimeout(notifyTimer);
@@ -363,8 +390,9 @@ function boot(raw){
             inactiveSheets:()=>proofTable.sheets.filter((_,i)=>i!==proofTable.current),onRuleUsed:()=>{
                 if(narrowWorkbench.matches){byId('panel-1').classList.remove('mobile-reference');refreshReferenceButtons();}
             }});
-        proofTable=new ClassicSheets(fs,raw.hsTable,changed);
+        proofTable=new ClassicSheets(fs,raw.hsTable,changed,sheetReader);
         if(!raw.hsTable?.classic && raw.commandText)fs.actionInput.value=[...(raw.command||[]),raw.commandText].join(' ');
+        proofTable.refreshActions();
         refreshReferenceButtons();
         if(selected)showTarget(selected);
     }finally{silent=false;}
@@ -447,10 +475,10 @@ function setExperiment(q,nextRoute){
 }
 function requireAccess(q){
     if(campaignMode()==='creative')return;
-    const gate=tollsFor(q).find(toll=>!canEnter(doc.global,campaignMode(),toll));
+    const gate=tollsFor(q).find(toll=>!canEnter(doc.global,campaignMode(),toll,tasks));
     if(gate)throw new Error('请先开通「'+gate.title+'」练习，所需推理素为 '+gate.cost+' µg。');
     const missing=requiredProofTools(q).filter(id=>!hasProofTool(id,tool=>unlock.hasReward(tool)));
-    if(missing.length)throw new Error('这道练习要用到尚未取得的工具：'+missing.map(id=>rewards.get(id)?.title||id).join('、')+'。');
+    if(missing.length)throw new Error(missingToolsMessage(missing));
 }
 function select(q,preview=false){
     if(!q)throw new Error('题目不存在');
@@ -497,7 +525,7 @@ function collectProofUnlock(q){
     const passed=new Set(doc.global[0].map(id=>tasks.get(id)?.id).filter(Boolean));
     if(!q||!passed.has(q.id))throw new Error('存档中还没有这道练习的通过记录。');
     const passedLines=new Set([...passed].map(id=>tasks.get(id).sourceLine));
-    const newTools=grantAll([...unlocksAfter(q,passedLines),...mathematicalRewardsAfter(q,passed)]);
+    const newTools=grantAll([...unlocksAfter(q,passedLines,flag=>flag&&unlock.hasReward(flag.id)),...mathematicalRewardsAfter(q,passed)]);
     restoreProductLemmas(passedLines);
     return newTools;
 }
@@ -508,7 +536,7 @@ function appendWorkedProof(q){
     if(campaignMode()!=='creative'){
         if(!hasWorkedProof())throw new Error('请先解锁完整示范。');
         const missing=mulZAssistance.requiredTools.filter(id=>!hasProofTool(id,tool=>unlock.hasReward(tool)));
-        if(missing.length)throw new Error('这份示范还用到 '+missing.map(id=>rewards.get(id)?.title||id).join('、')+'。');
+        if(missing.length)throw new Error(missingToolsMessage(missing));
     }
     if(tt.editingRow)throw new Error('请先结束正在编辑的公式，再添加示范。');
     const inputs=tt.getInhabitatArray(),current=inputs.map(e=>e.value.trim());
@@ -612,22 +640,21 @@ function draft(){
     return {version:1,id:selected.id,zone,
         ...(['p','d'].includes(selected.kind)?{proof:proofTable.captureDraft()}:{}),ttDraft:mode};
 }
-function resumeDraft(saved,protect=false){
+function resumeDraft(saved,protect=false,skipUnchanged=false){
     if(!saved||saved.version!==1||saved.id!==selected?.id||saved.zone!==zone)throw new Error('草稿属于其他题目或公理环境。');
+    if(!hasQuestionWork(saved,selected.kind))return {skipped:true};
+    if(skipUnchanged&&!Array.isArray(saved.props)&&sameQuestionWork(saved,draft(),selected.kind))
+        return {skipped:true};
     if(['p','d'].includes(selected.kind)){
-        if(saved.proof){
-            const rebound=proofTable.resumeDraft(saved.proof,protect);
-            if(rebound)return rebound;
-        }
-        else if(Array.isArray(saved.props)){
-            proofTable.resumeDraft({rows:saved.props,name:'恢复的草稿',input:saved.commandText});
-        }
+        const rebound=proofTable.resumeDraft(questionProof(saved),protect);
+        if(!saved.proof)return {proof:proofTable.captureDraft()};
+        if(rebound)return rebound;
     }else{
         if(saved.ttDraft&&(layer!=='tt'||notebookPending()))
-            throw Error('请切到类型层，等待笔记复核结束后再恢复策略草稿。');
+            throw Error('请等类型笔记复核结束后，重新打开这道题。');
         const previous=draft().ttDraft;
         if(protect&&previous&&JSON.stringify(previous)!==JSON.stringify(saved.ttDraft))
-            throw Error('助手里还有其他策略。请先完成当前证明，再恢复本题草稿。');
+            throw Error('证明助手里还有另一道题的步骤。请先完成那份证明，再重新打开这道题。');
         try{
             if(Array.isArray(tt.mode))byId('tactic-clear').click();
             doc.ttDraft=saved.ttDraft||null;
@@ -662,8 +689,14 @@ async function handle(message){
             changed();return status();
         }
         case 'purchase':{
-            buyToll(doc.global,campaignMode(),message.gateId,rewards,tasks);
-            const gate=tolls.find(t=>t.id===message.gateId);
+            const gate=allTolls.find(t=>t.id===message.gateId);
+            if(!gate)throw new Error('找不到这项购买。请从教材重新选择。');
+            try{buyToll(doc.global,campaignMode(),gate.id,rewards,tasks);}
+            catch(error){
+                if(gate.requires&&error.message==='请先取得 '+gate.requires+'，再开通「'+gate.title+'」。')
+                    throw new Error(missingToolsMessage([gate.requires]));
+                throw error;
+            }
             const newTools=campaignMode()==='creative'?[]:grantAll(gate.grants);
             changed();return {...status(),newTools};
         }
@@ -671,12 +704,13 @@ async function handle(message){
         case 'status':return status();
         case 'snapshot':return snapshot();
         case 'draft':return draft();
-        case 'resumeDraft':return resumeDraft(message.draft,message.protect===true);
+        case 'resumeDraft':return resumeDraft(message.draft,message.protect===true,message.skipUnchanged===true);
         case 'export':return encode();
         case 'exportDetails':return encode(true);
         case 'import':{
             const state=decodeWorkspace(message.code,decode);
             const saved=unpackWorkspaces(state,blank);
+            await prepareSheetReader([saved.normal,...Object.values(saved.labs||{})]);
             const restored=await replaceAtomically(()=>{
                 zone='';route='I';baseState=null;labs={};
                 const normal=saved.primary?saved.normal:isolateLegacy(saved.normal);
@@ -692,7 +726,11 @@ async function handle(message){
             });
             changed();return restored;
         }
-        case 'restore':return replaceAtomically(()=>{restore(message.state);return status();});
+        case 'restore':{
+            const state=message.state;
+            await prepareSheetReader([state?.current,state?.base,...Object.values(state?.labs||{})]);
+            return replaceAtomically(()=>{restore(state);return status();});
+        }
         default:throw new Error('未知工作台操作');
     }
 }
@@ -730,7 +768,8 @@ document.addEventListener('click',event=>{
         for(const item of area.querySelectorAll('[data-shelf]'))item.setAttribute('aria-pressed',String(item===tab));
         for(const panel of area.querySelectorAll('[data-shelf-page]'))panel.hidden=panel.dataset.shelfPage!==tab.dataset.shelf;
     }
-    if(el.closest('.open-meta-guide,.meta-help'))emit('reference',{id:el.closest('[data-meta]')?.dataset.meta});
+    const help=el.closest('.meta-help');
+    if(help)emit('reference',{id:help.dataset.meta});
 
 });
 document.addEventListener('input',changed);

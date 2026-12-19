@@ -20,46 +20,28 @@ export class Library {
         this.notify = notify;
         this.inactiveSheets = inactiveSheets;
         this.proofDrafts = proofDrafts;
+        // Preserve older save records through rename/delete without changing the visible shelf.
         this.favorites = new Set(favorites);
         this.selected = new Set();
         this.cached = new WeakMap();
         this.index = new Map();
         this.directory = ROOT;
         this.editing = false;
-        this.onlyFavorites = false;
         this.list = gui.deductionList;
         this.shelf = this.list.closest('[data-shelf-page]');
         this.viewport = new RuleViewport(this.list, (node, i) => this.row(node, i));
         byId('rule-search').oninput = () => this.resetView();
-        byId('pinned').onclick = () => {
-            this.onlyFavorites = !this.onlyFavorites;
-            byId('pinned').setAttribute('aria-pressed', this.onlyFavorites);
-            this.resetView();
+        this.manager = byId('rule-manager');
+        this.expanded = new Set();
+        this.placeholder = document.createComment('rule shelf');
+        byId('organize').onclick = () => this.setEditing(!this.editing);
+        this.manager.oncancel = ev => {
+            ev.preventDefault();
+            if (this.selected.size || this.clipboard) this.clearSelection();
+            else this.setEditing(false);
         };
-        byId('organize').onclick = () => {
-            const position = this.viewport.scrollAnchor();
-            const item = this.tree?.nodes.get(position?.key);
-            this.editing = !this.editing;
-            this.clipboard = null;
-            byId('organize').setAttribute('aria-pressed', this.editing);
-            for (const id of ['bulk','rule-path','selection-count','rename-item','delete-rules']) byId(id).hidden = !this.editing;
-            const actions = byId('bulk-actions');
-            if (actions) {
-                actions.hidden = !this.editing;
-                if (!this.editing) byId('bulk').hidePopover();
-            }
-            if (this.editing && item && !this.searching) this.directory = item.parent.key;
-            this.viewport.heights.clear();
-            this.resetView(position);
-            if (this.editing) this.list.focus({preventScroll:true});
-        };
-        if (byId('bulk-actions')) {
-            byId('bulk').onclick = ev => {
-                if (ev.target.closest('button')) byId('bulk').hidePopover();
-            };
-        }
-        byId('favorite').onclick = () => this.toggleFavorites();
         byId('move').onclick = () => this.menuMove();
+        byId('destination').onchange = () => this.paintSelection();
         byId('new-folder').onclick = () => this.createFolder();
         byId('rename-item').onclick = () => this.rename();
         byId('delete-rules').onclick = () => this.deleteSelection();
@@ -95,6 +77,42 @@ export class Library {
         this.disposeTouchDrag = bindTouchDrag(this);
     }
 
+    // Move the live shelf, including its search field and viewport. There is
+    // only one list, selection and set of drag handlers for both layouts.
+    setEditing(editing, dispose = false) {
+        if (this.editing === editing) return;
+        const position = this.viewport.scrollAnchor();
+        const item = this.tree?.nodes.get(position?.key);
+        const toggle = byId('organize');
+        if (this.contextMenu.matches(':popover-open')) this.contextMenu.hidePopover();
+        if (this.dragKeys) this.endDrag();
+        this.editing = editing;
+        this.clipboard = null;
+        toggle.setAttribute('aria-pressed', String(editing));
+        toggle.textContent = editing ? '关闭' : '整理';
+        for (const id of ['bulk','rule-path','selection-count','rule-manager-title']) byId(id).hidden = !editing;
+        if (editing) {
+            this.expanded.clear();
+            if (item && !this.searching) this.directory = item.parent.key;
+            this.shelf.replaceWith(this.placeholder);
+            this.manager.append(this.shelf);
+            this.manager.showModal();
+        } else {
+            this.manager.close();
+            this.placeholder.replaceWith(this.shelf);
+        }
+        if (dispose) return;
+        this.viewport.heights.clear();
+        this.resetView(position);
+        (editing ? this.list : toggle).focus({preventScroll:true});
+    }
+    clearSelection() {
+        this.clipboard = null;
+        this.selected.clear();
+        this.anchor = null;
+        this.paintSelection();
+        this.message('');
+    }
     buildIndex(fsData, creative) {
         if (this.gui.deductions.length < 100) return;
         this.worker?.terminate();
@@ -111,6 +129,8 @@ export class Library {
     }
     dispose() {
         this.disposeTouchDrag();
+        this.setEditing(false, true);
+        this.manager.oncancel = null;
         this.list.oncontextmenu = null;
         this.contextMenu.remove();
         this.worker?.terminate(); clearTimeout(this.repaint);
@@ -134,7 +154,7 @@ export class Library {
     }
     message(text) { byId('rule-status').textContent = text; }
     get current() { return this.tree.nodes.get(this.directory) || this.tree.root; }
-    get searching() { return Boolean(this.query || this.onlyFavorites); }
+    get searching() { return Boolean(this.query); }
 
     resetView(position = null) {
         this.selected.clear(); this.focused = this.anchor = null;
@@ -151,10 +171,9 @@ export class Library {
         const visit = (parent, depth) => {
             for (const node of parent.children) {
                 node.depth = depth;
-                if ((!this.onlyFavorites || this.favorites.has(node.key))
-                    && (!this.query || node.title.toLowerCase().includes(this.query)
-                        || (!node.children && this.lookup(node.key)?.keywords.includes(this.query)))) this.results.push(node);
-                if (node.children && (this.searching || (!this.editing && node.state !== '+'))) visit(node, depth+1);
+                if (!this.query || node.title.toLowerCase().includes(this.query)
+                    || (!node.children && this.lookup(node.key)?.keywords.includes(this.query))) this.results.push(node);
+                if (node.children && (this.searching || (this.editing ? this.expanded.has(node.key) : node.state !== '+'))) visit(node, depth+1);
             }
         };
         visit(this.editing && !this.searching ? this.current : this.tree.root, 0);
@@ -192,11 +211,17 @@ export class Library {
         });
         path.replaceChildren(...crumbs.flat());
         if (this.searching) path.append(element('span','path-divider','›'), element('span','', '全部匹配项'));
+        const locate = byId('locate-item');
+        locate.hidden = !this.searching && !this.results.some(node => node.depth > 0);
+        locate.title = this.searching ? '从搜索结果回到所在目录' : '进入所选项所在的子目录';
         const dest = byId('destination'), previous = dest.value;
-        const options = [new Option('新文件夹…','new'), new Option('规则库（顶层）','root')];
+        const placeholder = new Option('选择目标文件夹','',true,true);
+        placeholder.disabled = true;
+        const options = [placeholder, new Option('规则库（顶层）','root')];
         for (const node of this.tree.nodes.values()) {
             if (node.uuid) options.push(new Option(this.tree.path(node).slice(1).map(n=>n.title).join(' / '), node.key));
         }
+        options.push(new Option('新建文件夹并移入…','new'));
         dest.replaceChildren(...options);
         if (options.some(option => option.value === previous)) dest.value = previous;
     }
@@ -205,8 +230,6 @@ export class Library {
         if (!node?.children) return;
         this.directory = key;
         byId('rule-search').value = '';
-        this.onlyFavorites = false;
-        byId('pinned').setAttribute('aria-pressed','false');
         this.resetView();
         if (focusKey) this.select(focusKey);
         this.list.focus({preventScroll:true});
@@ -219,6 +242,7 @@ export class Library {
         row.setAttribute('aria-posinset', index+1); row.setAttribute('aria-setsize', this.results.length);
         row.draggable = true;
         if (this.editing) {
+            row.style.setProperty('--rule-depth', this.searching ? 0 : Math.min(node.depth, 6));
             const box = element('input'); box.type='checkbox'; box.tabIndex=-1;
             box.setAttribute('aria-label','选择 '+node.title);
             row.append(box);
@@ -226,12 +250,27 @@ export class Library {
                 this.select(node.key, modified(ev) || ev.target === box, ev.shiftKey, false);
                 this.list.focus({preventScroll:true});
             };
-            row.ondblclick = () => { if (node.children) this.open(node.key); };
+            row.ondblclick = ev => { if (node.children && !ev.target.closest('input,button')) this.open(node.key); };
         } else if (!this.searching) {
             row.style.paddingInlineStart = Math.min(node.depth, 6)*10+'px';
         }
         if (node.children) {
             const label = element(this.editing?'span':'button', 'folder', (this.editing?'▰ ':node.state==='+'?'▸ ':'▾ ')+node.title+' ('+node.count+')');
+            if (this.editing && !this.searching) {
+                const expanded = this.expanded.has(node.key);
+                const arrow = element('button','folder-toggle',expanded ? '▾' : '▸');
+                arrow.type = 'button';
+                arrow.setAttribute('aria-expanded',String(expanded));
+                arrow.setAttribute('aria-label',(expanded ? '折叠 ' : '展开 ')+node.title);
+                arrow.onclick = ev => {
+                    ev.stopPropagation();
+                    if (expanded) this.expanded.delete(node.key);
+                    else this.expanded.add(node.key);
+                    this.render();
+                    this.list.focus({preventScroll:true});
+                };
+                row.append(arrow);
+            }
             if (!this.editing) {
                 label.setAttribute('aria-expanded',node.state!=='+' );
                 label.onclick = () => {
@@ -257,7 +296,7 @@ export class Library {
             }
         } else {
             const record = this.lookup(node.key);
-            const label = element(this.editing?'span':'button','rule-name',(this.favorites.has(node.key)?'★ ':'')+node.title);
+            const label = element(this.editing?'span':'button','rule-name',node.title);
             const identity = element('div','rule-identity');
             identity.append(label);
             if (record?.macro || (record?.source && !this.editing)) {
@@ -307,14 +346,15 @@ export class Library {
         else this.list.removeAttribute('aria-activedescendant');
         byId('selection-count').textContent = '已选 '+this.selected.size+' 项';
         const any = this.selected.size > 0;
-        byId('cut-rules').disabled = byId('move').disabled = !any;
-        this.configureRename(byId('rename-item'), this.selected.size === 1 ? this.tree.nodes.get([...this.selected][0]) : null);
+        const single = this.selected.size === 1 ? this.tree.nodes.get([...this.selected][0]) : null;
+        byId('select-rules').disabled = !this.results.length;
+        byId('cut-rules').disabled = !any;
+        byId('move').disabled = !any || !byId('destination').value;
+        this.configureRename(byId('rename-item'), single);
         byId('delete-rules').disabled = !any;
-        byId('locate-item').disabled = this.selected.size !== 1 || !this.searching;
+        byId('delete-rules').textContent = any && [...this.selected].every(key => this.tree.nodes.get(key)?.children) ? '解散文件夹' : '删除所选';
+        byId('locate-item').disabled = !single || (!this.searching && single.parent === this.current);
         byId('paste-rules').disabled = !this.clipboard?.size;
-        const rules = [...this.selected].filter(key=>!this.tree.nodes.get(key)?.children);
-        byId('favorite').disabled = !rules.length;
-        byId('favorite').textContent = rules.length && rules.every(key=>this.favorites.has(key)) ? '取消收藏' : '收藏所选';
     }
     select(key, toggle=false, range=false, reveal=true) {
         const index = this.results.findIndex(n=>n.key===key);
@@ -340,12 +380,6 @@ export class Library {
         this.anchor ||= this.focused;
         this.paintSelection();
         this.list.focus({preventScroll:true});
-    }
-    toggleFavorites() {
-        const rules = [...this.selected].filter(key=>!this.tree.nodes.get(key)?.children);
-        const remove = rules.every(key=>this.favorites.has(key));
-        for (const key of rules) remove ? this.favorites.delete(key) : this.favorites.add(key);
-        this.render(); this.notify();
     }
     setFolderTreeState(folder, state) {
         const folders = [folder];
@@ -646,7 +680,7 @@ export class Library {
         return true;
     }
     menuMove() {
-        if (!this.selected.size) return;
+        if (!this.selected.size || !byId('destination').value) return;
         this.run(() => {
             const value = byId('destination').value;
             let target = value === 'root' ? this.tree.root : this.tree.nodes.get(value);
@@ -693,16 +727,17 @@ export class Library {
             return;
         }
         if (!this.editing || ev.target.closest('input:not([type=checkbox]), select, textarea')) return;
-        if (ev.key === 'Escape' && byId('bulk').matches(':popover-open')) return;
         const key = ev.key.toLowerCase(), mod = modified(ev);
         const active = this.tree.nodes.get(this.focused);
-        if (mod && key === 'a') this.selectAll();
+        if (mod && ev.shiftKey && key === 'n') this.createFolder();
+        else if (mod && key === 'a') this.selectAll();
         else if (mod && key === 'x') this.cut();
         else if (mod && key === 'v') this.paste();
         else if (key === 'f2') this.rename();
         else if ((key === 'delete' || (ev.metaKey && key === 'backspace')) && this.list.contains(ev.target)) this.deleteSelection();
         else if (key === 'escape') {
-            this.clipboard=null; this.selected.clear(); this.anchor=null; this.paintSelection(); this.message('');
+            if (this.clipboard || this.selected.size) this.clearSelection();
+            else this.setEditing(false);
         } else if ((key === 'arrowup' && ev.altKey) || key === 'backspace') {
             if (this.current.parent) this.open(this.current.parent.key,this.current.key);
         } else if (!this.list.contains(ev.target)) return;

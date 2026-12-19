@@ -1,7 +1,7 @@
-<!doctype html><html lang="zh-CN"><head><script src="app/theme.js"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>证明工作台</title><link rel="stylesheet" href="engine/original.css"><link rel="stylesheet" href="styles/workbench.css"><link rel="stylesheet" href="styles/theme.css"></head><body>
+<!doctype html><html lang="zh-CN"><head><script src="app/theme.js"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>证明工作台</title><link rel="stylesheet" href="engine/original.css"><link rel="stylesheet" href="styles/workbench.css"><link rel="stylesheet" href="styles/theme.css"><link rel="stylesheet" href="styles/workbench-dark.css"><link rel="stylesheet" href="styles/rule-manager.css"><link rel="stylesheet" href="styles/type-folder-tree.css"></head><body>
     <div hidden><i id="ach"></i><i id="stat"></i><i id="creer"></i></div><div id="panel">
 <div id="panel-1" class="work-area">
-<nav class="work-nav"><strong>推理工作区</strong><button type="button" class="open-meta-guide">元定理用法</button><button type="button" class="toggle-reference" aria-expanded="true">收起规则库</button></nav>
+<nav class="work-nav"><strong>推理工作区</strong><button type="button" class="toggle-reference" aria-expanded="true">收起规则库</button></nav>
 <p id="hs-notice" role="status" hidden></p><nav id="classic-sheets" aria-label="推理表"></nav>
 <div class="lanes">
     <section class="reference-lane" aria-label="规则库">
@@ -12,20 +12,25 @@
         </nav>
         <div data-shelf-page="rules">
             <div class="library-controls">
+                <strong id="rule-manager-title" class="manager-title" hidden>推理规则目录</strong>
                 <input id="rule-search" type="search" placeholder="查找规则名、公式或来源" aria-label="查找推理规则">
-                <button type="button" id="pinned" aria-pressed="false">收藏</button>
-                <button type="button" id="organize" aria-pressed="false">整理</button>
-                <button type="button" id="delete-rules" title="Delete / ⌘⌫" hidden>删除所选</button>
-                <button type="button" id="bulk-actions" popovertarget="bulk" hidden>更多操作</button>
+                <button type="button" id="organize" aria-haspopup="dialog" aria-controls="rule-manager" aria-pressed="false">整理</button>
             </div>
-            <div id="bulk" popover aria-label="整理操作" hidden>
-                <div class="folder-actions"><button id="new-folder">新建文件夹</button><button id="cut-rules" title="Ctrl / ⌘ X">剪切</button><button id="paste-rules" title="Ctrl / ⌘ V">粘贴</button><button id="select-rules" title="Ctrl / ⌘ A">全选</button><button id="favorite">收藏所选</button><button id="locate-item">显示所在目录</button></div>
+            <div id="bulk" role="group" aria-label="整理操作" hidden>
+                <div class="folder-actions">
+                    <button id="new-folder" title="Ctrl / ⌘ Shift N">新建文件夹</button>
+                    <button id="select-rules" title="Ctrl / ⌘ A">全选</button>
+                    <button id="cut-rules" title="Ctrl / ⌘ X">剪切</button>
+                    <button id="paste-rules" title="Ctrl / ⌘ V">粘贴</button>
+                    <button id="rename-item" title="选中一项后按 F2 也可以重命名" disabled>重命名</button>
+                    <button id="delete-rules" title="Delete / ⌘⌫">删除所选</button>
+                    <button id="locate-item" title="从搜索结果回到所在目录">显示所在目录</button>
+                </div>
                 <div class="move-actions"><select id="destination" aria-label="目标文件夹"></select><button id="move">移动到</button></div>
-                <small>按 Ctrl / ⌘ 点选多项，按 Shift 连选。双击进入文件夹。拖到文件夹或上方路径即可移动。</small>
             </div>
             <div class="rule-navigation">
                 <nav id="rule-path" aria-label="规则库目录" hidden></nav>
-                <div class="library-summary"><span id="pages"></span><span id="selection-count" role="status" hidden></span><button type="button" id="rename-item" title="选中一项后按 F2 也可以重命名" hidden disabled>重命名</button></div>
+                <div class="library-summary"><span id="pages"></span><span id="selection-count" role="status" hidden></span></div>
                 <div id="rule-status" role="status"></div>
             </div>
             <div class="lane-scroll">
@@ -83,9 +88,6 @@
                 </div>
                 </div></section><section class="proof-lane" aria-label="类型证明">
                 <nav class="type-bar" aria-label="类型证明行导航">
-                    <label for="type-folder-select">证明文件夹</label>
-                    <select id="type-folder-select" aria-label="浏览证明文件夹"><option>根目录</option></select>
-                    <button type="button" id="type-folder-up" hidden>上一级</button>
                     <button type="button" id="type-add">＋ 新增一行</button>
                     <input type="search" id="type-search" placeholder="查已有定义或公式" aria-label="查找类型证明行">
                     <button type="button" id="type-prev" aria-label="上一个匹配" disabled>↑</button>
@@ -111,7 +113,6 @@
                     </div>
                 </section>
                 <div class="lane-scroll" id="type-notes-scroll"><h3 id="type-notes-heading">定理与定义</h3>
-                <nav id="type-child-folders" aria-label="子文件夹" hidden></nav>
                 <p id="type-folder-empty" hidden>这个文件夹里还没有证明行。</p>
                 <div class="list-wrapper">
                     <div class="inhabitat" id="inhabit-list">
@@ -134,4 +135,4 @@
                     <div class="type-editor-actions"><button type="button" id="type-editor-cancel">取消</button>
                     <button type="button" id="type-editor-apply">应用并检查</button></div>
                 </dialog>
-                </section></div></div></div></div><script type="module" src="engine/bridge.js"></script></body></html>
+                </section></div></div></div></div><dialog id="rule-manager" class="rule-manager" aria-labelledby="rule-manager-title"></dialog><script type="module" src="engine/bridge.js"></script></body></html>

@@ -107,6 +107,16 @@ export function shortenClassic(q,original,source){
     let parts=arithmetic;
     if(line===564||line===565)parts=[...source[559].slice(0,-1),original.at(-1)];
     parts=shorterSets(line,parts,tools,requires,source);
+    // The full arithmetic pack is taught after this chapter. Keep the same
+    // predecessor lemma as 566 so the continuous notebook reuses its recording.
+    if(line===649){
+        const [predecessor]=source[566];
+        const name=record(predecessor);
+        tools.delete('kit+*');
+        tools.add('peano');
+        parts=[{...predecessor,title:'非零自然数有自然数前驱',why:'沿用前面证明过的前驱引理。要给非零的 x 找搭档，还需要知道这个前驱也属于自然数。'},
+            ...parts.map(part=>({...part,commands:part.commands.map(cmd=>cmd.replace(/\.pred(?= |$)/,name))}))];
+    }
     const system=context(q,[],null,true).formalSystem;
     const aliases=new Map(),choices=new Map();
     if(line===770){

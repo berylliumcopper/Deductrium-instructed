@@ -45,7 +45,7 @@ function fill(box,recipe,copy){
         snippet(target,'复制目标'));
     const extras=optionalTolls(recipe).map(id=>tolls.find(t=>t.sourceLine===id));
     if(extras.length){
-        const note=node('div','tactic-cost','可在「当前推理素」查找本示范用到的工具');
+        const note=node('div','tactic-cost','在教材顶部检索工具名，选择「解锁方式」可查看取得条件');
         for(const item of extras)note.append(node('span',null,'「'+item.title+'」'+mass(item.cost)));
         top.append(note);
     }

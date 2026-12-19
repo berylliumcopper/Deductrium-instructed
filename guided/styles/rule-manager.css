@@ -1,0 +1,181 @@
+/* 同一张规则表在整理时移入 dialog，关闭后沿用工作台的侧栏样式。 */
+#rule-manager {
+    --edge: clamp(6px, 1.6vw, 16px);
+    --control: 32px;
+    --indent-step: clamp(12px, 2.4vw, 20px);
+    --button-pad: 8px;
+    --highlight: var(--work-selected, #e1efe6);
+    width: 97vw;
+    height: 97dvh;
+    max-width: none;
+    max-height: none;
+    margin: auto;
+    padding: 0;
+    overflow: hidden;
+    color: var(--ink);
+    background: var(--paper, #fff);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    box-shadow: 0 8px 32px #0003;
+}
+#rule-manager[open] { display: flex; }
+#rule-manager::backdrop { background: rgb(16 27 23 / 42%); }
+#rule-manager > [data-shelf-page=rules] { min-width: 0; }
+
+#rule-manager .library-controls {
+    gap: var(--edge);
+    padding: 9px var(--edge);
+}
+#rule-manager .manager-title {
+    margin-right: auto;
+    white-space: nowrap;
+    font-size: 16px;
+    color: var(--green);
+}
+#rule-manager #rule-search { max-width: 36rem; }
+#rule-manager #organize { padding-inline: 14px; }
+#rule-manager :is(#rule-search, #organize, #bulk button, #destination) {
+    min-height: var(--control);
+    padding-block: 2px;
+    font-size: 13px;
+}
+
+/* 操作按原顺序换行，目标目录和“移动到”始终在一起。 */
+#rule-manager #bulk {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    max-height: 40%;
+    overflow: auto;
+    padding: 7px var(--edge);
+    background: var(--wash, #f2f6f3);
+    border-bottom: 1px solid var(--line);
+}
+#rule-manager .folder-actions { display: contents; }
+#rule-manager .move-actions {
+    flex: 1 1 12rem;
+    min-width: 0;
+    flex-wrap: nowrap;
+    margin: 0;
+}
+#rule-manager #destination { max-width: none; text-overflow: ellipsis; }
+#rule-manager #bulk button { padding-inline: var(--button-pad); }
+#rule-manager #new-folder { color: var(--green); font-weight: 600; }
+#rule-manager #delete-rules {
+    /* 在“删除所选”和“解散文件夹”之间切换时保持工具栏高度。 */
+    min-width: calc(5em + 2 * var(--button-pad) + 2px);
+    color: var(--danger, #a13a31);
+}
+#rule-manager #delete-rules:enabled:hover {
+    background: var(--work-danger-bg, #fff0ed);
+    border-color: currentColor;
+}
+#rule-manager #bulk button:disabled {
+    color: var(--soft-disabled, #68756e);
+    background: transparent;
+    border-color: var(--line);
+    opacity: 1;
+}
+html[data-theme=dark] #rule-manager { --soft-disabled: var(--soft); }
+
+#rule-manager .rule-navigation {
+    padding: 3px var(--edge);
+    column-gap: var(--edge);
+}
+#rule-manager #rule-path {
+    flex-wrap: wrap;
+    max-height: 4.8em;
+    white-space: normal;
+}
+#rule-manager #rule-path button {
+    max-width: 100%;
+    line-break: anywhere;
+    outline-offset: -2px;
+}
+#rule-manager #rule-path [aria-current] { scroll-initial-target: nearest; }
+#rule-manager #rule-path button:is([aria-current], :hover):not([data-drop]) {
+    background: var(--highlight);
+}
+#rule-manager .library-summary { font-variant-numeric: tabular-nums; }
+#rule-manager #selection-count { font-weight: 600; }
+
+/* 虚拟列表负责定位和测高。只在行内缩进，保留整行选区和拖放边界。 */
+#rule-manager .lane-scroll { padding: 3px var(--edge); }
+#rule-manager #deduct-list .rule-row {
+    --indent: calc(var(--rule-depth, 0) * var(--indent-step));
+    padding: 5px 4px 5px calc(var(--indent) + 30px);
+    overflow-wrap: anywhere;
+}
+#rule-manager .rule-row::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 13px;
+    width: var(--indent);
+    background: linear-gradient(to right, var(--line) 1px, transparent 1px) 0 0 / var(--indent-step) 100%;
+    pointer-events: none;
+}
+#rule-manager #deduct-list .rule-row > input[type=checkbox] {
+    left: calc(var(--indent) + 5px);
+    width: 17px;
+    height: 17px;
+    margin: 4px 0 0;
+    accent-color: var(--green);
+    cursor: pointer;
+}
+#rule-manager .folder-toggle {
+    flex: none;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    color: var(--green);
+    background: transparent;
+    border-color: transparent;
+    font: 24px/1 "Segoe UI Symbol", sans-serif;
+}
+#rule-manager .folder-toggle[aria-expanded=true] { background: var(--highlight); }
+#rule-manager .folder-toggle:hover {
+    background: var(--paper, #fff);
+    border-color: currentColor;
+}
+#rule-manager #deduct-list .folder {
+    flex: 1;
+    min-width: 0;
+    line-break: anywhere;
+    font-size: 14px;
+    line-height: 24px;
+    color: var(--green);
+}
+#rule-manager .rule-identity {
+    flex-flow: row wrap;
+    align-items: center;
+}
+#rule-manager .rule-name { font-size: 14px; line-height: 22px; }
+#rule-manager .rule-location { min-width: 0; padding-inline: 4px; }
+@media (min-width: 540px) {
+    #rule-manager .rule-identity { flex-basis: max(7rem, min(24vw, 18rem) - var(--indent)); }
+    #rule-manager .rule-formula { flex: 1; }
+}
+
+@media (max-width: 540px), (max-height: 360px) {
+    #rule-manager {
+        --button-pad: 4px;
+        width: 100vw;
+        height: 100dvh;
+        border: 0;
+        border-radius: 0;
+    }
+    #rule-manager .manager-title { font-size: 14px; }
+    #rule-manager #organize { padding-inline: 7px; }
+    #rule-manager :is(#organize, #bulk button, #destination) { font-size: 12px; }
+    #rule-manager #bulk, #rule-manager .move-actions { gap: 3px; }
+    #rule-manager .move-actions { flex-basis: 9.5rem; }
+    #rule-manager .folder-actions button { flex-grow: 1; }
+}
+@media (max-height: 360px) {
+    #rule-manager { --control: 26px; }
+    #rule-manager .library-controls, #rule-manager #bulk { padding-block: 3px; }
+    #rule-manager .rule-navigation { padding-block: 1px; }
+    #rule-manager #rule-path { max-height: 2.2em; }
+    #rule-manager #rule-status { max-height: 1.5em; }
+}

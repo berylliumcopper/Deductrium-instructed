@@ -6,7 +6,6 @@ import {theoremPacks} from '../../guided/course/pack-access.mjs';
 import {sections,lessonFor} from '../../guided/content/logic/fs.mjs';
 import {sections as types,lessonFor as lessonType} from '../../guided/content/types/tt.mjs';
 import {buildLibrary} from '../../guided/course/library.mjs';
-import {groupSpecs} from '../../guided/content/curriculum.mjs';
 
 const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_PACKAGE||'playwright');
 const root=new URL('../../guided/',import.meta.url);
@@ -53,8 +52,6 @@ try{
     const card=page.locator('#pack-content .pack-card');
     for(const pack of theoremPacks){
         const q=[...library.byId.values()].find(q=>q.sourceLine===pack.line);
-        const group=groupSpecs[q.section].find(g=>g.lines.includes(pack.line));
-        const position=group.lines.indexOf(pack.line)+1;
         const offer=page.locator('#page .pack-offer[data-pack="'+pack.id+'"]');
         const open=()=>offer.locator('.pack-name').click();
         await editor.locator('#find').fill(pack.title,{timeout:120000});
@@ -64,29 +61,40 @@ try{
         assert((await editor.locator('.pack-note').innerText()).includes(pack.title));
         await start(q,false,5000);
         assert.equal(await offer.evaluate(el=>el.previousElementSibling.dataset.questionId),q.id);
-        assert.equal(await offer.locator('.pack-source').innerText(),'解锁题 · 本组第 '+position+' 题「'+q.title+'」');
-        assert.equal(await offer.locator('.pack-status').innerText(),pack.fee?'通过后可购买 · 5 mg':'通过后解锁');
+        assert.equal(await offer.locator('.condition-label').textContent(),'解锁条件');
+        const summary=await offer.locator('.unlock-items').textContent();
+        assert(summary.includes(pack.rules.length+' 条'+(pack.id==='.zfc'?'简写':'定理')));
+        assert(await offer.locator('.pack-source').filter({hasText:q.title}).count());
+        assert.equal(await offer.locator('.pack-status').innerText(),'未解锁');
+        assert((await offer.locator('.condition-body').textContent()).includes(pack.id==='.prop'?'101 µg':'5 mg'));
         await open();
-        assert((await card.locator('.route-link').first().innerText()).includes(q.title));
+        assert((await card.locator('.condition-body').innerText()).includes(q.title));
         assert(!(await card.innerText()).includes(pack.questionAlias));
         if(pack.fee)assert(await card.locator('button.primary').isDisabled());
         await close('pack-sheet');
-        await page.locator('#open-index').click();
+        await page.locator('#search').click();
+        await page.locator('[data-search=questions]').click();
         await page.locator('#search').fill(pack.questionAlias);
-        const found=page.locator('#index-results .question-row[data-question-id="'+q.id+'"]');
+        const found=page.locator('#question-results .question-row[data-question-id="'+q.id+'"]');
         assert.equal(await found.locator('.qname').innerText(),q.title);
         await page.locator('#search').fill(pack.rules[0]);
         assert.equal(await found.locator('.qname').innerText(),q.title);
-        await close('library-dialog');
-        await page.locator('#target').getByRole('button',{name:'定理与术语速查'}).click();
-        await page.locator('#tool-search').fill(q.title);
+        await page.locator('[data-search=tools]').click();
+        await page.locator('#search').fill(q.title);
         const reference=page.locator('#tool-results [data-card="'+pack.id+'"]');
         assert((await reference.locator('.pack-condition').textContent()).includes(q.title));
-        await page.locator('#see-unlocks').click();
-        await page.locator('#unlock-search').fill(pack.questionAlias);
+        await page.locator('[data-search=routes]').click();
+        await page.locator('#search').fill(pack.questionAlias);
         const route=page.locator('#unlock-routes summary').filter({hasText:pack.title}).first();
-        assert((await route.innerText()).includes(q.title));
-        await close('unlock-sheet');
+        await route.click();
+        assert((await route.locator('..').locator('.condition-body').innerText()).includes(q.title));
+        await close('search-dialog');
+        if(pack.lines.length>1){
+            const alt=[...library.byId.values()].find(q=>q.sourceLine===pack.lines[1]);
+            await start(q,false,5000);await open();
+            assert((await card.textContent()).includes(alt.title));
+            await close('pack-sheet');
+        }
         if(!pack.fee)continue;
 
         await start(q,true,4000);
@@ -94,15 +102,18 @@ try{
         await open();
         assert(await card.locator('button.primary').isDisabled());
         await close('pack-sheet');
-        await page.locator('.practice-head button').click();
+        await page.locator('.practice-head button[aria-pressed]').click();
         assert(await offer.isVisible());
-        await offer.locator('.pack-source').click();
+        await offer.locator('.pack-source').filter({hasText:q.title}).first().click();
         await page.locator('#page .question-row.selected').waitFor();
         assert.equal(await page.locator('#page .question-row.selected .qname').innerText(),q.title);
 
         await start(q,true,5000);
-        assert.equal(await offer.locator('.pack-status').innerText(),'可购买 · 5 mg');
+        assert.equal(await offer.locator('.pack-status').innerText(),'可购买');
         assert.equal(await page.locator('#target .pack-name').filter({hasText:pack.title}).count(),1);
+        await page.locator('#target .target-heading').click();
+        assert.equal(await page.locator('#full-statement .pack-name').filter({hasText:pack.title}).count(),1);
+        await close('statement-sheet');
         await page.setViewportSize({width:380,height:760});
         if(!await offer.isVisible())await page.locator('#mobile-pane').click();
         assert(await offer.evaluate(el=>el.clientWidth>0&&el.scrollWidth<=el.clientWidth+1));
@@ -114,7 +125,7 @@ try{
         assert.equal(await card.locator('button.primary').count(),0);
         await close('pack-sheet');
         await ready(page);
-        assert.equal(await offer.locator('.pack-status').innerText(),'已取得');
+        assert.equal(await offer.locator('.pack-status').innerText(),'已解锁');
         const state=await page.evaluate(async()=> (await import('./app/storage.mjs')).loadBook());
         const [entries,balance,spent]=state.engine.current.global;
         assert.equal(balance,0);assert.equal(spent,5000);

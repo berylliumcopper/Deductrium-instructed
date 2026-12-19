@@ -13,7 +13,7 @@ export const metatheorems = [
     id:'dt', unlock:'mdt', name:'演绎元定理',prefix:'>',
     aliases:['mdt','>R','解除假设','最后一个前提','假设变蕴含'],
     when:'你在假设 B 下推出 C，希望把这段证明收成 B→C，供别处使用。',
-    example:'先在空表录一条只有一个前提的规则\nhyp $0\nd a1 $0 $1\nd mp 1 0\nm keepH\n\nkeepH 从 p 推出 q>p。录好后，直接输入\nd >keepH p q\n\n得到 p>(q>p)。前缀 > 把原来要提供的 p 移到了箭头左边，>keepH 不用另录。',
+    example:'先在空表录一条只有一个前提的规则。名字由你选，下面用 keepH 作例子。\nhyp $0\nd a1 $0 $1\nd mp 1 0\nm keepH\n\n这条规则从 p 推出 q>p。录好后，将 > 加在你实际录的规则名前。若用了示例名，可输入\nd >keepH p q\n\n得到 p>(q>p)。前缀 > 把原来要提供的 p 移到了箭头左边。',
     pitfall:'每次移走最后一条前提。要解除哪条假设，就把它排在最后。选一条有推导步骤且有前提的规则，不能直接对 mp 用 >。'
   },
   {
@@ -34,7 +34,7 @@ export const metatheorems = [
     id:'cpt', unlock:'mcpt', name:'命题逻辑完备性元定理',
     aliases:['mcpt','重言式','真值表','命题演算','命题骨架','自动证明'],
     when:'命题逻辑完备性（completeness of propositional logic）保证每种真假取值都成立的命题公式有形式证明。这个工具可以把这样的证明保存成规则。',
-    example:'输入 mcpt ($0&$1)>$0 leftpart，规则库会新增无前提的重言式规则 leftpart。再输入 leftpart p q，证明表就会新增一行 (p∧q)→p。',
+    example:'规则名可自选。以 leftpart 为例，输入 mcpt ($0&$1)>$0 leftpart。再输入 d leftpart p q，证明表就会新增一行 (p∧q)→p。若选了别的名字，两条命令都使用你选的名字。',
     pitfall:'若输入 p>q，取 p 真、q 假就失败。带量词或等号的数学事实需要另证；可先用命题字母代表这些子式，只提交连接词构成的那一层。'
   },
   {
@@ -42,7 +42,7 @@ export const metatheorems = [
     aliases:['mq','公理概括','量化公理','va1','vR','全称闭包'],
     when:'你要在任意 x 处使用同一个公理。给整条无前提公理加上 ∀x，就能在量词之内保留原有的命题结构。把所有自由变元都这样量化，所得公式叫全称闭包（universal closure）。',
     example:'输入 d va1 x x@a x@b，得到 ∀x (x∈a → (x∈b → x∈a))。把 v 加在 a1 前面时，先填量词变量 x，后面两个参数和 a1 一样。',
-    pitfall:'q 只接受没有条件的公理模式。带有证明步骤的自录定理可以在学到 cvt 或 vt 后概括。'
+    pitfall:'这里的 v 只接受没有条件的公理模式。已经录好的定理要等学到条件概括或概括元定理后才能整体概括。'
   },
   {
     id:'cvt', unlock:'mcvt', alsoUnlocksWith:['mvt','met'], name:'条件概括元定理',prefix:'v',
@@ -69,7 +69,7 @@ export const metatheorems = [
     id:'ifft', unlock:'mifft', name:'互推替换元定理',
     aliases:['mifft','等价替换','等价置换','局部改写','出现位置','ifft-EU','唯一存在'],
     when:'你已有一条无前提的 A↔B，想在一个较大公式中把 A 换成 B，同时保留整个公式改写前后的等价。',
-    example:'规则 d& 给出 A∧B↔¬(A→¬B)。输入 mifft d& ((p&q)>r) 1 rewritten，规则库会新增 (p∧q)→r 与 ¬(p→¬q)→r 的互推定理。数字 1 选中第一处匹配。',
+    example:'规则 d& 给出 A∧B↔¬(A→¬B)。输入 mifft d& ((p&q)>r) 1 rewritten，规则库会新增 (p∧q)→r 与 ¬(p→¬q)→r 的互推定理。数字 1 选中第一处匹配。末尾的 rewritten 是示例名，可换成任意未占用的宏名。',
     pitfall:'mifft 要用规则库里无前提的互推规则，从左式向右式替换。序号 1 选第一处，0 表示全部。若所选位置在量词之内，还须检查代入的变量会不会被捕获。'
   },
   {

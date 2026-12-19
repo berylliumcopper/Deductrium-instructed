@@ -744,9 +744,9 @@ export class TTGui {
         let highlighted;
         const find = (direction = 0, scroll = true) => {
             const needle = search.value.trim().toLowerCase();
-            const matches = needle ? this.getInhabitatArray().filter(input => !input.parentElement.hidden && input.value.toLowerCase().includes(needle)) : [];
+            const matches = needle ? this.getInhabitatArray().filter(input => input.value.toLowerCase().includes(needle)) : [];
             if(needle && this.inhabitList.hasAttribute('data-file-order')){
-                matches.sort((a,b)=>(this.folders.ranks.get(a)??Infinity)-(this.folders.ranks.get(b)??Infinity));
+                matches.sort((a,b)=>Number(a.parentElement.style.order)-Number(b.parentElement.style.order));
             }
             const oldIndex = matches.findIndex(input => input.parentElement === highlighted);
             const start = oldIndex < 0 ? 0 : (oldIndex + direction + matches.length) % matches.length;
@@ -755,6 +755,9 @@ export class TTGui {
             byId("type-match-count").textContent = !needle ? "" : highlighted ? (start + 1) + "/" + matches.length : "无匹配";
             previous.disabled = next.disabled = matches.length < 2;
             if (highlighted) {
+                // Only navigation opens a branch. Repainting a match should not
+                // undo a folder the user just collapsed.
+                if (scroll && highlighted.hidden) this.folderView.reveal(matches[start]);
                 highlighted.classList.add("type-match");
                 if(scroll)lane.scrollTop += highlighted.getBoundingClientRect().top - lane.getBoundingClientRect().top - 12;
             }
@@ -770,6 +773,8 @@ export class TTGui {
             const last = this.getInhabitatArray().at(-1);
             if (last && !last.value.trim() && !last.parentElement.hidden) {
                 last.dataset.folder=this.folderView.newRowFolder;
+                this.folderView.reveal(last);
+                this.folderView.refresh();
                 last.focus();
             }
             else this.updateInhabitList();
@@ -971,7 +976,7 @@ export class TTGui {
             const barrier=!ev.batch && this.invalidateAfter
                 ?this.firstDeferredRow():-1;
             const edited=barrier>=0 && this.getInhabitatArray().indexOf(input)>barrier &&
-                (input.verifiedAst || updateDefs || wrapper.matches('.error,.infering') || wrapper.nextElementSibling?.classList.contains('wrapper'));
+                (input.verifiedAst || updateDefs || wrapper.matches('.error,.infering') || input !== this.rowInputs[this.rowInputs.length - 1]);
             if(edited && input.value.trim()){
                 this.invalidateAfter(input);
                 return;
@@ -1108,7 +1113,10 @@ export class TTGui {
         button.addEventListener("click", () => {
             this.updateInhabitList(wrapper);
         });
-        if (focus && !this.skipRendering) input.focus();
+        if (focus && !this.skipRendering) {
+            if (folder) this.folderView.reveal(input);
+            input.focus();
+        }
     }
     // find whether user has inhabitat of given type
     queryType(typeStr, preferLast = false) {

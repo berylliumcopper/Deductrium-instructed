@@ -3,6 +3,7 @@ import {readFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import {createRequire} from 'node:module';
 import {tollFor} from '../../guided/course/economy.mjs';
+import {ruleManager} from './check-rule-manager.mjs';
 
 const {chromium} = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PACKAGE || 'playwright');
 const root = new URL('../../guided/', import.meta.url);
@@ -59,8 +60,10 @@ try {
     const snapshot = async () => (await rpc('snapshot')).current;
     const storedRules = current => JSON.parse(current.fs)[5];
     const status = () => frame.locator('#rule-status').innerText();
-    const pick = name => frame.getByRole('checkbox', {name:'选择 '+name, exact:true}).check();
-    const more = () => frame.locator('#bulk-actions').click();
+    const manager = ruleManager(frame);
+    const pick = name => manager.dialog.getByRole('checkbox', {name:'选择 '+name, exact:true}).check();
+    const search = frame.locator('#rule-search');
+    const deleteRules = manager.toolbar.locator('#delete-rules');
     const tabs = frame.locator('#classic-sheets [role=tab]');
     const catalog = JSON.parse(await readFile(new URL('data/catalog.json', root), 'utf8'));
 
@@ -74,56 +77,84 @@ try {
     await frame.getByRole('button', {name:'新建推理表', exact:true}).click();
     assert.equal(await tabs.count(), 2);
 
-    await frame.locator('#organize').click();
-    await frame.locator('#rule-search').fill('Erase');
+    await manager.open();
+    await search.fill('Erase');
     await pick('EraseBase');
     await pick('EraseLeaf');
-    await more();
-    await frame.locator('#favorite').click();
+    assert.equal(await frame.locator('#favorite,#pinned').count(),0);
     confirmDeletion = false;
     const [confirmation] = await Promise.all([
         page.waitForEvent('dialog'), frame.locator('#deduct-list').press('Meta+Backspace')
     ]);
     assert.match(confirmation.message(), /2 条推理规则/);
-    assert.deepEqual((await snapshot()).favorites.sort(), ['EraseBase', 'EraseLeaf']);
+    assert.deepEqual((await snapshot()).favorites, []);
     confirmDeletion = true;
-    await frame.locator('#delete-rules').click();
+    await deleteRules.click();
     assert.match(await status(), /p0.*EraseLeaf/);
     assert.deepEqual(storedRules(await snapshot()).filter(name => name.startsWith('Erase')), ['EraseBase', 'EraseLeaf']);
 
+    await manager.close();
     await tabs.first().click();
     await run('clear', 'del EraseBase');
     assert.match(await frame.locator('#hint').innerText(), /EraseLeaf/);
     await run('entr EraseLeaf');
     assert.match(await frame.locator('#hint').innerText(), /EraseLeaf.*推理宏内/);
-    await pick('EraseBase');
-    await pick('EraseLeaf');
-    await frame.locator('#delete-rules').click();
+    await manager.open();
+    await search.fill('Erase');
+    await manager.toolbar.locator('#select-rules').click();
+    assert.equal(await frame.locator('#selection-count').innerText(),'已选 2 项');
+    await deleteRules.click();
     assert.match(await status(), /退出正在查看的推理宏「EraseLeaf」/);
+    await manager.close();
     await frame.locator('#classic-cancel').click();
+    await manager.open();
+    await search.fill('Erase');
     await pick('EraseBase');
     await pick('EraseLeaf');
     await frame.locator('#deduct-list').press('Delete');
     assert.match(await status(), /2 条所选规则/);
     assert.deepEqual((await snapshot()).favorites, []);
 
-    await frame.locator('#rule-search').fill('');
+    await search.clear();
+    const destination = manager.toolbar.locator('#destination');
+    const move = manager.toolbar.locator('#move');
+    const locate = manager.toolbar.locator('#locate-item');
+    assert.equal(await destination.inputValue(), '');
+    assert.ok(await locate.isHidden());
     const movedRules = storedRules(await snapshot()).filter(name => ['a1','mp'].includes(name));
+    await manager.toolbar.locator('#new-folder').click();
+    const folder = manager.dialog.locator('.rule-row[data-name="规则删除测试夹"]');
+    await folder.waitFor();
+    await manager.dialog.locator('#rule-path button').first().click();
     await pick('a1');
     await pick('mp');
-    await more();
-    await frame.locator('#move').click();
-    const folder = frame.getByRole('checkbox', {name:'选择 规则删除测试夹', exact:true});
-    await folder.check();
+    assert.ok(await move.isDisabled());
+    await destination.selectOption('new');
+    assert.ok(await move.isEnabled());
+    await destination.selectOption('root');
+    await manager.toolbar.locator('#cut-rules').click();
+    await folder.locator('.folder').dblclick();
+    assert.ok(await manager.toolbar.locator('#select-rules').isDisabled());
+    await manager.toolbar.locator('#paste-rules').click();
+    assert.equal(await manager.dialog.locator('#deduct-list .rule-name').count(),2);
+    await manager.dialog.locator('#rule-path button').first().click();
+    await folder.locator('.folder-toggle').click();
+    await pick('mp');
+    await locate.click();
+    assert.equal(await manager.dialog.locator('#rule-path [aria-current]').innerText(),'规则删除测试夹');
+    assert.equal(await manager.dialog.locator('[data-name="mp"]').getAttribute('aria-selected'),'true');
+    await manager.dialog.locator('#rule-path button').first().click();
+    await pick('规则删除测试夹');
     const before = storedRules(await snapshot());
     const folderIndex = before.findIndex(name => name.startsWith('< f >规则删除测试夹::'));
     assert.ok(folderIndex >= 0);
     assert.deepEqual(before.slice(folderIndex+1, folderIndex+3), movedRules);
-    await frame.locator('#delete-rules').click();
+    await deleteRules.click();
     assert.match(await status(), /已解散 1 个文件夹/);
     const final = await snapshot();
     assert.deepEqual(storedRules(final), before.filter((_, index) => index !== folderIndex));
     assert.ok(storedRules(final).every(name => !name.startsWith('Erase')));
+    await manager.close();
     const code = await rpc('export');
     await rpc('import', {code});
     const reloaded = await snapshot();
@@ -139,19 +170,24 @@ try {
     await run('del EraseOrphan');
     assert.match(await frame.locator('#hint').innerText(), /已移除 1 条所选规则/);
     assert.ok(!storedRules(await snapshot()).includes('EraseOrphan'));
-    console.log('PASS: rule deletion confirmation and cancellation, native dependencies, inactive sheet, macro view, batch Delete, folder lift, favorites, export/import, orphan deletion');
+    console.log('PASS: rule deletion confirmation and cancellation, native dependencies, inactive sheet, macro view, batch Delete, folder lift, export/import, orphan deletion');
 
-    // Short formulas can share the line. Long ones must get the full row
-    // below the name, both in the regular shelf and in the organizer.
-    const long = 'd a1 ('+Array(16).fill('a>b').join('>')+') c';
+    // The shelf and narrow dialog wrap below the name. A wide dialog
+    // gives formulas a separate column, including multi-line formulas.
+    // Exercise wrapping even when the dialog spans most of a 1200px frame.
+    const long = 'd a1 ('+Array(48).fill('a>b').join('>')+') c';
     await run('clear', long, 'm s123', long, 'm set.extensionality');
     const example = await rpc('snapshot');
     example.current.favorites = ['s123'];
     await rpc('restore', {state:example});
-    const search = frame.locator('#rule-search');
-    for (const width of [1200,660]) {
+    assert.deepEqual((await snapshot()).favorites,['s123']);
+    assert.doesNotMatch(await frame.locator('#deduct-list').innerText(),/★/);
+    for (const width of [1200,660,500]) {
         await page.locator('iframe').evaluate((el,w)=>el.width=w, width);
+        if (await search.isHidden()) await frame.locator('#panel-1 .toggle-reference').click();
         for (const editing of [false,true]) {
+            if (editing) await manager.open();
+            const columns = editing && width >= 540;
             for (const key of ['a1','s123','set.extensionality']) {
                 await search.fill(key);
                 const layout = await frame.locator('.rule-row[data-key="'+key+'"]').evaluate(row=>{
@@ -159,21 +195,24 @@ try {
                     const range = document.createRange();
                     range.selectNodeContents(name);
                     const label = row.querySelector('.rule-identity').getBoundingClientRect();
-                    const formula = row.querySelector('.rule-formula').getBoundingClientRect();
+                    const expression = row.querySelector('.rule-formula');
+                    const formula = expression.getBoundingClientRect();
                     const end = row.getBoundingClientRect().right - parseFloat(getComputedStyle(row).paddingRight);
                     return {
                         oneLine: range.getBoundingClientRect().height <= parseFloat(getComputedStyle(name).lineHeight)+1,
                         beside: formula.left >= label.right && formula.top < label.bottom,
                         fullRow: formula.top >= label.bottom && Math.abs(formula.left-label.left)<1 && Math.abs(formula.right-end)<1,
+                        wrapped: formula.height > parseFloat(getComputedStyle(expression).lineHeight)+1 && Math.abs(formula.right-end)<1,
                         fits: row.scrollWidth <= row.clientWidth+1
                     };
                 });
-                assert.deepEqual(layout, {oneLine:true,beside:key==='a1',fullRow:key!=='a1',fits:true}, key+' width='+width+' editing='+editing);
+                const beside = columns || key==='a1';
+                assert.deepEqual(layout, {oneLine:true,beside,fullRow:!beside,wrapped:key!=='a1',fits:true}, key+' width='+width+' editing='+editing);
             }
-            await frame.locator('#organize').click();
+            if (editing) await manager.close();
         }
     }
-    console.log('PASS: rule names stay horizontal and long formulas use the full row below');
+    console.log('PASS: horizontal rule names, full-row wrapping and wide dialog formula columns');
 } finally {
     await browser?.close();
     server.close();

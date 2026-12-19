@@ -393,7 +393,7 @@ function unionSet(){
 
 export function classicSetSketch(q){
     const named=sketches[q.sourceLine]??(manual[q.sourceLine]&&![344,390,391].includes(q.sourceLine)?manual[q.sourceLine].split(';'):null);
-    if(!named&&![519,555,559,576,578,581,594,596,646,674].includes(q.sourceLine))return null;
+    if(!named&&![519,559,576,578,581,594,596,646,674].includes(q.sourceLine))return null;
     const packs=q.sourceLine<399?['.prop']:['.prop','.1st'];
     if(q.sourceLine===519)packs.push('dsub','d{@|}');
     if(q.sourceLine===646)packs.push('aReg','d<=','peano','add-mul','dSd0');
@@ -402,8 +402,7 @@ export function classicSetSketch(q){
     const goal=parse(q.target);
     if(q.kind==='d')for(const h of goal.nodes[0].nodes)fs.addHypothese(h);
     try{
-        const commands=named??(q.sourceLine===555?productCommands(fs):
-            q.sourceLine===559?pairCoordinates(fs):
+        const commands=named??(q.sourceLine===559?pairCoordinates(fs):
             q.sourceLine===576?integerRepresentativeAddition():
             q.sourceLine===578?integerAdditionCommands(fs):
             q.sourceLine===581?integerOrderCommands(fs):
@@ -809,60 +808,5 @@ function setIdentityCommands(fs,goal){
     const equivalent=add(`v.<>t ${chain} ${reverse}`);
     const ext=add(`.ext #w ${tight(a)} ${tight(b)}`);
     add(`mp ${ext} ${equivalent}`);
-    return commands;
-}
-
-function productCommands(fs){
-    const witness='Union({{(m,n)|n@y}|m@x})';
-    const member=`(a,b)@${witness}`;
-    const assignments=new Map([
-        ['$a','x'],['$b','y'],['$x','a'],['$y','b'],['##m','m'],['##n','n'],
-    ]);
-    const commands=[];
-    let forwardEnd;
-    // Use the image-of-images characterization directly. The two native
-    // product macros begin by converting to that characterization through dX.
-    // Here the hypothesis and conclusion already use the explicit union.
-    for(const [name,temp,hyps,start,end] of [
-        ['.Xi','guideProductIn',['a@x','b@y'],1,-2],
-        ['.Xe','guideProductOut',[member],2,undefined],
-    ]){
-        const saved=fs.propositions;
-        fs.propositions=[];
-        try{
-            hyps.forEach(h=>fs.addHypothese(parse(h)));
-            const rule=fs.deductions[name];
-            for(const [i,step] of rule.steps.slice(start,end).entries()){
-                const refs=step.conditionIdxs.map(index=>{
-                    if(index>=0)return index;
-                    const previous=i+start+index;
-                    if(name==='.Xe'&&previous===1)return 0;
-                    if(previous<start)throw Error('Unexpected dependence on dX');
-                    return hyps.length+previous-start;
-                });
-                const values=step.replaceValues.map(value=>parse(tight(value).replace(/##[mn]|\$[abxy]/g,key=>assignments.get(key))));
-                fs.deduct({deductionIdx:step.deductionIdx,conditionIdxs:refs,replaceValues:values});
-            }
-            fs.addMacro(temp,'攻略*');
-            fs.propositions=[];
-            fs.expandMacroWithDefaultValue('>'.repeat(hyps.length)+temp);
-            const offset=commands.length;
-            for(const {from} of fs.propositions){
-                commands.push([
-                    'vvvv'+from.deductionIdx,
-                    ...from.conditionIdxs.map(i=>i+offset),
-                    ...(from.conditionIdxs.length?[]:['x','y','a','b']),...from.replaceValues.map(tight),
-                ].join(' '));
-            }
-            if(name==='.Xi')forwardEnd=commands.length-1;
-        }finally{
-            fs.propositions=saved;
-        }
-    }
-    const end=commands.length;
-    commands.push(`vvvv.&m2 ${forwardEnd}`);
-    commands.push(`vvvv.<> ${end} ${end-1}`);
-    commands.push(`vv.Erp x y (Va:Vb:((a@x&b@y)<>(a,b)@d)) d ${witness}`);
-    commands.push(`vvmp ${end+2} ${end+1}`);
     return commands;
 }

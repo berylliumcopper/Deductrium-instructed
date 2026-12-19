@@ -5,10 +5,12 @@ import {mapData} from '../../original/deductrium-20261212/deductrium-main/js/hy/
 import {initMap,blockMap} from '../../original/deductrium-20261212/deductrium-main/js/hy/maploader.js';
 import {Polygon} from '../../original/deductrium-20261212/deductrium-main/js/hy/tiling.js';
 import {tollAudit} from '../../guided/content/toll-audit.mjs';
-import {account,buyToll,recognizeLegacyAccess,tolls,hintStepsFor} from '../../guided/course/economy.mjs';
-import {proofUnlocks,requiredProofTools} from '../../guided/course/proof-unlocks.mjs';
-import {lessonFor as formalLesson} from '../../guided/content/logic/fs.mjs';
-import {lessonFor as typeLesson} from '../../guided/content/types/tt.mjs';
+import {account,allTolls,buyToll,gateReady,recognizeLegacyAccess,shortcuts,tolls,hintStepsFor} from '../../guided/course/economy.mjs';
+import {proofUnlocks,requiredProofTools,unlocksAfter} from '../../guided/course/proof-unlocks.mjs';
+import {nativeRewards} from '../../guided/data/economy-map.mjs';
+import {buildLibrary,newBook} from '../../guided/course/library.mjs';
+import {sections as formalSections,lessonFor as formalLesson} from '../../guided/content/logic/fs.mjs';
+import {sections as typeSections,lessonFor as typeLesson} from '../../guided/content/types/tt.mjs';
 import {metatheorems} from '../../guided/content/logic/metatheorems.mjs';
 
 const catalog=JSON.parse(await readFile(new URL('../../guided/data/catalog.json',import.meta.url),'utf8'));
@@ -29,6 +31,17 @@ assert.deepEqual(new Set(tollAudit.map(row=>row.hash)),new Set(fees.keys()));
 const byLine=new Map(tollAudit.map(row=>[row.sourceLine,row]));
 const bookFees=new Map(tolls.map(row=>[row.sourceLine,row]));
 assert.equal(bookFees.size,tolls.length);
+assert.deepEqual(allTolls,[...tolls,...shortcuts]);
+assert.equal(new Set(allTolls.map(gate=>gate.id)).size,allTolls.length);
+const shortcutsByLine=new Map(shortcuts.map(gate=>[gate.sourceLine,gate]));
+for(const gate of shortcuts){
+    const lines=new Set([gate.sourceLine,...(gate.extraTolls||[])]);
+    assert.equal(gate.id,'shortcut:'+gate.sourceLine);
+    assert(gate.shortcut&&gate.grants.length&&!gate.hint);
+    assert.deepEqual(gate.lines,[]);
+    assert.equal(gate.cost,[...lines].reduce((cost,line)=>cost+byLine.get(line).cost,0));
+    assert.equal(gate.nativeCost,gate.cost);
+}
 const dispositions=new Set(['entry','tool','hint','free','lesson-hint','merged-hint','proof','merged','world']);
 for(const row of tollAudit){
     const tile=blockMap.get(row.hash),label=tile.text.replaceAll('\n','[n]');
@@ -47,7 +60,7 @@ for(const row of tollAudit){
         assert(gate.hintCost>0&&gate.hintCost<=row.cost);
         assert.deepEqual(gate.grants,[]);
     }
-    assert.equal(row.category,gate.hint?'hint':gate.lines.length?'entry':'tool');
+    assert.equal(row.category,gate.hint?'hint':gate.lines.length?'entry':'tool',String(row.sourceLine));
     assert([...(gate.near||[]),...gate.lines,...(gate.hintFor||[]),...(gate.after||[])].length);
     for(const alias of gate.legacyEntrances||[])assert.equal(byLine.get(alias)?.category,'merged');
 }
@@ -59,7 +72,28 @@ for(const n of [578,579,581]){
     assert(image.near.includes(n)&&requiredProofTools(questions.get(n)).includes('d{|@}'));
 }
 for(const n of [575,576])assert(!requiredProofTools(questions.get(n)).includes('d{|@}'));
-assert.deepEqual(bookFees.get(1269).after,[1257]);
+const cover=bookFees.get(1269);
+assert.equal(cover.bypass,1152);
+assert(gateReady(cover,new Set(),()=>false));
+const foundations=bookFees.get(406);
+for(const line of [402,403])assert(gateReady(foundations,new Set([line]),()=>false));
+assert(!gateReady(foundations,new Set(),()=>false));
+assert.equal(bookFees.get(1649).requires,'ttZ');
+assert(gateReady(bookFees.get(1649),new Set(),()=>false));
+
+const library=buildLibrary(catalog,[...formalSections,...typeSections],formalLesson,typeLesson);
+for(const [section,proofs,tools] of [
+    ['sets-ext',[402,403],[]],['arith-rec',[402,403],[]],
+    ['sets-build',[443],['aSep']],['sets-pairs',[505],['d{..}']],
+    ['arith-ind',[707],['add-mul']],
+]){
+    const sectionInfo=library.sectionMap.get(section);
+    assert(!library.isOpen(sectionInfo,newBook()),section);
+    for(const line of proofs){
+        assert(library.isOpen(sectionInfo,{...newBook(),passed:[questions.get(line).id]}),section+' / '+line);
+    }
+    if(tools.length)assert(library.isOpen(sectionInfo,newBook(),tools),section+' / '+tools);
+}
 
 // Exercise hints and the rule card preserve what the original reading gates taught.
 const mappedHints=new Map([[411,[443,'外延']],[458,[460,'分离']],
@@ -97,10 +131,60 @@ for(const [fee,proof,tool] of [[495,494,'d{}'],[506,505,'d{..}'],[1216,1217,'tta
     assert.equal(byLine.get(fee).category,'hint');
     assert(proofUnlocks.some(route=>route.lines.includes(proof)&&route.tools.includes(tool)),'missing '+tool);
     assert(!tolls.some(gate=>gate.grants.includes(tool)),'paid proof shortcut '+tool);
+    assert(shortcutsByLine.get(fee)?.grants.includes(tool),'missing separate tool purchase '+tool);
 }
-for(const gate of tolls){
-    for(const tool of gate.grants)assert(!proofUnlocks.some(route=>route.tools.includes(tool)),'two simultaneous sources for '+tool);
+const cuts=[2810,2812,2813,2814];
+const ordinaryAlternatives=tolls.flatMap(gate=>gate.grants.flatMap(tool=>
+    proofUnlocks.filter(route=>route.tools.includes(tool)).map(route=>[gate.sourceLine,tool,route.lines])));
+const expectedAlternatives=[
+    [216,'mdt',[219]],[424,'mcvt',[437]],[427,'mvt',[432]],[468,'aPair',[479]],
+    [474,'ifft-EU',[470]],[480,'met',[479]],[535,'d{|@}',[555]],[766,'natop',[761]],
+    [1174,'ttfnext',[1176]],[1649,'ttsuccZ',[1654]],[1649,'ttpredZ',[1654]],
+    [2792,'dQop1',[2791]],[2792,'dQ<=',[2791]],[2797,'dQ*',[2796]],
+    [2811,'dR',cuts],[2811,'dR<=',cuts],
+];
+const sortedRoutes=routes=>routes.map(row=>JSON.stringify(row)).sort();
+assert.deepEqual(sortedRoutes(ordinaryAlternatives),sortedRoutes(expectedAlternatives));
+for(const [fee,tool,lines] of expectedAlternatives){
+    const gate=bookFees.get(fee);
+    assert.deepEqual(gate.lines,[],'tool purchase also blocks a proof '+fee);
+    for(const last of lines){
+        const q=questions.get(last);
+        assert(byLine.get(fee).related.includes(last),'audit omits the free route '+last);
+        assert(!requiredProofTools(q).includes(tool),'proof requires its tool '+last);
+        assert(unlocksAfter(q,new Set(lines)).includes(tool),'free route '+last);
+        assert(!unlocksAfter(q,new Set(lines.filter(n=>n!==last))).includes(tool),'partial route '+last);
+    }
 }
+// Even with all other gates open, the 758 detour around 760 requires 757.
+const prize=nativeRewards.get(757).find(coin=>coin.sourceLine===760);
+const prizeHash=prize.hash??prize.id;
+const neighbors=hash=>Array.from({length:6},(_,side)=>
+    polygon.getNeighborAndDir(hash?hash.split(',').map(Number):[],side,true)[0].join(','));
+const spawnReachable=(...blocked)=>{
+    const queue=[''],visited=new Set(queue);
+    for(const hash of queue)for(const next of neighbors(hash)){
+        const tile=blockMap.get(next);
+        if(!tile||tile.type===1||blocked.includes(next)||visited.has(next))continue;
+        visited.add(next);queue.push(next);
+    }
+    return visited;
+};
+assert.deepEqual(prize.lines,[757,733]);
+const detour=byLine.get(758),proof757=questions.get(757).hash;
+const proof733=questions.get(733).hash;
+const beforePrize=spawnReachable(prizeHash);
+const withoutPaidDetour=spawnReachable(prizeHash,detour.hash);
+const withoutProof=spawnReachable(prizeHash,proof757);
+assert.equal(detour.cost,5000);
+for(const line of [733,757,761,763]){
+    const {hash}=questions.get(line);
+    assert(neighbors(prizeHash).includes(hash)&&beforePrize.has(hash),String(line));
+    assert.equal(withoutPaidDetour.has(hash),[733,757].includes(line),String(line));
+}
+assert(spawnReachable(prizeHash,detour.hash,proof733).has(proof757));
+assert(spawnReachable(prizeHash,detour.hash,proof757).has(proof733));
+for(const line of [761,763])assert(!withoutProof.has(questions.get(line).hash),String(line));
 const rewards=JSON.parse(await readFile(new URL('../../guided/data/rewards.json',import.meta.url),'utf8'));
 const indexed=rows=>new Map(rows.flatMap(item=>[[item.hash,item],[item.id,item]]));
 const rewardIndex=indexed(rewards),taskIndex=indexed(catalog);
@@ -178,4 +262,4 @@ const oldDetour=byLine.get(415),previous=[[oldDetour.hash],0,oldDetour.cost,1];
 recognizeLegacyAccess(previous[0],taskIndex,rewardIndex);
 assert.deepEqual(previous,[[oldDetour.hash],0,oldDetour.cost,1]);
 console.log('Verified all '+fees.size+' native tolls against the loaded map, including the receipts for the '+
-    tolls.length+' adapted single-payment items.');
+    tolls.length+' regular items and the prices of '+shortcuts.length+' optional tool purchases.');

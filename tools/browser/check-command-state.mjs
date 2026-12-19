@@ -73,7 +73,10 @@ try {
     assert.match(await frame.locator('#hint').innerText(),/推理表 1/);
     await tab(0);
     await run('clear');
+    const emptyDraft=await rpc('draft');
+    await input.fill('d a1 draft');
     const oldDraft=await rpc('draft');
+    await input.fill('');
     await tab(1);
     await reject('del Foo bogus');
     await run('rename Foo Bar');
@@ -85,7 +88,11 @@ try {
     assert.deepEqual(await formulas(),[]);
     assert.match(await frame.locator('#hint').innerText(),/还没有上一条/);
     await run('d a1 F G m Foo');
+    const beforeEmpty=await book();
+    assert((await rpc('resumeDraft',{draft:emptyDraft})).skipped);
+    assert.deepEqual(await book(),beforeEmpty,'只记得上一条规则时不应恢复空表');
     await rpc('resumeDraft',{draft:oldDraft});
+    assert.equal(await input.inputValue(),'d a1 draft');
     assert.equal((await sheet()).lastDeduction,null);
 
     await run('d a1 A');
@@ -209,11 +216,12 @@ try {
     assert(await frame.locator('#rename-item').isDisabled());
     const before=prompts;
     await shelf.press('F2');
+    assert.equal(prompts,before);
+    await frame.locator('#organize').click();
     await run('rename >set.=');
     assert.match(await frame.locator('#hint').innerText(),/无法重命名/);
     assert.equal(prompts,before);
     await input.press('Escape');
-    await frame.locator('#organize').click();
     await run('clear','d >>set.= A B');
     assert.deepEqual(await formulas(),beforeRename);
     await run('clear','hyp A B $','d set.= 0');

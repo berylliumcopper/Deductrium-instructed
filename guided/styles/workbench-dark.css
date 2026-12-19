@@ -1,0 +1,172 @@
+html[data-theme=dark] {
+    --blue: #9bcaff;
+    --amber: #ffd396;
+    --danger: #ffb5ae;
+    --violet: #d7b0f5;
+    --work-selected: #34425a;
+    --work-blue-bg: #2c384a;
+    --work-amber-bg: #3e3425;
+    --work-danger-bg: #422e2c;
+    scrollbar-color: #737882 var(--slate);
+}
+
+html[data-theme=dark] :is(.work-area,.work-nav,.reference-lane,.proof-lane,.type-bar,.type-rule-filter) {
+    background-color: var(--paper);
+}
+html[data-theme=dark] :is(.footer,.rule-navigation,.type-rule-entries,.type-folders,.rule-context-menu) {
+    background-color: var(--wash);
+}
+html[data-theme=dark] :is(#bulk,#type-editor,.float-type,.autocomplete-list) {
+    background-color: var(--dark-raised);
+    color: var(--ink);
+    border-color: var(--line);
+}
+html[data-theme=dark] #panel > #workspace-context {
+    background: var(--wash);
+    color: var(--green);
+}
+html[data-theme=dark] :is(.work-nav strong,.work-area h3,.type-rule-family > summary) { color: var(--green); }
+html[data-theme=dark] :is(.before-list-wrapper,.dir-bar,.info,.macro-substep,.path-divider,.type-rule-family > small,.rule-location,.rule-empty,.library-summary,.restart) {
+    color: var(--soft);
+}
+html[data-theme=dark] #tt-status,
+html[data-theme=dark] #prop-list:empty::before { color: var(--soft); }
+html[data-theme=dark] :is(#hs-notice,#hint .restart label:hover) { color: var(--amber); }
+html[data-theme=dark] #hs-notice { background: var(--work-amber-bg); }
+html[data-theme=dark] .restart { background-color: var(--wash); }
+html[data-theme=dark] :is(.type-folders,#type-editor)::backdrop { background: rgb(9 10 13 / 70%); }
+
+/* Controls with local light colors, including keyboard and library states. */
+html[data-theme=dark] :is(button,select,input,textarea,dialog) {
+    background-color: var(--wash);
+    color: var(--ink);
+    border-color: var(--line);
+}
+html[data-theme=dark] :is(input,textarea)::placeholder { color: var(--soft); opacity: 1; }
+html[data-theme=dark] :is(input[type=text],input[type=search],.inhabitat input:not([type]),#tactic-input) {
+    background-color: var(--slate);
+    border-color: var(--line);
+}
+html[data-theme=dark] :focus-visible { outline-color: var(--blue); }
+html[data-theme=dark] :is(button:hover,button[aria-pressed=true]) {
+    background-color: var(--work-selected);
+    color: var(--green);
+    border-color: var(--green);
+}
+html[data-theme=dark] .shelf-tabs button[aria-pressed=true],
+html[data-theme=dark] #classic-sheets button[aria-selected=true],
+html[data-theme=dark] .type-folder-files button[aria-selected=true] {
+    background-color: var(--work-selected);
+    color: var(--green);
+    border-color: var(--green);
+}
+html[data-theme=dark] .type-bar #type-add { background-color: var(--dark-raised); color: var(--green); }
+html[data-theme=dark] .type-bar #type-add:hover { background-color: var(--work-selected); }
+html[data-theme=dark] :is(.rule-name,.folder,.shelf-tabs button:not([aria-pressed=true]),.type-row-actions button) {
+    background-color: transparent;
+    color: var(--green);
+}
+html[data-theme=dark] #rule-path button { background-color: transparent; color: var(--green); }
+html[data-theme=dark] :is(.rule-name,.folder,.shelf-tabs button,.type-row-actions button,#rule-path button):hover {
+    background-color: var(--work-selected);
+}
+html[data-theme=dark] :is(#selection-count,#rule-status:not(:empty)) { color: var(--green); }
+html[data-theme=dark] #deduct-list .rule-row { border-color: var(--line); }
+html[data-theme=dark] #deduct-list .rule-row:hover { background-color: var(--dark-raised); }
+html[data-theme=dark] #deduct-list.organizing .rule-row[aria-selected=true] {
+    background-color: var(--work-selected);
+    box-shadow: inset 3px 0 var(--green);
+}
+html[data-theme=dark] #deduct-list.organizing:focus .rule-row.is-focused { outline-color: var(--blue); }
+html[data-theme=dark] :is(#rule-path button[data-drop=into],#deduct-list [data-drop=into],#deduct-list[data-drop=into]) {
+    outline-color: var(--green);
+    background-color: var(--work-selected);
+}
+html[data-theme=dark] #deduct-list [data-drop=before] { box-shadow: inset 0 3px var(--green) !important; }
+html[data-theme=dark] #deduct-list [data-drop=after] { box-shadow: inset 0 -3px var(--green) !important; }
+html[data-theme=dark] .type-folder-files .type-drop-before { box-shadow: inset 0 3px var(--green); }
+
+/* Legacy formula display and the type editors' syntax mirrors. */
+html[data-theme=dark] :is(.constant,.sysfn,.macro,.dir-close,.rule-token:hover,.cmd .rule-token,.rp-nth *) { color: var(--blue); }
+html[data-theme=dark] :is(.constructors,.verb,.rule-cond,.replvar) { color: var(--amber); }
+html[data-theme=dark] :is(.fn,.ind_fn) { color: var(--violet); }
+html[data-theme=dark] :is(.compute_eqs,.boundedVar) { color: var(--success); }
+html[data-theme=dark] :is(.rule-node,.dir-open,.danger,.error-color,#tactic-errmsg) { color: var(--danger); }
+html[data-theme=dark] :is(.universe,.rule-token,.nf *,.vnf *) { color: var(--soft); }
+html[data-theme=dark] .tt-token-type { color: var(--blue); }
+html[data-theme=dark] .tt-token-ctor { color: #f2b38e; }
+html[data-theme=dark] .tt-token-ind { color: var(--violet); }
+html[data-theme=dark] .tt-token-def { color: var(--success); }
+html[data-theme=dark] :is(.tt-token-universe,.tt-token-sym,.tt-token-layer) { color: var(--soft); }
+html[data-theme=dark] :is(.type-source-colors,.inhabitat,.type-rule-entries) :is(.bound,.var,.variable) { color: #a6beff; }
+
+html[data-theme=dark] .list .idx { background-color: var(--wash); }
+html[data-theme=dark] :is(
+    .idx.dir-idx,.dir-val:nth-of-type(16n+2),.dir-info,
+    .val:nth-of-type(16n+2),.info:nth-of-type(16n+3),.info:nth-of-type(16n+4),
+    .info:nth-of-type(16n+5),.info:nth-of-type(16n+6),.info:nth-of-type(16n+7)
+) { background-color: var(--wash); }
+html[data-theme=dark] .inhabitat div.wrapper:nth-of-type(2n+1) { background-color: var(--wash); }
+html[data-theme=dark] div.dir-val { background-color: var(--wash); }
+html[data-theme=dark] :is(.p-unused.val,.p-unused.info) { background-color: var(--work-amber-bg); }
+html[data-theme=dark] :is(.list .val:hover,.rule-formula:hover,div.dir-val:not(.dir-info):hover,.inhabitat-div:hover,.mediumlighted) {
+    background-color: var(--work-selected);
+}
+html[data-theme=dark] :is(.p-highlighted-before,.p-highlighted-before span) { color: var(--danger); }
+html[data-theme=dark] :is(.p-highlighted-after,.p-highlighted-after span) { color: var(--blue); }
+html[data-theme=dark] .p-match-failed { background-color: var(--work-danger-bg) !important; }
+html[data-theme=dark] :is(.rule-highlighted,.work-area .highlighted) {
+    background-color: var(--work-amber-bg);
+    text-decoration: underline;
+    text-decoration-color: var(--amber);
+}
+html[data-theme=dark] .work-area :is(.highlighted,.highlighted span) { color: var(--amber); }
+html[data-theme=dark] .proof-inspector > code,
+html[data-theme=dark] .inspection-rule { background-color: var(--wash); }
+html[data-theme=dark] .inspection-steps li { border-color: var(--line); }
+html[data-theme=dark] #prop-list [data-proof-link=premise] { background-color: var(--work-selected); color: var(--green); }
+html[data-theme=dark] #prop-list [data-proof-link=use] { background-color: var(--work-blue-bg); color: var(--blue); }
+html[data-theme=dark] #prop-list [data-proof-link=current] { background-color: var(--work-amber-bg); color: var(--amber); }
+html[data-theme=dark] .autocomplete-list li:nth-child(even) { background-color: var(--wash); }
+html[data-theme=dark] .autocomplete-list li:is(:hover,.active) { background-color: var(--work-blue-bg); color: var(--ink); }
+html[data-theme=dark] .autocomplete-list li span.hint { color: var(--soft); }
+html[data-theme=dark] .cmd-btns .danger { color: var(--danger); }
+
+/* Input layers stay transparent on focus so only the syntax mirror paints text. */
+html[data-theme=dark] :is(.classic-command-field,#type-editor-text,.type-tactic-surface,#tactic-input) { background-color: var(--slate); }
+html[data-theme=dark] #inhabit-list .type-source-colors { background-color: var(--slate); color: var(--ink); }
+html[data-theme=dark] #inhabit-list .type-source { background-color: transparent; caret-color: var(--ink); border-color: #737882; }
+html[data-theme=dark] #type-editor-text:focus,
+html[data-theme=dark] .type-tactic-surface #tactic-input:focus,
+html[data-theme=dark] #inhabit-list .type-source:focus,
+html[data-theme=dark] .footer .classic-bracket-colors + #action-input:focus {
+    background-color: transparent;
+    color: transparent;
+    caret-color: var(--ink);
+}
+html[data-theme=dark] .inhabitat-modify { background-color: var(--wash); color: var(--soft); }
+html[data-theme=dark] #inhabit-list > .wrapper > .inhabitat-modify { color: var(--soft); }
+html[data-theme=dark] :is(.inhabitat-modify:hover,#inhabit-list > .wrapper > .inhabitat-modify:hover) { color: var(--green); }
+html[data-theme=dark] #inhabit-list .wrapper.pending { color: var(--soft); }
+html[data-theme=dark] #inhabit-list .wrapper.infering { border-color: var(--amber); }
+html[data-theme=dark] #inhabit-list .wrapper.timed-out { background-color: var(--work-amber-bg); border-color: var(--amber); }
+/* The original error background is also important. */
+html[data-theme=dark] #inhabit-list .wrapper.error { background-color: var(--work-danger-bg) !important; border-color: var(--danger); }
+html[data-theme=dark] #inhabit-list .wrapper.type-match { outline-color: var(--green); background-color: var(--work-selected); }
+html[data-theme=dark] #inhabit-list .tt-row-feedback.ok { color: var(--green); }
+html[data-theme=dark] #inhabit-list .tt-row-feedback.incomplete { color: var(--amber); }
+html[data-theme=dark] #inhabit-list :is(.tt-row-feedback.error,.error output,.error .type-feedback) { color: var(--danger); }
+html[data-theme=dark] .tt-normal-form:not(:empty) { background-color: var(--wash); color: var(--green); }
+html[data-theme=dark] #tactic-div { background-color: var(--wash); }
+html[data-theme=dark] #tactic-div hr { border-color: var(--line); }
+html[data-theme=dark] #tactic-div .tactic-completion { color: var(--green); }
+/* Secondary goals have a light background and reduced opacity set inline. */
+html[data-theme=dark] #tactic-state > div[style] { background-color: var(--dark-raised) !important; opacity: 1 !important; color: var(--soft); }
+
+@media (forced-colors: active) {
+    html[data-theme=dark] :focus-visible { outline-color: Highlight; }
+    html[data-theme=dark] #type-editor-text:focus,
+    html[data-theme=dark] .type-tactic-surface #tactic-input:focus,
+    html[data-theme=dark] #inhabit-list .type-source:focus,
+    html[data-theme=dark] .footer .classic-bracket-colors + #action-input:focus { caret-color: CanvasText; }
+}

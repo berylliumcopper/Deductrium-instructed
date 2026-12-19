@@ -97,12 +97,12 @@ const rows = [
     'loop_pow 0Z 算成 refl base，loop_pow (pos 0) 是 loop，loop_pow (neg 0) 是 inveq loop。',
     'pos 0 在整数表示里是一圈。对应零圈的输入写成 0Z。'],
   ['code_S1','ttcode_S1','用整数记录沿圈移动的次数',['圆周编码','绕数','code_S1_loop'],
-    '给定 p:base=base，想从它读出一个整数。沿 p 搬运起始计数 0Z 即可得到候选绕数。',
-    'trans code_S1 p 0Z 位于 Z，因为 code_S1 base 计算为 Z。code_S1_loop 说明生成回路对应等价的正向函数等于 succZ。',
+    '圆周上每个点都配有一个计数类型。沿路径移动时，计数跟着变化。',
+    'code_S1 base 算成整数类型 Z。沿生成回路走一圈，终点仍是基点，计数却多了 1。',
     'code_S1 的输入是圆周上的点。要读取一条回路，需让它作为传输的路径参数。'],
   ['ind_I','ttI','定义区间上的一族值',['区间消去','segI','0I','1I'],
     '在 0I、1I 两端各有一个值，还要保证它们沿区间的生成路径相容。',
-    'ind_I C a b h i : C i，其中 h 的类型是 trans C segI a = b。取恒定族 C 时，可先用 transconst segI a，再接上一条 a=b 的路径。',
+    '给定 a : C 0I、b : C 1I 和相容的证据 h，ind_I C a b h i 给出 C i 中的值。把 i 换成 0I 就算出 a，换成 1I 就算出 b。',
     'segI 从 0I 到 1I。把两端值写成 b、a 会改变粘合条件。'],
   ['trans2','ttrans2','比较沿两条路径的传输',['二维传输','二维路径','球面'],
     '有相同端点的路径 p、q 和一条路径之间的路径 h:p=q。沿 p 与 q 分别传输同一个 u，可以得到两次传输结果之间的路径。',
@@ -182,8 +182,8 @@ const rows = [
     'eq x y 是类型，还需要为它构造一个证据。'],
   ['nat','ttNat','用零和后继构造数',['自然数','succ','零'],
     '函数要交出一个具体的自然数时，可以从 0 起反复加后继。',
-    'succ (succ 0) 表示 2，所以 refl 2 可以证明 succ (succ 0)=2。',
-    '若输入 n 是未指定的变量，就要借助归纳处理 0 和后继两个分支。'],
+    '3 展开成 succ (succ (succ 0))。从里向外读，每一层 succ 都接收一个自然数，再取它的后继。',
+    '若只知道 n 是自然数，暂时看不出它是零还是某个数的后继。'],
   ['Bool','ttBool','给出一个布尔选择',['布尔','0b','1b'],
     '用两个可以区分的值标记两种情形，之后可让不同标签选出不同的值或类型。',
     '0b:Bool，1b:Bool。用 ind_Bool 可定义在 0b 处取 False、在 1b 处取 True 的类型族。',
@@ -198,7 +198,7 @@ const rows = [
     '单独写 inl true 时，内核未必能推断另一侧。将要证明的完整类型一同写出即可约束它。'],
   ['double','ttdbl','从递归式读出翻倍',['两倍','偶数','double'],
     '要把每个自然数映到偶数，后继分支可把上一步的结果再取两次后继。',
-    'double 0 算成 0；double (succ n) 算成 succ (succ (double n))。后一条正好对上 Even 的两步构造。',
+    'double 0 算成 0；double (succ n) 算成 succ (succ (double n))。输入每增加 1，结果就增加 2。',
     'double n 在 n 未知时无法按零或后继继续展开。'],
   ['add','ttadd','按右加数求和',['加法','递归方向'],
     '读加法题时先看第二个参数能否化成 0 或 succ k。有了构造子，才知道走哪个计算分支。',
@@ -289,4 +289,7 @@ const rows = [
     'North S2 与 South S2 都是 S3 中的点。每个 a:S2 指定经线 merid a，连接这两个点。',
     '经线的输入是一整个二维球面上的点；此处仍由 ind_Sus 负责消去。']
 ];
-export const extraReference=rows.map(([id,unlock,name,aliases,when,example,pitfall])=>({id,unlock,name,aliases,when,example,pitfall}));
+export const extraReference=rows.map(([id,unlock,name,aliases,when,example,pitfall])=>({
+  id,unlock,name,aliases,when,example,pitfall,
+  prerequisites:unlock==='ttaploop'?['ttrecS1']:undefined
+}));

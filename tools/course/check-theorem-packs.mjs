@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {theoremPacks,packsFor} from '../../guided/course/pack-access.mjs';
 import {walkthroughPacksFor} from '../../guided/content/logic/theorem-packs.mjs';
-import {tolls,buyToll} from '../../guided/course/economy.mjs';
+import {account,tolls,shortcuts,buyToll} from '../../guided/course/economy.mjs';
 import {unlocksAfter} from '../../guided/course/proof-unlocks.mjs';
 import {toolsFor} from '../fixtures/proof-fixture-tools.mjs';
 import {Unlocks} from '../../guided/engine/unlocks.js';
@@ -10,9 +10,11 @@ import {context, replay} from '../fixtures/fs-fixtures.mjs';
 
 const load = async name => JSON.parse(await readFile(new URL('../../guided/data/' + name + '.json', import.meta.url), 'utf8'));
 const [catalog, rewards] = await Promise.all([load('catalog'), load('rewards')]);
-const byId = new Map(catalog.map(q => [q.id, q]));
+const index = rows => new Map(rows.flatMap(row=>[[row.id,row],[row.hash,row]]));
+const byId = index(catalog), rewardsById = index(rewards);
+const byLine = new Map(catalog.map(q=>[q.sourceLine,q]));
 const ids = theoremPacks.map(pack => pack.id);
-const expectedRoutes={'.prop':208,'.1st':397,'.zfc':505,'kit+*':722};
+const expectedRoutes={'.prop':[208],'.1st':[397,398],'.zfc':[505],'kit+*':[722,757,763]};
 assert.deepEqual(new Set(rewards.filter(r => r.title.includes('礼包')).map(r => r.id)), new Set(ids));
 
 for (const q of catalog) {
@@ -23,28 +25,54 @@ for (const q of catalog) {
 
 const opening = byId.get('aa');
 assert(!unlocksAfter(opening,new Set([opening.sourceLine])).some(tool=>ids.includes(tool)));
+function verifyPurchase(gate,flags){
+    const global=[[...flags],gate.cost,0,0];
+    const short=[[...flags],gate.cost-1,0,0];
+    assert.throws(()=>buyToll(short,'survival',gate.id,rewardsById,byId),/不足/);
+    assert.deepEqual(short,[[...flags],gate.cost-1,0,0]);
+    assert(buyToll(global,'survival',gate.id,rewardsById,byId));
+    const state=account(global,rewardsById,byId);
+    assert.deepEqual([state.amount,state.spent,global[3]],[0,gate.cost,1]);
+    assert(state.paidTolls.includes(gate.id));
+    assert(!buyToll(global,'survival',gate.id,rewardsById,byId));
+}
 for (const pack of theoremPacks) {
     assert.equal(rewards.find(r => r.name === pack.id)?.sourceLine, pack.sourceLine);
-    assert.equal(pack.line,expectedRoutes[pack.id]);
-    const sourceLine=pack.line;
-    const q=catalog.find(q=>q.sourceLine===sourceLine),gateId=q.id;
-    assert.deepEqual(packsFor(q),[pack]);
+    assert.deepEqual(pack.lines,expectedRoutes[pack.id]);
+    assert.equal(pack.line,pack.lines[0]);
     const gate=tolls.find(g=>g.grants.includes(pack.id));
+    const shortcut=shortcuts.find(g=>g.grants.includes(pack.id));
     assert.equal(pack.fee,gate);
-    if(gate)assert.equal(pack.title,gate.title);
-    const earned=unlocksAfter(byId.get(gateId),new Set([sourceLine]));
+    assert.equal(pack.shortcut,shortcut);
+    for(const line of pack.lines){
+        const q=byLine.get(line);
+        assert.deepEqual(packsFor(q),[pack]);
+        assert(!unlocksAfter(q,new Set()).includes(pack.id));
+        assert.equal(unlocksAfter(q,new Set([line])).includes(pack.id),!gate);
+    }
     if(gate){
         assert(['.zfc','kit+*'].includes(pack.id));
-        assert(!earned.includes(pack.id));
-        assert.deepEqual(gate.after,[sourceLine]);
-        const global=[[],5000,0,0], rewardsById=new Map(rewards.map(r=>[r.id,r]));
-        assert.throws(()=>buyToll(global,'survival',gate.id,rewardsById,byId));
-        global[0].push(gateId);
-        assert.equal(buyToll(global,'survival',gate.id,rewardsById,byId),true);
-        assert.equal(global[1],0);
-        assert.equal(global[2],5000);
-        assert.equal(buyToll(global,'survival',gate.id,rewardsById,byId),false);
-    }else assert(earned.includes(pack.id));
+        assert.equal(pack.title,gate.title);
+        assert.equal(gate.cost,5000);
+        assert.deepEqual(gate.after,pack.lines.slice(0,1));
+        assert.deepEqual(gate.afterAny??[],pack.lines.slice(1));
+        const unqualified=[[byLine.get(761).id],5000,0,0];
+        assert.throws(()=>buyToll(unqualified,'survival',gate.id,rewardsById,byId),/前置/);
+        assert.deepEqual(unqualified,[[byLine.get(761).id],5000,0,0]);
+        for(const line of pack.lines)verifyPurchase(gate,[byLine.get(line).hash]);
+        if(pack.id==='.zfc'){
+            assert.equal(gate.instead,'aPair');
+            verifyPurchase(gate,[rewardsById.get('aPair').hash]);
+        }
+    }else{
+        const [line,tool]=pack.id==='.prop'?[272,'macro']:[401,'1st'];
+        assert.equal(shortcut.sourceLine,line);
+        assert.equal(shortcut.requires,tool);
+        const unqualified=[[],shortcut.cost,0,0];
+        assert.throws(()=>buyToll(unqualified,'survival',shortcut.id,rewardsById,byId),/请先取得/);
+        assert.deepEqual(unqualified,[[],shortcut.cost,0,0]);
+        verifyPurchase(shortcut,[rewardsById.get(tool).hash]);
+    }
     const gui = context(opening);
     const u = new Unlocks();
     Object.assign(u, {fsGui:gui, rewards:[]});
@@ -94,13 +122,14 @@ const previous = [...organized.deductions];
 for (const id of ['.prop','.zfc','aPow']) incoming.grant(id);
 assert.deepEqual(organized.deductions,previous);
 
-// Check the two displayed pack-earning proofs using only prior packages.
-const examples = await load('milestones'), acquired=[];
-const byLine = new Map(catalog.map(q => [q.sourceLine, q]));
-for (const line of [208,397]) {
+// Replay each proof before granting its pack, including both first-order routes.
+const examples = await load('milestones');
+replay(byLine.get(208),examples[208],[]);
+const earlier=unlocksAfter(byLine.get(208),new Set([208])).filter(tool=>ids.includes(tool));
+assert.deepEqual(earlier,['.prop']);
+for (const line of [397,398]) {
     const q=byLine.get(line);
-    replay(q,examples[line],acquired);
-    acquired.push(...unlocksAfter(q,new Set([line])).filter(tool=>ids.includes(tool)));
+    replay(q,examples[line],earlier);
+    assert.deepEqual(unlocksAfter(q,new Set([line])).filter(tool=>ids.includes(tool)),['.1st']);
 }
-assert.deepEqual(acquired,['.prop','.1st']);
-console.log('Verified 2 proved and 2 purchased packs, native rule contents, and incremental ZFC unlocks.');
+console.log('Verified independent proof and purchase routes for four packs, native rule contents, and incremental ZFC unlocks.');

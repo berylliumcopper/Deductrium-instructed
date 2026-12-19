@@ -35,8 +35,8 @@ const entries = [
     '先检查终点能否随路径变化。若把两端都固定为同一个点，不能凭此断言每条环路都是自反路径。'],
   ['destruct（依赖条件）','ttelimcond','分类时一起带上依赖的假设',['destruct','ttelimcond','依赖消去','环境','动机'],
     '要分类的变量也出现在其他假设的类型里。分支改变这个变量时，那些假设的类型也要改变。',
-    '给定 p:x=y 和 q:y=z，要证 x=z。destruct p 会把依赖终点 y 的 q 一起带进消去的目标。自反分支里，助手把它重新引入为 p_q:x=z，这时 exact p_q 就能完成证明。',
-    '这里仍输入 destruct p。新解锁的是助手对依赖条件的处理能力。'],
+    '有 b:Bool 和 h:P b 时，用 destruct b 分情况。在 0b 这一支里，原来的假设给出 P 0b。在 1b 那一支里，它给出 P 1b。',
+    '分支里要按新的类型使用假设。先看上下文里变量的名字和类型，再引用它。'],
   ['ex','ttacticEx','填写依赖对的第一项',['存在','见证','Σ','Sigma'],
     '遇到 Sx:A,B x，先挑一个 A 的值。剩下要证明的性质取决于你挑的是谁。',
     '目标 Sx:nat,eq x 1。输入 ex 1 后，剩下 eq 1 1，可用 rfl。',
@@ -44,7 +44,7 @@ const entries = [
   ['case','ttacticEx','分别证明积的两个分量',['积','合取','两个子目标'],
     '目标为 A X B，要构造一对值。你可以分别证明 A 和 B。',
     '目标为 True X (eq 0 0)。case 后先交 true，再用 rfl 完成第二个分量。',
-    '这个策略作用于积目标。拿到一个已有的积要取出分量时，可以用 pr0 和 pr1。'],
+    'case 拆开的是要证明的目标。若手里已经有一对值，需要的是从中取出分量。'],
   ['left','ttacticLR','选择和类型的左分支',['和','析取','左标签','inl'],
     '目标为 A+B，已经有办法构造 A。',
     'True+False 可用 left 选前一侧，子目标变成 True，再用 exact true。',
@@ -59,7 +59,7 @@ const entries = [
     '助手在这里调用已经允许的函数外延原理。要求从别的公理推导外延性的实验有独立的公理限制。'],
   ['eq（策略）','ttacticeq','用已知的路径引理改写',['eq','路径化简','消去逆路径','整数互逆'],
     '目标里有路径复合、传输或整数互逆的子式，想调用助手认识的等式引理。',
-    '已获得 pred_succZ 时，对含有 predZ (succZ x) 的目标使用 eq，可以把这个子式改为 x。还需检查改写后留下的目标。',
+    '例如，路径 p 后面接一条常值路径，结果应当与 p 相等。等你证明或取得这条引理后，eq 就能在目标中把 p*rfl 改写成 p。',
     '这项策略按预设的形状查找可用引理。自选一条等式或指定相反方向时，用 rw 或 rwb。'],
   ['sup（策略）','ttsup','给 W 树造一个节点',['sup','W类型','树','标签','孩子函数'],
     '目标是 W x:A,B x。一个节点需要根标签 a:A，以及为每个孩子位置 i:B a 提供子树的函数。',
@@ -67,9 +67,11 @@ const entries = [
     '选标签后再读孩子位置的类型。位置为空时，仍要给出从空类型出发的函数。'],
   ['simpl','ttsimpl','把目标或假设的类型算到显出外形',['计算','归约','弱头范式','simpl h'],
     '一个类型要先计算几步，才看得出接下来要构造函数、数对还是其他东西。',
-    '已定义 ftr 0=True、ftr (succ n)=True→ftr n 时，在 ftr 1 的目标上用 simpl，可看出外层箭头。输入 simpl h 可以化简局部变量 h 的类型。',
+    '目标 (Lx:U.x) True 里有一次函数应用。simpl 把它算成 True。若这个表达式出现在假设 h 的类型里，可以用 simpl h。',
     'simpl 所做的是定义计算。递归参数若是未知变量，通常需要归纳或等式引理才能继续。']
 ];
 
+// These rewards extend an existing tactic or apply an external rule.
+const prerequisites={ttelimeq:['ttdestruct'],ttelimcond:['ttdestruct'],ttacticFnext:['ttfnext']};
 export const strategyReference = entries.map(([id,unlock,name,aliases,when,example,pitfall]) =>
-  ({id,unlock,name,aliases,when,example,pitfall}));
+  ({id,unlock,name,aliases,when,example,pitfall,prerequisites:prerequisites[unlock]}));

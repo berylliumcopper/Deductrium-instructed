@@ -5,9 +5,9 @@ import {LegacyCodec} from '../../guided/engine/legacy-codec.js';
 import {buildLibrary,newBook} from '../../guided/course/library.mjs';
 import {sections as fs,lessonFor as fsLesson} from '../../guided/content/logic/fs.mjs';
 import {sections as tt,lessonFor as ttLesson} from '../../guided/content/types/tt.mjs';
-import {account,buyHintStep,hintStepsFor,workedHints,tolls,tollsFor,rewardFor,collectReward,buyToll,canEnter} from '../../guided/course/economy.mjs';
+import {account,buyHintStep,hintStepsFor,workedHints,tolls,shortcuts,tollsFor,directRewardsFor,rewardFor,collectReward,buyToll,canEnter,recognizeLegacyAccess} from '../../guided/course/economy.mjs';
 import {hasProofTool,initialTools,requiredProofTools,unlocksAfter} from '../../guided/course/proof-unlocks.mjs';
-import {nativeTolls,nativeRewardGroups} from '../../guided/data/economy-map.mjs';
+import {nativeTolls,nativeRewards,nativeRewardGroups} from '../../guided/data/economy-map.mjs';
 import {formalConstructions} from '../../guided/content/logic/formal-constructions.mjs';
 
 const catalog=JSON.parse(await readFile(new URL('../../guided/data/catalog.json',import.meta.url),'utf8'));
@@ -15,16 +15,17 @@ const rewards=JSON.parse(await readFile(new URL('../../guided/data/rewards.json'
 const index=rows=>new Map(rows.flatMap(r=>[[r.id,r],[r.hash,r]]));
 const native=index(rewards),tasks=index(catalog);
 const library=buildLibrary(catalog,[...fs,...tt],fsLesson,ttLesson);
+const byLine=new Map(catalog.map(q=>[q.sourceLine,q]));
 const ids=new Set();
-for(const q of catalog){
-  const reward=rewardFor(q);if(!reward)continue;
-  for(const coin of reward.coins){
-    assert(!ids.has(coin.id),'同一份奖励绑定了两道题');ids.add(coin.id);
-    assert(native.has(coin.id)&&Number.isFinite(coin.amount)&&coin.amount>0);
-  }
+for(const [line,coins] of nativeRewards)for(const coin of coins){
+  assert(!ids.has(coin.id),'重复统计原图奖金 '+coin.id);ids.add(coin.id);
+  assert(native.has(coin.id)&&Number.isFinite(coin.amount)&&coin.amount>0);
+  assert.equal(coin.lines[0],line);
+  assert.equal(new Set(coin.lines).size,coin.lines.length);
+  for(const n of coin.lines)assert(byLine.has(n)&&directRewardsFor(byLine.get(n)).includes(coin));
 }
 for(const group of nativeRewardGroups){assert(!ids.has(group.id)&&native.has(group.id));ids.add(group.id);}
-const byLine=new Map(catalog.map(q=>[q.sourceLine,q]));
+assert.equal(ids.size,267);
 for(const [line,amount] of [[2782,999e9],[2800,142857],[2846,1414000],[2855,1e7]]){
   const question=byLine.get(line),wallet=[[],0,0,0];
   assert.equal(rewardFor(question).amount,amount);
@@ -46,7 +47,7 @@ for(const hint of workedHints){
   const total=steps.reduce((sum,step)=>sum+step.cost,0);
   assert.equal(total,stagedTotals.get(hint.line)??hint.cost);
   const g=[[],total,0,0,0,[],15];
-  const initial=structuredClone(g),initialGates=tollsFor(q).map(gate=>canEnter(g,'survival',gate));
+  const initial=structuredClone(g),initialGates=tollsFor(q).map(gate=>canEnter(g,'survival',gate,tasks));
   const fullReceipt='[set]learning-hint:'+q.id+':1';
   if(staged){
     assert.throws(()=>buyHintStep(g,'survival',q,2),/先阅读/);
@@ -75,7 +76,7 @@ for(const hint of workedHints){
     assert.deepEqual(g.slice(1,4),[total-spent,spent,0]);
     assert.deepEqual(account(g,native,tasks).hintLevels,{[q.id]:level});
     assert(!g[0].includes(q.id)&&!g[0].includes(q.hash)&&!g[0].includes(mulZEntrance.id));
-    assert.deepEqual(tollsFor(q).map(gate=>canEnter(g,'survival',gate)),initialGates);
+    assert.deepEqual(tollsFor(q).map(gate=>canEnter(g,'survival',gate,tasks)),initialGates);
     if(staged){
       const receipt='[set]learning-part:'+q.id+':'+level;
       assert(g[0].includes(receipt));
@@ -110,7 +111,7 @@ assert(lessonCost(657)>lessonCost(653)&&lessonCost(657)<rewardFor(byLine.get(653
 assert(lessonCost(780)<=rewardFor(byLine.get(775)).amount,'公倍数题的奖金应够买后续素数讲解');
 assert(lessonCost(1356)>lessonCost(1359)&&lessonCost(1356)<rewardFor(byLine.get(1356)).amount/20,'部分引理按其覆盖程度定价');
 for(const hint of workedHints){
-  if(rewardFor(byLine.get(hint.line)))assert.equal(hint.reference,hint.line);
+  if(nativeRewards.has(hint.line))assert.equal(hint.reference,hint.line);
   assert.equal(lessonCost(hint.line),hint.cost);
 }
 const tollHintLines=new Set(tolls.flatMap(gate=>gate.hintFor||[]));
@@ -148,10 +149,29 @@ const oldDiscount=[['[set]book-hint:495'],0,10,0];
 assert(account(oldDiscount,native,tasks).paidTolls.includes(previousDiscount.id));
 assert(!buyToll(oldDiscount,'survival',previousDiscount.id,native,tasks));
 assert.deepEqual(oldDiscount,[['[set]book-hint:495'],0,10,0]);
-// Adjacent arithmetic exercises lie on different branches. Named, multiple and
-// combination rewards must also work with partially collected native saves.
-assert(rewardFor(byLine.get(712)).coins.some(c=>c.sourceLine===714));
-assert(!rewardFor(byLine.get(713))?.coins.some(c=>c.sourceLine===714));
+// Save the native receipt through the original codec, read it in the guided
+// course and verify that either proof route recognizes the payment.
+function importNativeRewardSave(entries){
+  const game={rewards:entries,deductriums:71,consumed:9,destructedGates:3,parcours:41,maxOrd:[1,2],ordBase:15};
+  const saved=[entries,71,9,3,41,[1,2],15];
+  const restored=JSON.parse(guidedCodec.deserializeStr(originalCodec.serializeStr(originalCodec.serialize(game))));
+  assert.deepEqual(restored,saved);
+  recognizeLegacyAccess(restored[0],tasks,native);
+  return restored;
+}
+const additionCoin=nativeRewards.get(712).find(c=>c.sourceLine===714);
+assert.deepEqual(additionCoin.lines,[712,713]);
+for(const entry of [712,713]){
+  const restored=importNativeRewardSave([byLine.get(entry).hash,additionCoin.id]);
+  assert.deepEqual(account(restored,native,tasks).claimedRewards,[additionCoin.id]);
+  for(const line of [712,713]){
+    const q=byLine.get(line);
+    assert(directRewardsFor(q).includes(additionCoin));
+    assert.equal(rewardFor(q,restored[0]),null);
+    collectReward(restored,q);
+  }
+  assert.deepEqual(restored.slice(1),[71,9,3,41,[1,2],15]);
+}
 assert.equal(rewardFor(byLine.get(653)).amount,12.3456789*1e6);
 for(const line of [229,1042]){
   const q=byLine.get(line), {coins}=rewardFor(q), named=coins.find(c=>c.hash);
@@ -162,28 +182,61 @@ for(const line of [229,1042]){
 }
 const hopf=byLine.get(1356), {coins:hopfCoins}=rewardFor(hopf);
 assert.deepEqual(hopfCoins.map(c=>c.amount),[4e6,4e6]);
+const overlap=hopfCoins.find(c=>c.lines.includes(1359));
+assert.deepEqual(overlap.lines,[1356,1359]);
+const nativeHopf=importNativeRewardSave([byLine.get(1359).hash,overlap.id]);
+assert.equal(rewardFor(hopf,account(nativeHopf,native,tasks).claimedRewards).amount,4e6);
+collectReward(nativeHopf,hopf);collectReward(nativeHopf,hopf);
+assert.deepEqual(nativeHopf.slice(1),[4000071,9,3,41,[1,2],15]);
+assert.deepEqual(new Set(account(nativeHopf,native,tasks).claimedRewards),new Set(hopfCoins.map(c=>c.id)));
+assert.deepEqual(JSON.parse(originalCodec.deserializeStr(guidedCodec.serializeStr(JSON.stringify(nativeHopf)))),nativeHopf);
 for(const coin of hopfCoins){
   const old=[[coin.id],71,0,0];assert.equal(rewardFor(hopf,old[0]).amount,4e6);
   collectReward(old,hopf);collectReward(old,hopf);assert.equal(old[1],4000071);
 }
 for(const group of nativeRewardGroups){
-  for(const last of group.tasks){
-    const q=tasks.get(last.id),other=group.tasks.filter(t=>t!==last);
-    const old=[[...other.map(t=>t.hash),...(rewardFor(q)?.coins.map(c=>c.id)??[])],3,0,0];
+  for(const part of group.requirements)for(const last of part.tasks){
+    const q=tasks.get(last.id),other=group.requirements.filter(p=>p!==part);
+    const old=[[...other.map(p=>p.tasks[0].hash),...(rewardFor(q)?.coins.map(c=>c.id)??[])],3,0,0];
     collectReward(old,q);assert(!old[0].includes(group.id));
     old[0].push(last.hash);collectReward(old,q);collectReward(old,q);
     assert.equal(old[1],3+group.amount);
   }
-  const q=tasks.get(group.tasks[0].id);
-  const originalKeys=group.key?[group.key.hash]:group.tasks.map(task=>task.key.hash);
-  const old=[[...originalKeys,...(rewardFor(q)?.coins.map(c=>c.id)??[])],8,0,0];
-  collectReward(old,q);collectReward(old,q);assert.equal(old[1],8+group.amount);
+  const q=byLine.get(group.lines.at(-1));
+  const flags=group.legacyFlag?[group.legacyFlag]:group.requirements.map(part=>part.legacyFlag);
+  for(const field of ['id','hash']){
+    const old=importNativeRewardSave([...flags.map(flag=>flag[field]),...(rewardFor(q)?.coins.map(c=>c.id)??[])]);
+    assert(!account(old,native,tasks).claimedRewards.includes(group.id));
+    collectReward(old,q);collectReward(old,q);assert.equal(old[1],71+group.amount);
+    assert(account(old,native,tasks).claimedRewards.includes(group.id));
+    const claimed=importNativeRewardSave(old[0]);
+    collectReward(claimed,q);assert.equal(claimed[1],71);
+  }
 }
 const needs=line=>requiredProofTools(byLine.get(line));
+for(const line of [208,210]){
+  assert(!needs(line).includes('mct'));
+  assert(unlocksAfter(byLine.get(line),new Set([line])).includes('mct'));
+}
+for(const second of [418,678])for(const third of [687,689]){
+  const lines=[371,second,third];
+  for(const last of lines){
+    const earlier=new Set(lines.filter(n=>n!==last));
+    for(const n of earlier)assert(!unlocksAfter(byLine.get(n),earlier).includes('mifft'));
+    earlier.add(last);
+    assert(unlocksAfter(byLine.get(last),earlier).includes('mifft'));
+  }
+}
+for(const field of ['id','hash']){
+  const imported=importNativeRewardSave(['I1','I2'].map(id=>native.get(id)[field]));
+  const hasLegacy=flag=>imported[0].includes(flag.id)||imported[0].includes(flag.hash);
+  assert(!unlocksAfter(byLine.get(687),new Set([687])).includes('mifft'));
+  assert(unlocksAfter(byLine.get(687),new Set([687]),hasLegacy).includes('mifft'));
+}
 for(const [construction,later,name] of [
   [494,542,'d{}'],[505,532,'d{..}'],[505,515,'d{.}'],[463,549,'dI'],[1732,549,'d{@|}'],
   [549,519,'dsub'],[663,674,'dU'],[666,653,'dPow'],[1711,542,'dw'],[532,555,'d()'],
-  [555,559,'dX'],[559,564,'d()pr'],[559,1719,'dEquiv'],[559,657,'dOrder'],[565,657,'aChoice'],[1139,1417,'ttrecS1'],
+  [555,559,'dX'],[559,564,'d()pr'],[532,1719,'dEquiv'],[559,657,'dOrder'],[565,657,'aChoice'],[1425,1417,'ttrecS1'],
   [567,575,'dfZ'],[567,578,'dZ'],[575,763,'dZn'],[576,578,'dZ+'],[579,581,'dZ<='],
   [581,763,'dZ*'],[753,755,'ddiv'],
   [1662,1668,'ttmul'],[1672,1664,'ttpow'],[1682,1676,'tt!'],
@@ -193,7 +246,7 @@ for(const [construction,later,name] of [
   assert(!needs(construction).includes(name),'construction requires its own reward: '+name);
   assert(unlocksAfter(byLine.get(construction),new Set([construction])).includes(name),'missing proof reward: '+name);
   assert(needs(later).includes(name),'missing prerequisite in exercise '+later+': '+name);
-  assert(!tolls.some(t=>t.grants.includes(name)),'purchase bypasses the construction of '+name);
+  assert(!tolls.some(t=>t.grants.includes(name)),'required entrance unexpectedly grants '+name);
 }
 for(const {line,lines=[line],tools} of formalConstructions){
   assert(lines.includes(line)&&lines.every(n=>byLine.has(n)));
@@ -226,11 +279,11 @@ for(const gate of tolls){
   const reference=nativeTolls.find(g=>g.id===gate.id);
   assert.equal(gate.nativeCost,reference.cost);assert.equal(gate.hash,reference.hash);
   assert.equal(gate.cost,gate.hintCost??reference.cost);
-  for(const line of [...gate.lines,...gate.after||[],...gate.anyAfter||[]]){
+  for(const line of [...gate.lines,...gate.after||[],...gate.afterAny||[]]){
     assert(byLine.has(line),gate.title+' 引用了未知题目 '+line);
   }
   for(const tool of gate.grants)assert(native.has(tool),'unknown native unlock '+tool);
-  const prerequisites=[...gate.after||[],...gate.anyAfter?.slice(0,1)||[]].map(n=>byLine.get(n).hash);
+  const prerequisites=[...gate.after||[],...(gate.after?[]:gate.afterAny?.slice(0,1)||[])].map(n=>byLine.get(n).hash);
   if(gate.requires)prerequisites.push(native.get(gate.requires).hash);
   if(gate.requiresToll)prerequisites.push(tolls.find(t=>t.sourceLine===gate.requiresToll).hash);
   const g=[prerequisites,gate.cost,0,0];
@@ -246,21 +299,22 @@ for(const gate of tolls){
 const book=newBook(),global=[[...initialTools],0,0,0],passedLines=new Set();
 const questions=[...library.byId.values()].filter(q=>!q.challenge);
 const done=new Set();
+const coursePurchases=[...tolls,...shortcuts.filter(gate=>gate.guidePurchase)];
 while(true){
   const before=done.size,balance=global[1];
   for(const q of questions){
-    if(done.has(q.id)||!library.isOpen(library.sectionMap.get(q.section),book))continue;
+    if(done.has(q.id)||!library.isOpen(library.sectionMap.get(q.section),book,global[0]))continue;
     const required=requiredProofTools(q);
     const owns=id=>global[0].includes(id);
-    const purchases=new Set([...tollsFor(q),...tolls.filter(t=>t.grants.some(id=>required.includes(id)&&!hasProofTool(id,owns)))]);
+    const purchases=new Set([...tollsFor(q),...coursePurchases.filter(t=>t.grants.some(id=>required.includes(id)&&!hasProofTool(id,owns)))]);
     for(const gate of purchases){
-      if(!canEnter(global,'survival',gate)){
+      if(!canEnter(global,'survival',gate,tasks)){
         if(global[1]<gate.cost)continue;
         try{buyToll(global,'survival',gate.id,native,tasks)}catch{continue}
         global[0].push(...gate.grants.filter(k=>!global[0].includes(k)));
       }
     }
-    if(!tollsFor(q).every(g=>canEnter(global,'survival',g)))continue;
+    if(!tollsFor(q).every(g=>canEnter(global,'survival',g,tasks)))continue;
     if(!required.every(id=>hasProofTool(id,owns)))continue;
     done.add(q.id);passedLines.add(q.sourceLine);book.passed.push(q.id);global[0].push(q.id);
     collectReward(global,q);
@@ -270,6 +324,8 @@ while(true){
 }
 const missing=questions.filter(q=>!done.has(q.id)).map(q=>q.sourceLine);
 assert.deepEqual(missing,[],'ordinary exercises blocked by fees or access requirements');
-const expectedIncome=questions.reduce((sum,q)=>sum+(rewardFor(q)?.amount??0),0)+nativeRewardGroups.reduce((sum,g)=>sum+g.amount,0);
+const ordinaryLines=new Set(questions.map(q=>q.sourceLine));
+const expectedIncome=[...nativeRewards.values()].flat().filter(coin=>coin.lines.some(n=>ordinaryLines.has(n)))
+  .reduce((sum,coin)=>sum+coin.amount,0)+nativeRewardGroups.reduce((sum,g)=>sum+g.amount,0);
 assert(Math.abs(global[1]+global[2]-expectedIncome)<1e-6,'逐格发放的奖励与课程总收入不一致');
 console.log(ids.size+' 份推理素，'+tolls.length+' 个地图收费项目，'+workedHints.length+' 个新增付费讲解与整数乘法的三档提示，'+done.size+' 道普通练习可达。');

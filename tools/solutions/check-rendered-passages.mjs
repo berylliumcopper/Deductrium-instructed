@@ -28,7 +28,10 @@ try{
     assert.equal(await example.locator('[data-command="17"] .step-code').innerText(),'d vv.filter 16');
     await page.goto(base+'guide.html#q-1732',{timeout:120000});
     await page.locator('.return[href="index.html#q-1732"]').waitFor();
-    const generated=page.locator('.proof-part').first();
+    const source=page.locator('.proof-part').first();
+    assert.equal(await source.locator('li.record-step .step-code').textContent(),'m book344L1');
+    const generated=page.locator('.proof-part').nth(1);
+    await generated.locator('summary').first().click();
     assert.match(await generated.locator('li.record-step .step-code').textContent(),/^mcpt .* bookCut$/);
     const proof=page.locator('.proof-part').last();
     await proof.locator('summary').first().click();

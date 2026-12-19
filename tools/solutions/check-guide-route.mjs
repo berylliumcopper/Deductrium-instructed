@@ -1,3 +1,4 @@
+import {revisits} from '../../guided/course/revisits.mjs';
 import {context as classicContext} from '../fixtures/fs-fixtures.mjs';
 import {ASTParser} from '../../guided/engine/fs/astparser.js';
 import {Unlocks} from '../../guided/engine/unlocks.js';
@@ -10,8 +11,8 @@ import {sections as tt,lessonFor as ttLesson} from '../../guided/content/types/t
 import {groupSpecs} from '../../guided/content/curriculum.mjs';
 import {typeSolutionFiles} from '../../guided/solutions/catalog.mjs';
 import {planGuideRoute} from '../../guided/solutions/proof-route.mjs';
-import {initialTools,hasProofTool,requiredProofTools,unlocksAfter} from '../../guided/course/proof-unlocks.mjs';
-import {tolls,tollsFor,buyToll,canEnter,collectReward,buyHintStep,hintStepsFor} from '../../guided/course/economy.mjs';
+import {proofUnlocks,initialTools,hasProofTool,requiredProofTools,unlocksAfter} from '../../guided/course/proof-unlocks.mjs';
+import {tolls,allTolls,tollsFor,buyToll,canEnter,collectReward,buyHintStep,hintStepsFor} from '../../guided/course/economy.mjs';
 import {nativeRewards,nativeRewardGroups} from '../../guided/data/economy-map.mjs';
 import {achievementRows,criticalMass,unlistedAchievements,earnedAchievements,recoverAchievements,mathematicalRewardsAfter} from '../../guided/course/achievements.mjs';
 
@@ -29,6 +30,20 @@ const order=chapters.flatMap(ch=>library.byChapter.get(ch.id).flatMap(s=>groupSp
 const input={library,catalog,rewards,solutions,order};
 const started=performance.now();
 const route=planGuideRoute(input);
+// Omit every return, including its prize and any rules recorded for it.
+// A main exercise may move within its chapter, but cannot borrow from a later one.
+const core=planGuideRoute({...input,solutions:Object.fromEntries(Object.entries(solutions).filter(([n])=>!revisits.has(+n)))});
+const chapterRank=q=>chapters.findIndex(ch=>ch.id===library.sectionMap.get(q.section).chapter);
+assert.deepEqual(core.blocked.map(q=>q.sourceLine),[],'回访题不得影响主线');
+assert.deepEqual(core.lockedSections.map(s=>s.id),[]);
+assert.deepEqual(core.steps.map(s=>chapterRank(s.question)),core.steps.map(s=>chapterRank(s.question)).sort((a,b)=>a-b),'主线不得借用后章工具或奖金');
+for(const r of proofUnlocks)for(const id of r.tools)assert(core.state.tools.includes(id),'缺少工具 '+id);
+for(const [line,{after}] of revisits){
+    const index=route.steps.findIndex(s=>s.sourceLine===line);
+    if(index<0)continue;
+    assert(route.steps.slice(0,index).some(s=>s.sourceLine===after),'回访过早 '+line);
+}
+
 if(process.argv.includes('--profile'))console.log('planGuideRoute: '+(performance.now()-started).toFixed(1)+' ms');
 assert.deepEqual(route,planGuideRoute(input),'同一套教材和攻略应产生相同顺序');
 const definitionOwners=new Map([...library.byId.values()]
@@ -40,6 +55,29 @@ const native=index(rewards),tasks=index(catalog),book=newBook(),wallet=[[...init
 // balances in this replay, with all existing achievement flags removed.
 const trace=process.argv.includes('--achievements');
 const firstAward=new Map();
+// Repeat the no-return budget with the remaining convenience tools bought
+// by the end of their chapter. No future-chapter prize or paid hint is used.
+{
+    const entries=[...initialTools],account=[entries,0,0,0];
+    const extras=tolls.filter(g=>!g.hint&&g.grants.some(id=>!core.state.tools.includes(id)));
+    for(const [i,step] of core.steps.entries()){
+        for(const p of step.purchases){
+            assert(buyToll(account,'survival',p.id,native,tasks),p.title);
+            entries.push(...p.grants);
+        }
+        entries.push(step.question.id,...step.grants);
+        collectReward(account,step.question);
+        const rank=chapterRank(step.question),next=core.steps[i+1];
+        if(next&&chapterRank(next.question)===rank)continue;
+        for(const gate of extras){
+            if(!gate.near?.some(n=>chapterRank(library.byId.get(catalog.find(q=>q.sourceLine===n).id))===rank))continue;
+            if(gate.grants.every(id=>entries.includes(id)))continue;
+            assert(buyToll(account,'survival',gate.id,native,tasks),gate.title);
+            entries.push(...gate.grants);
+        }
+    }
+    for(const g of tolls.filter(g=>!g.hint))for(const id of g.grants)assert(entries.includes(id),'未取得 '+id);
+}
 function reconcile(step){
     const rebuilt=[wallet[0].filter(id=>!id.startsWith('[ach]')),...wallet.slice(1)];
     recoverAchievements(rebuilt,tasks,native);
@@ -128,7 +166,7 @@ for(const step of route.steps){
     const refs=[...(library.namedInputs.get(q.id)||[]).map(q=>q.sourceLine),...(record.requires||[])];
     assert(refs.every(n=>done.has(n)),'只引用已证的练习 '+line);
     for(const purchase of step.purchases){
-        const gate=tolls.find(item=>item.id===purchase.id);
+        const gate=allTolls.find(item=>item.id===purchase.id);
         assert(gate);
         assert.equal(wallet[1],purchase.balanceBefore);
         assert.equal(purchase.cost,gate.cost);
@@ -138,7 +176,7 @@ for(const step of route.steps){
         assert.equal(wallet[1],purchase.balanceAfter);
     }
     assert.equal(wallet[1],step.balanceBeforeProof);
-    assert(tollsFor(q).every(gate=>canEnter(wallet,'survival',gate)),'练习入口可支付 '+line);
+    assert(tollsFor(q).every(gate=>canEnter(wallet,'survival',gate,tasks)),'练习入口可支付 '+line);
     for(const id of [...requiredProofTools(q),...(record.tools||[]).flat(Infinity)]){
         assert(hasProofTool(id,owns),'尚未解锁 '+id+' 就尝试 '+line);
     }
@@ -204,7 +242,7 @@ const coins=new Map();
 for(const [line,rewards] of nativeRewards)if(done.has(line)){
     for(const coin of rewards)coins.set(coin.id,coin.amount);
 }
-for(const group of nativeRewardGroups)if(group.lines.every(line=>done.has(line)))coins.set(group.id,group.amount);
+for(const group of nativeRewardGroups)if(group.requirements.every(part=>part.lines.some(line=>done.has(line))))coins.set(group.id,group.amount);
 const maximum=[...coins.values()].reduce((sum,amount)=>sum+amount,0);
 assert(Math.abs(maximum-wallet[1]-wallet[2])<1e-5,'攻略没有收齐可达奖励');
 assert(!done.has(2782)&&maximum>criticalMass,'临界质量应能由普通题达到并留有余量');
@@ -229,9 +267,9 @@ for(const [line,access] of route.appendixAccess){
     assert(!done.has(line),'附录不得计入主路线 '+line);
     assert(access.prerequisites.every(n=>!done.has(n)));
     assert(access.tools.every(id=>!hasProofTool(id,owns)));
-    assert(access.gates.every(id=>!canEnter(wallet,'survival',tolls.find(gate=>gate.id===id))));
+    assert(access.gates.every(id=>!canEnter(wallet,'survival',tolls.find(gate=>gate.id===id),tasks)));
     for(const fee of access.fees){
-        assert(!canEnter(wallet,'survival',tolls.find(gate=>gate.id===fee.id)));
+        assert(!canEnter(wallet,'survival',tolls.find(gate=>gate.id===fee.id),tasks));
         assert.equal(fee.shortfall,Math.max(0,fee.cost-wallet[1]));
     }
 }

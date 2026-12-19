@@ -2,11 +2,11 @@ export const counting = {
 list: `
 1587|元素类型为空的列表|空列表需要你先交出其中的一个元素吗？|nil 可以在任意元素类型上使用。就算选的是 False，定义零个元素的表也用不到 False 的值。|可用 nil : List False 检查。若尝试 cons，就必须再给一个 False。
 1588|构造一个自然数列表|这道题要求列出多少个数？|长度可以自己选。最短的一张是 nil : List nat，也可以在空表外面接一个自然数。|比如 cons 3 nil 有一个元素。外层 cons 的第一个参数要给 nat，第二个才是已经造好的表。
-1590|给出非空自然数表|只需举一张表并说明它不是 nil。|取 cons 0 nil。用长度或检查是否为空的布尔函数区分它与 nil。|若存在路径到 nil，对这条路径作用长度函数，得到 1=0。
+1590|给出非空自然数表|只需举一张表并说明它不是 nil。|取 cons 0 nil。用 ind_List 定义一个返回类型的函数 C，让 C nil 为 False，让 C (cons x xs) 为 True。不必等到后面定义 lenList。|若 p:cons 0 nil=nil，沿 p 传递 true 就得到 False。若已经完成「一不能等于二」，可直接写 trans C p true。也可以对 p 做路径归纳来传递证据。
 1592|两层 Option 的区别|全称假设允许挑选 a，哪种类型最容易数清可选值？|取 a=False。Option False 只有 none，Option (Option False) 却有 none 和 some none。|用假定等价的逆映射把这两个值送到 Option False，所得结果相等。再用正向映射和往返等式，就会推出 none=some none。
 1595|定义 fillList|哪个输入表示还要放进多少个元素？|固定类型与元素，对长度作递归：零时 nil，后继时在旧表外 cons x。|手算 fillList Bool 1b 2，应该出现两个 cons，最里面是 nil。
 1596|定义 lastList|lastList 要找最后放进去的元素。在 cons x xs 中是哪一个？|空表返回 none；非空时直接返回 some x。|计算 lastList nat (cons 9 (cons 3 nil))，应得到 some 9。
-1597|定义 firstList|先在纸上写下放入 3、再放入 9 的顺序。|递归求尾部最早值，若得到 some v 就保留；若得到 none 则当前 x 是第一项。|空表返回 none。firstList nat (cons 9 (cons 3 nil)) 应为 some 3。
+1597|定义 firstList|先在纸上写下放入 3、再放入 9 的顺序。|对列表做归纳，返回类型取 Option a。空表分支返回 none，非空分支拿到表头 x、表尾 xs 和在 xs 上的查询结果。|用 ind_Option 区分表尾的查询结果。想想 xs 为空和 xs 已有元素时，x 分别排在放入顺序的什么位置。
 1598|最早元素与空表|碰到 cons x l 时，firstList 先查 l 的结果 u。若 u=none，整张表返回 some x；若 u=some v，整张表返回 some v。两条支路都不会产生 none。|要把“不会是 none”写成证明，可以令 Option 上的类型族在 some 处取 True、在 none 处取 False。任何 some v=none 都会把 true 搬进 False。|按列表分类，nil 分支给自反。在 cons 分支，对尾表的查询结果 u 分类，两种情况都能从假设推出矛盾，再用空消去。
 1599|查询为空与列表为空|上一题已给出从 firstList a l=none 到 l=nil 的函数。反方向可对 l=nil 作用 firstList a。现在问的是这两个证明类型是否等价，还要给出往返等式。|若 l=cons x t，两种证明都无法存在，任取一份就能推出 False。若 l=nil，一边是 none=none，一边是 nil=nil；两端各有自反路径。|元素类型 a 可能存在非平凡路径，不能直接宣布 List a 是集合。只需证明 nil 和 none 各自的自环唯一。列表的比较类型在 nil 处取 True，在 cons 处取 False。用路径归纳证明路径编码后再解码能恢复原路径。对 Option 同样区分 none 与 some。
 1602|定义 lenList|长度只看用了几次 cons。|空表 nil 的长度是 0。每多一层 cons，就把尾表的长度加一。|把 a 从 Bool 换成 nat，就要传入自然数列表。只要 cons 的次数相同，长度就相同。
@@ -20,8 +20,8 @@ list: `
 1617|删去零以后总和不变|先对列表归纳。在 cons 分支里，哪种表头会被删掉？|头为零时，删零后的和只看旧尾。将原表的和里多出的零去掉，就可以用尾的归纳假设。|头为 succ k 时，两边都留下同一个数。展开你自己的 sumList，把尾和相等的路径放进对应的加法位置。
 1620|过滤后的计零结果|输入若是 cons 0 xs，del_0 会交回哪张表？|它直接交回过滤后的 xs。若头为 succ k，过滤保留该头，但 count_0 不会为它增加计数。|先比较这两种分支里的计数与尾部计数。只要尾部的归纳假设已经是零，两个分支都能接上。
 1622|定义 invList|翻转 cons x xs 之后，原来的 x 要去哪一端？|先反转 xs，再将 x 追加到尾端。若尚无连接定义，先实现向尾部追加一项的辅助函数。|别用 cons x (invList xs)，这仍将 x 放在外层。以三个不同元素测试顺序。
-1625|反转保持长度|先为反转定义中用到的尾追加操作证明长度公式。|对 l 归纳，cons 步变成“反转尾的长度加一”。|用尾部归纳假设改写；若借助连接引理，需把与单元素表的长度相加化为 succ。
-1626|反转互换最早和最晚|空表两端均返回 none；非空时观察最后放入者在反转后落在哪里。|先证明在非空表末尾追加 x 不改变 lastList。另算空表追加 x，结果的 lastList 是 some x。|对 cons x xs 考察 xs。若 xs 为空，两边都是 some x。若 xs 非空，firstList 取表尾的结果，而反转后的表头由 invList xs 决定。可用反转保持长度说明 invList xs 非空，再用归纳假设。
+1625|反转保持长度|先为反转定义中用到的尾追加操作证明长度公式。|若反转用到了 joinList，先把「连接后的长度」推广到任意元素类型 a。原题只处理自然数列表。|对 l 归纳。反转 cons x xs 时，在反转后的 xs 末尾添一个 x。长度公式把右端化成 succ (lenList a (invList a xs))，再用归纳假设。
+1626|反转后用 lastList 读出原表的 firstList|空表两端均返回 none；非空时观察最早放入的元素在反转后落在哪里。|先证明在非空表末尾追加 x 不改变 lastList。另算空表追加 x，结果的 lastList 是 some x。|对 cons x xs 考察 xs。若 xs 为空，两边都是 some x。若 xs 非空，firstList 取表尾的结果，而反转后的表头由 invList xs 决定。可用反转保持长度说明 invList xs 非空，再用归纳假设。
 1628|定义 joinList|第二张表保持原样。应当递归检查第一张的哪种构造？|第一张为空时返回第二张；若为 cons x xs，就保留 x 并以连接 xs 的结果作尾。|joinList nat (cons 1 nil) (cons 2 nil) 应以 1 为最外层。
 1630|连接后的长度|对 joinList 的递归参数归纳。|空分支应用 0+n=n；cons 分支用长度定义和尾部归纳假设。|用 add (succ k) n=succ(add k n) 把右侧的后继移到外面。`,
 finite: `

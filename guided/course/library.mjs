@@ -1,3 +1,4 @@
+import {revisits} from './revisits.mjs';
 export const chapters = [
   ['prologue','序章','开始形式证明'],['logic','第一章','命题逻辑'],['first','第二章','一阶逻辑'],
   ['sets','第三章','公理化集合论'],['arithmetic','第四章','自然数与数论'],['numbers','第五章','从整数到实数'],
@@ -5,29 +6,41 @@ export const chapters = [
   ['hott','第八章','路径与同伦'],['cardinal','第九章','有限与无限']
 ].map(([id,label,title])=>({id,label,title}));
 export const chapterIntros = {
-  prologue:['读懂第一张推导表','把一道题读成三个问题：目标是什么，手上有哪些行，哪条规则能把已有的行变成下一行？本章要从两条公理推出 a→a。把前两步接起来的推理规则（inference rule）是 mp。可以先在右侧试一次公理替换，再回头看整条推导怎样接起来。'],
-  logic:['从一份证明到一族证明','先把带参数的推导录成规则。学到合取（conjunction）A∧B 时，问自己两件事：要证明它，手上需要什么？已经证明它，又能取出什么？换成析取（disjunction）A∨B，再试一次。这次如果想推出 C，就要说明无论 A 还是 B 成立，都能得到 C。'],
-  first:['读清量词管到哪里','看到 ∀x 或 ∃x，先圈出这个量词管到的那段公式。要直接证明 ∃x P(x)，可以挑一个对象 a，再证 P(a)。反过来，如果已知 ∃x P(x)，你只知道有某个对象满足 P。可以暂时称它为 a，却不能指定它就是自己喜欢的那个对象。'],
-  sets:['用成员关系搭出数学对象','在公理化集合论（axiomatic set theory）里，想给一个集合起名字，先得说明它确实存在。例如，要把两个集合共有的元素收在一起，可以先取其中一个集合，再筛出也属于另一个集合的元素。本章还会用集合表示有序对、函数和自然数。遇到构造题，先确定已有的母集以及希望留下哪些元素。'],
-  arithmetic:['把数论证明切成可复用的引理','先看加法和乘法对哪个参数递归，再用归纳证明适用于所有自然数的结论。长证明可以拆成能单独证明、反复引用的引理（lemma）。比如，要证明 3 整除 12，可以找一个自然数 k，使 3×k=12。取 k=4 就行。到了素数无限问题，可以分别做公共倍数、最小因子和最后的反证，每个中间结论都能单独核对。'],
-  numbers:['为什么要扩充数系','在自然数中，2+x=1 无解。把自然数对 (1,2) 看作差 1−2，就能为这个方程构造一个整数解。到了整数中，2×x=1 又无解，这时可以用整数对表示分数。接下来，要在有理数之间标出 √2 的位置，可以把它左边的有理数收成一个集合。每次引入新数，先问怎样判断两种写法表示同一个数，再检查换一种写法会不会改变运算结果。'],
-  types:['读出一个目标需要什么证据','先看 true : True，冒号说的是“左边这一项具有右边这个类型”。接着构造恒等函数（identity function）：给它什么输入，它就原样返回。再比较后面几种类型各需要什么样的证明。读到相等时，区分内核直接算出的相同结果与题目要求构造的相等路径。'],
-  induction:['让数据的构造方式决定证明的分支','先看数据是怎样构造的。一个自然数或者是零，或者是某个自然数的后继。一个列表（list）或者是空表，或者由一个元素和余下的列表构成。树的一个节点还可能有一族子树。每个分支先写输入、可用的归纳假设和返回类型，再补表达式。遇到要求给函数命名的练习，工作台还会代入样例，检查定义算出的结果。'],
-  hott:['从端点开始读路径','在同伦类型论（homotopy type theory）中，可以把 p : x = y 读成一条从 x 到 y 的路径。先写下两个端点，再看题目要沿哪条路径移动。到了圆周 S¹，除了要给基点选一个像，还要说明绕一圈后，那条回路被函数送到哪条路径。'],
-  cardinal:['用编码与解码比较大小','先从 Fin 0、Fin 1、Fin 2 列出可选的值。当目标是两个类型等价时，分别写出编码、解码和两个往返等式。所有从 A 到 B 的函数合在一起，形成函数空间（function space）。若有人声称能把一个无限函数空间里的函数列成一张表，可以试着沿对角线造一个表里没有的函数。']
+  prologue:['一张推导表怎样读','从上往下读，可以看到每条结论从哪里来。从最后一行往回读，沿着引用的行号追下去，能看出整份证明用到了哪些前提。一张表里，相邻的两行未必有关系，相隔很远的两行却可能恰好能一起用。'],
+  logic:['连接词怎样改变推理','“有车票并且带了证件”和“有车票或者带了证件”，能从中断定的事情不一样。遇到一个新的逻辑连接词（logical connective），可以从两个方向认识它。手里要有什么，才足以说出这句话？听到这句话，又能据此推出什么？'],
+  first:['谁可以随谁变化','“每个人都读过某本书”和“有一本书每个人都读过”，差别在哪里？前一句允许不同的人读不同的书，后一句要求同一本书适用于所有人。量词（quantifier）的次序决定了选择对象时可以依赖哪些信息。'],
+  sets:['用成员关系搭出数学对象','集合论要用“属于”表达丰富的结构。集合只看成员，交换两个成员不会改变集合。可是在平面上，坐标 (1,2) 和 (2,1) 明明是两个点。怎样用集合把次序也保存下来？'],
+  arithmetic:['从一次计算到一般规律','算出 3×4 和 4×3 都是 12，只能核对这一对数。要解释交换任意两个因数为什么都不改变乘积，就得回到乘法与加法的关系。后来研究整除和素数时，这些运算规律又会成为证明的依据。'],
+  numbers:['为什么要扩充数系','方程 2+x=1 在自然数里无解，2×x=1 在整数里也无解。引入新数能解决旧问题，还会带来新的问题。比如 1/2 和 2/4 写法不同，拿去做加法，怎样保证两次得到的仍是同一个数？'],
+  types:['证明可以是怎样的对象','在推理表里，从 A 推出 B 要给出一段推导。换一个角度看，这段推导也给了我们一个办法，输入 A 的证据，就能得到 B 的证据。把这个办法写成函数，就能像检查其他数学对象一样检查一份证明。'],
+  induction:['递归和归纳为什么总是成对出现','计算一张非空列表（list）的长度时，先求余下部分的长度，再加一。要证明这个计算满足某条规律，也可以先用余下部分已经满足的规律。数据怎样由小变大，决定了程序怎样递归，也提示了证明怎样归纳。'],
+  hott:['相等的证据也能比较','在同伦类型论（homotopy type theory）里，等式的证据本身也能成为研究对象。两份证据之间还可以有等式，把前一层等式看作路径，后一层就描述一条路径如何连续变成另一条。'],
+  cardinal:['怎样比较两个类型的大小','有 n 个开关，每个开关有两种状态。一份设置既能写成一串开关状态，也能看成给每个位置指定状态的函数。两种表示可以互相还原，这就给了我们一种不必逐项数数的比较方法。位置有无限多个时，这个办法还管用吗？']
 };
 export const kindLabel={p:'命题',d:'规则',t:'类型','t:=':'定义'};
-const routeRevision=2;
-// Keep the original progression priority for proof replay and save recovery.
-// Chapter order controls presentation only. Section IDs are also save keys.
+const routeRevision=4;
+// When the active exercise moved, follow it only if the reader was on its old page.
+const previousSection=new Map(Object.entries({
+  'logic-macro':[84],'logic-meta':[208,219],'first-scope':[374],
+  'sets-infinite':[1719],'tt-elimination':[907],
+  'tt-equality':[968,977,964,965,1110,1112,1113,1116,1117,1124,1132,1134],
+  'tt-levels':[1438,1500,1507,1510,1515,1512],
+  'tt-univalence':[1423],'tt-circle':[1154,1155,1367,1459,1523]
+}).flatMap(([id,lines])=>lines.map(n=>[n,id])));
+// Each alternative replaces one condition, never the rest of a multi-part entrance.
+const alternatives=new Map([
+  [2810,{tool:'dR'}],[402,{lines:[403]}],[443,{tool:'aSep'}],[505,{tool:'d{..}'}],[707,{tool:'add-mul'}],
+  [941,{lines:[1154],tool:'tteqv'}],[1655,{tool:'ttnat2Z'}]
+]);
+// Section IDs are save keys. The route follows the visible chapter and section order.
 // The third column records a former entrance only when it differs, for migrating old saves.
 const sectionEntrances=[
   ['pro-first',[]], ['logic-macro',[37]], ['logic-neg',[82]],
   ['logic-connect',[117],[250]], ['logic-meta',[82],[139]], ['logic-rewrite',[139,208],[208]],
   ['first-scope',[82]], ['first-sub',[335]], ['first-eq',[363]], ['first-quant',[335],[393]],
-  ['sets-ext',[403],[393]], ['sets-build',[443]], ['sets-pairs',[505],[515]],
+  ['sets-ext',[402],[393]], ['sets-build',[443]], ['sets-pairs',[505],[515]],
   ['sets-int',[567],[564]], ['sets-omega',[663],[515]], ['sets-infinite',[559],[609]], ['sets-experiment',[443]],
-  ['arith-rec',[403],[393]], ['arith-ind',[707]], ['arith-order',[728]], ['arith-prime',[733],[739]],
+  ['arith-rec',[402],[393]], ['arith-ind',[707]], ['arith-order',[728]], ['arith-prime',[733],[739]],
   ['arith-signed',[581,575],[575,707]], ['arith-experiment',[728]],
   ['arith-fractions',[763]], ['arith-cuts',[2810]], ['arith-limits',[2810]],
   ['tt-values',[37]], ['tt-functions',[811]], ['tt-connectives',[907],[826]],
@@ -76,21 +89,34 @@ export function buildLibrary(catalog,sections,fsLesson,ttLesson){
   const byLine=new Map([...byId.values()].map(q=>[q.sourceLine,q]));
   const proofIds=lines=>lines.map(line=>byLine.get(line).id);
   const prerequisites=new Map(sectionEntrances.map(([id,lines])=>[id,proofIds(lines)]));
-  const routeSections=sectionEntrances.map(([id])=>sectionMap.get(id));
+  const routeSections=chapters.flatMap(ch=>byChapter.get(ch.id));
   const routeKeys=new Set([...prerequisites.values()].flat());
   function retainPreviousAccess(book,savedRevision){
     if(savedRevision>=routeRevision)return;
     const completed=new Set([...book.historical,...book.passed]);
     const opened=new Set(book.opened);
+    const active=byId.get(book.question);
+    for(const q of byId.values()){
+      if(savedRevision>=3&&q.sourceLine!==219)continue;
+      const old=previousSection.get(q.sourceLine);
+      if(!old||old===q.section)continue;
+      if(completed.has(q.id)||q===active||book.recentQuestions.includes(q.id)||book.drafts[q.id])opened.add(q.section);
+      if(q===active&&book.section===old)book.section=q.section;
+    }
     for(const [id,,oldLines] of sectionEntrances){
-      if(oldLines&&proofIds(oldLines).every(q=>completed.has(q)))opened.add(id);
+      if(!(savedRevision>=2)&&oldLines&&proofIds(oldLines).every(q=>completed.has(q)))opened.add(id);
     }
     book.opened=[...opened];
     book.routeRevision=routeRevision;
   }
-  function isOpen(section,book){
+  function entranceSatisfied(id,book,tools=book.legacyTools){
+    const done=q=>book.passed.includes(q)||book.historical.includes(q);
+    const option=alternatives.get(byId.get(id).sourceLine);
+    return done(id)||!!(option?.lines?.some(n=>done(byLine.get(n).id))||option?.tool&&tools?.includes(option.tool));
+  }
+  function isOpen(section,book,tools){
     const required=prerequisites.get(section.id)||[];
-    return book.opened.includes(section.id)||required.every(id=>book.passed.includes(id)||book.historical.includes(id));
+    return book.opened.includes(section.id)||required.every(id=>entranceSatisfied(id,book,tools));
   }
   function recover(book){
     const proof=new Set([...book.historical,...book.passed]);
@@ -119,15 +145,15 @@ export function buildLibrary(catalog,sections,fsLesson,ttLesson){
       return {section,questions,tool:latest(section.legacy||[],toolOrder),proof:latest(questions.map(q=>q.id),proofOrder)};
     }).sort((a,b)=>b.tool-a.tool||b.proof-a.proof);
     for(const {section,questions} of ranked){
-      const nextEntrance=questions.find(q=>routeKeys.has(q.id)&&!completed.has(q.id));
+      const nextEntrance=questions.find(q=>routeKeys.has(q.id)&&!entranceSatisfied(q.id,book));
       if(nextEntrance)return nextEntrance;
       const key=gates.get(section.id);
       if(key&&!completed.has(key.id))return key;
-      const exercise=questions.find(q=>!q.challenge&&!completed.has(q.id));
+      const exercise=questions.find(q=>!q.challenge&&!revisits.has(q.sourceLine)&&!completed.has(q.id));
       if(exercise)return exercise;
     }
     return byId.get('aa');
   }
-  return {byId,bySection,sectionMap,gates,byChapter,prerequisites,routeSections,routeKeys,isOpen,recover,retainPreviousAccess,resumeAfterImport,
+  return {byId,bySection,sectionMap,gates,byChapter,prerequisites,routeSections,routeKeys,isOpen,alternatives,entranceSatisfied,recover,retainPreviousAccess,resumeAfterImport,
     namedInputs,usesOfDefinition};
 }

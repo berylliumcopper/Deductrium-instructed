@@ -81,6 +81,41 @@ for (const [index, raw] of mapData.split('\n').entries()) {
 const qAt = new Map(catalog.map(q => [q.hash,q]));
 const qAtLine = new Map(catalog.map(q => [q.sourceLine,q]));
 const unit = {'µg':1, 'mg':1000, 'g':1e6, 'kg':1e9};
+
+// Reward line -> other proof gates with an independent approach on the map.
+// Check the short connection to the money tile without following the whole
+// connected region. A gate on the far side can be an exit (e.g. 761 and 763
+// at 760), and a nearby gate can require the proof or tool on the primary route.
+const parallelRewardEntrances = new Map([
+    [50,[111]], [235,[232]], [405,[805]],
+    [593,[594]], [595,[596]], [597,[598]],
+    [714,[713]], [734,[737]], [760,[733]], [762,[763]],
+    [938,[941]], [953,[956]], [957,[961]], [992,[993]],
+    [1172,[1173,1178]], [1208,[1536]],
+    [1301,[1354]], [1358,[1359]], [1368,[1370]], [1452,[1453]],
+    [1521,[1523]], [1677,[1678]], [1685,[1686]],
+]);
+// The two signposted approaches use short road connectors. All the other
+// alternatives touch their reward directly.
+const connectorLength = new Map([[1178,2],[1536,4]]);
+function touchesReward(proof, reward, length) {
+    let frontier = [proof];
+    const seen = new Set(frontier);
+    for (let step = 0; step < length; step++) {
+        const roads = [];
+        for (const hash of frontier) for (let side = 0; side < 6; side++) {
+            const [neighbor] = polygon.getNeighborAndDir(hash.split(',').map(Number),side,true);
+            const next = neighbor.join(',');
+            if (next === reward) return true;
+            if (!seen.has(next) && blockMap.get(next)?.type === 0) {
+                seen.add(next);
+                roads.push(next);
+            }
+        }
+        frontier = roads;
+    }
+    return false;
+}
 // Walk back along the author's actual branch, through intermediate signposts
 // when needed. Map commands can cross exercises drawn later in the file.
 function precedingProof(hash) {
@@ -98,32 +133,44 @@ function precedingProof(hash) {
 // Lobby, wager, post-macro reading tile, relief stations, impossible bounties,
 // reading-room rebate and ordinal landmarks do not correspond to exercises.
 const mapOnly = new Set([10,22,48,100,106,1376,1380,1700,1741,1756]);
-const combinationLocks = new Map([
-    [622,{lines:[542,609,613,616,618],key:'del-pn'}],
-    [695,{lines:[371,678,689],keys:['I1','I2','I3']}],
+const combinationRequirements = new Map([
+    [622,{requirements:[[542],[609],[613],[616],[618]],legacyFlag:'del-pn'}],
+    [695,{requirements:[[371],[418,678],[687,689]],legacyFlags:['I1','I2','I3']}],
 ]);
-const rewardKey = id => ({id,hash:nameMap.get(id)});
+const rewardFlag = id => ({id,hash:nameMap.get(id)});
 const awards = new Map(), groups = [];
 for (const r of rewards) {
     const match = r.title.match(/^获取([\d.]+)(µg|mg|g|kg)推理素$/);
     const line = lineAt.get(r.hash);
     if (!match || mapOnly.has(line)) continue;
     const coin = {id:r.id, ...(r.hash !== r.id ? {hash:r.hash} : {}), amount:Number(match[1]) * unit[match[2]], sourceLine:line};
-    if (combinationLocks.has(line)) {
-        const {lines,key,keys} = combinationLocks.get(line);
-        const tasks = lines.map((n,i) => {
-            const {id,hash} = qAtLine.get(n);
-            return {id,hash,...(keys ? {key:rewardKey(keys[i])} : {})};
+    if (combinationRequirements.has(line)) {
+        const {requirements,legacyFlag,legacyFlags} = combinationRequirements.get(line);
+        const parts = requirements.map((lines,i) => {
+            const tasks = lines.map(n => {
+                const {id,hash} = qAtLine.get(n);
+                return {id,hash};
+            });
+            return {lines,tasks,...(legacyFlags ? {legacyFlag:rewardFlag(legacyFlags[i])} : {})};
         });
-        groups.push({...coin,lines,tasks,...(key ? {key:rewardKey(key)} : {})});
+        groups.push({...coin,lines:requirements.flat(),requirements:parts,
+            ...(legacyFlag ? {legacyFlag:rewardFlag(legacyFlag)} : {})});
         continue;
     }
     // The opening teaching route moves the first practice coin to the
     // completion of a>a, so its fee is available before recording a macro.
     const q = line === 39 ? qAtLine.get(37) : precedingProof(r.hash);
     if (!q) throw Error('No proof behind native coin at line '+line);
+    const alternatives = parallelRewardEntrances.get(line) ?? [];
+    for (const alternative of alternatives) {
+        const proof = qAtLine.get(alternative);
+        if (!proof || alternative === q.sourceLine ||
+            !touchesReward(proof.hash,r.hash,connectorLength.get(alternative) ?? 1)) {
+            throw Error(`Invalid route from proof ${alternative} to native coin ${line}`);
+        }
+    }
     if (!awards.has(q.sourceLine)) awards.set(q.sourceLine, []);
-    awards.get(q.sourceLine).push(coin);
+    awards.get(q.sourceLine).push({...coin,lines:[q.sourceLine,...alternatives]});
 }
 const nativeTolls = [];
 for (const [hash, tile] of blockMap) {

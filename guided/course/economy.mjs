@@ -1,5 +1,5 @@
 import {nativeRewards, nativeRewardGroups, nativeTolls} from '../data/economy-map.mjs';
-import {courseTolls} from './course-tolls.mjs';
+import {courseTolls, shortcutRoutes} from './course-tolls.mjs';
 import {recordCurrencyAchievements} from './achievements.mjs';
 import {mulZAssistance} from '../content/types/mulz-assistance.mjs';
 import {fsPaidHints} from '../content/logic/fs-paid-hints.mjs';
@@ -37,13 +37,27 @@ export function buyHintStep(global,mode,q,level){
     recordPayment(global,-cost);
     return true;
 }
+function nativeToll(line) {
+    const price=prices.get(line);
+    if(!price)throw new Error('Missing native toll at '+line);
+    return price;
+}
 export const tolls = courseTolls.map(route=>{
-    const price=prices.get(route.sourceLine);
-    if(!price)throw new Error('Missing native toll at '+route.sourceLine);
+    const price=nativeToll(route.sourceLine);
     if(route.hintCost!==undefined&&(!route.hint||!Number.isSafeInteger(route.hintCost)||route.hintCost<=0||route.hintCost>price.cost))
         throw new Error('Invalid hint price at '+route.sourceLine);
     return {lines:[],grants:[],...price,...route,nativeCost:price.cost,cost:route.hintCost??price.cost};
 });
+const shortcutReceipts = new Map();
+export const shortcuts = shortcutRoutes.map(route=>{
+    const id='shortcut:'+route.sourceLine;
+    const receipts=[...new Set([route.sourceLine,...(route.extraTolls||[])])].map(nativeToll);
+    const cost=receipts.reduce((total,receipt)=>total+receipt.cost,0);
+    shortcutReceipts.set(id,receipts);
+    return {lines:[],grants:[],...receipts[0],...route,id,shortcut:true,nativeCost:cost,cost};
+});
+export const allTolls = [...tolls,...shortcuts];
+const hintsByToll = new Map(tolls.filter(gate=>gate.hint).map(gate=>[gate.sourceLine,gate]));
 const entrances = new Map();
 for(const gate of tolls)for(const line of gate.lines){
     if(!entrances.has(line))entrances.set(line,[]);
@@ -62,8 +76,19 @@ export function compareFunding(a,b,gap){
         (band(a.amount)&&band(b.amount)?Number(b.amount>=gap)-Number(a.amount>=gap):0)||
         distance(a.amount)-distance(b.amount)||b.amount-a.amount;
 }
+const directRewardsByLine = new Map();
+for (const [mainLine, coins] of nativeRewards) for (const coin of coins) {
+    for (const line of coin.lines ?? [mainLine]) {
+        if (!directRewardsByLine.has(line)) directRewardsByLine.set(line,[]);
+        directRewardsByLine.get(line).push(coin);
+    }
+}
+export function directRewardsFor(qOrLine) {
+    const line=typeof qOrLine==='number'?qOrLine:qOrLine?.sourceLine;
+    return directRewardsByLine.get(line)??[];
+}
 export function rewardFor(q,claimed=[]) {
-    const coins=(nativeRewards.get(q?.sourceLine) || []).filter(coin=>!owns(claimed,coin));
+    const coins=directRewardsFor(q).filter(coin=>!owns(claimed,coin));
     if(!coins.length)return null;
     return {id:coins[0].id, amount:coins.reduce((sum,coin)=>sum+coin.amount,0), coins};
 }
@@ -71,9 +96,37 @@ export function rewardFor(q,claimed=[]) {
 const waiver = gate => '[set]learning-waiver:' + gate.id;
 const issued = tool => '[set]learning-issued:' + tool;
 const bookReceipt = gate => '[set]book-hint:'+gate.sourceLine;
-const paidFor = (entries,gate) => owns(entries,gate)||entries.includes(bookReceipt(gate));
 const owns = (entries, tile) => !!tile && (entries.includes(tile.id) || entries.includes(tile.hash));
 const record = (entries, flag) => { if (!entries.includes(flag)) entries.push(flag); };
+const paidFor = (entries,gate) => gate.shortcut
+    ? shortcutReceipts.get(gate.id).every(receipt=>owns(entries,receipt))
+    : owns(entries,gate)||entries.includes(bookReceipt(gate));
+const waivedFor = (entries,gate,tasks) => !gate.shortcut
+    && (entries.includes(waiver(gate))
+        || gate.bypass!==undefined&&entries.some(id=>tasks?.get(id)?.sourceLine===gate.bypass));
+const questionAt = (tasks,line) => tasks && [...tasks.values()].find(q=>q.sourceLine===line);
+const ownsTool = (entries,rewards) => tool=>hasProofTool(tool,id=>owns(entries,rewards?.get(id))||entries.includes(id));
+const ownsGrants = (gate,owns) => gate.grants.length>0 && gate.grants.every(owns);
+
+export function gateReady({after=[],afterAny=[],instead},passed,owns) {
+    if(!after.length&&!afterAny.length&&!instead)return true;
+    return (after.length>0&&after.every(line=>passed.has(line)))
+        || afterAny.some(line=>passed.has(line))
+        || Boolean(instead&&owns(instead));
+}
+
+function shortcutPrice(entries,gate,integerQuestion) {
+    return shortcutReceipts.get(gate.id).reduce((total,receipt)=>{
+        if(owns(entries,receipt))return total;
+        const hint=hintsByToll.get(receipt.sourceLine);
+        const singleHintCredit=hint&&entries.includes(bookReceipt(hint))?hint.cost:0;
+        const stagedHintCredit=receipt===integerEntrance&&integerQuestion
+            ? mulZAssistance.levels.reduce((sum,step,i)=>
+                sum+(entries.includes(hintFlag(integerQuestion.id,i+1))?step.cost:0),0)
+            : 0;
+        return total+Math.max(0,receipt.cost-Math.max(singleHintCredit,stagedHintCredit));
+    },0);
+}
 
 export function recognizeLegacyAccess(entries, tasks, rewards) {
     const passedLines = new Set(entries.map(id=>tasks.get(id)?.sourceLine).filter(Boolean));
@@ -96,6 +149,8 @@ export function recognizeLegacyAccess(entries, tasks, rewards) {
 }
 export function account(global, rewards, tasks) {
     const entries = global[0];
+    const integerQuestion=questionAt(tasks,integerConstruction);
+    const hasTool=ownsTool(entries,rewards);
     const hintLevels={};
     for(const key of entries){
         const match=key.match(/^\[set\]learning-(hint|part):(.+):([1-3])$/);
@@ -104,25 +159,24 @@ export function account(global, rewards, tasks) {
         const entitlement=kind==='hint'&&steps?.[0].part?steps.length:Number(level);
         hintLevels[id]=Math.max(hintLevels[id]||0,entitlement);
     }
-    if(tasks&&owns(entries,integerEntrance)){
-        const q=Array.from(tasks.values()).find(item=>item.sourceLine===integerConstruction);
-        if(q)hintLevels[q.id]=mulZAssistance.levels.length;
-    }
+    if(integerQuestion&&owns(entries,integerEntrance))hintLevels[integerQuestion.id]=mulZAssistance.levels.length;
     const claimed = entries.map(id => rewards.get(id)).filter(tile => tile && /^获取[\d.]+(?:µg|mg|g|kg)推理素$/.test(tile.title));
     const legacyHintLessons=[];
     if(tasks)for(const [line,gate] of priorHintGates)if(owns(entries,prices.get(gate))){
-        const q=Array.from(tasks.values()).find(item=>item.sourceLine===line);
+        const q=questionAt(tasks,line);
         if(q){legacyHintLessons.push(q.id);if(hintStepsFor(q).length)hintLevels[q.id]=hintStepsFor(q).length;}
     }
     return {
         amount:global[1], spent:global[2],hintLevels,legacyHintLessons,
-        paidTolls:tolls.filter(gate => paidFor(entries,gate)).map(gate => gate.id),
-        waivedTolls:tolls.filter(gate => !paidFor(entries,gate) && entries.includes(waiver(gate))).map(gate => gate.id),
+        paidTolls:allTolls.filter(gate => paidFor(entries,gate)).map(gate => gate.id),
+        waivedTolls:tolls.filter(gate => !paidFor(entries,gate) && waivedFor(entries,gate,tasks)).map(gate => gate.id),
+        shortcutPrices:Object.fromEntries(shortcuts.map(gate=>
+            [gate.id,ownsGrants(gate,hasTool)?0:shortcutPrice(entries,gate,integerQuestion)])),
         claimedRewards:[...new Set(claimed.map(tile => tile.id))],
     };
 }
-export function canEnter(global, mode, gate) {
-    return !gate || mode === 'creative' || paidFor(global[0],gate) || global[0].includes(waiver(gate));
+export function canEnter(global, mode, gate, tasks) {
+    return !gate || mode === 'creative' || paidFor(global[0],gate) || waivedFor(global[0],gate,tasks);
 }
 function recordPayment(global, amount, trackAchievements=true) {
     global[1] += amount;
@@ -130,23 +184,35 @@ function recordPayment(global, amount, trackAchievements=true) {
     if(trackAchievements) recordCurrencyAchievements(global[0],amount>0,amount<0,global[1]+global[2]);
 }
 export function buyToll(global, mode, id, rewards, tasks) {
-    const gate = tolls.find(gate => gate.id === id);
+    const gate = allTolls.find(gate => gate.id === id);
     if (!gate) throw new Error('找不到这道收费门。');
-    if (canEnter(global,mode,gate)) return false;
-    const passedLines = new Set(global[0].map(key=>tasks?.get(key)?.sourceLine).filter(Boolean));
-    if (gate.requires && !hasProofTool(gate.requires,id=>owns(global[0],rewards.get(id)))) {
+    if (canEnter(global,mode,gate,tasks)) return false;
+    const entries=global[0];
+    const hasTool=ownsTool(entries,rewards);
+    if (!gate.lines.length&&!gate.hint&&ownsGrants(gate,hasTool)) return false;
+    const passedLines = new Set(entries.map(key=>tasks?.get(key)?.sourceLine).filter(Boolean));
+    if (gate.requires && !hasTool(gate.requires)) {
         throw new Error('请先取得 '+gate.requires+'，再开通「'+gate.title+'」。');
     }
-    if (gate.after?.some(line=>!passedLines.has(line))) {
+    if (!gateReady(gate,passedLines,hasTool)) {
         throw new Error('请先完成「'+gate.title+'」的前置练习。');
     }
-    if (global[1] < gate.cost) throw new Error('推理素不足，还差 '+(gate.cost - global[1])+' µg。');
-    if(gate.cost===gate.nativeCost){
-        record(global[0],gate.id);
-        global[3]++;
+    const cost=gate.shortcut?shortcutPrice(entries,gate,questionAt(tasks,integerConstruction)):gate.cost;
+    if (global[1] < cost) throw new Error('推理素不足，还差 '+(cost - global[1])+' µg。');
+    if(gate.shortcut){
+        for(const receipt of shortcutReceipts.get(gate.id)){
+            if(owns(entries,receipt))continue;
+            record(entries,receipt.id);
+            global[3]++;
+        }
+    }else{
+        if(cost===gate.nativeCost){
+            record(entries,gate.id);
+            global[3]++;
+        }
+        if(gate.bookReceipt||cost!==gate.nativeCost)record(entries,bookReceipt(gate));
     }
-    if(gate.bookReceipt||gate.cost!==gate.nativeCost)record(global[0],bookReceipt(gate));
-    recordPayment(global,-gate.cost);
+    if(cost)recordPayment(global,-cost);
     return true;
 }
 export function collectReward(global, q, trackAchievements=true) {
@@ -154,8 +220,9 @@ export function collectReward(global, q, trackAchievements=true) {
     const coins=rewardFor(q,entries)?.coins || [];
     for(const group of nativeRewardGroups){
         if(!group.lines.includes(q.sourceLine)||owns(entries,group))continue;
-        // An early native save can have collected a key before unlocking gate demolition.
-        if(owns(entries,group.key)||group.tasks.every(task=>owns(entries,task)||owns(entries,task.key)))coins.push(group);
+        // Native saves can record the map reward without a proof-gate receipt.
+        if(owns(entries,group.legacyFlag)||group.requirements.every(part=>
+            owns(entries,part.legacyFlag)||part.tasks.some(task=>owns(entries,task))))coins.push(group);
     }
     for(const coin of coins){
         entries.push(coin.id);

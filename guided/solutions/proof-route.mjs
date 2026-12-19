@@ -1,10 +1,12 @@
+import {revisits} from '../course/revisits.mjs';
 import {newBook} from '../course/library.mjs';
 import {initialTools,hasProofTool,requiredProofTools,unlocksAfter,proofUnlocks} from '../course/proof-unlocks.mjs';
-import {tolls,tollsFor,buyToll,canEnter,collectReward} from '../course/economy.mjs';
+import {gateReady,allTolls,tollsFor,buyToll,canEnter,collectReward} from '../course/economy.mjs';
 import {mathematicalRewardsAfter,recordAchievement,recordZFC,recoverAchievements} from '../course/achievements.mjs';
 
 const index=rows=>new Map(rows.flatMap(row=>[[row.id,row],[row.hash,row]]));
 const mode='survival';
+const tolls=allTolls.filter(g=>!g.shortcut||g.guidePurchase);
 
 export function planGuideRoute({library,catalog=[...library.byId.values()],rewards,solutions,order=[]}){
     const native=index(rewards),tasks=index(catalog);
@@ -29,9 +31,7 @@ export function planGuideRoute({library,catalog=[...library.byId.values()],rewar
         if(added.length)recordZFC(entries,id=>owns(id,entries));
         return added;
     }
-    // The book groups integer constructions with fractions now. Keep the
-    // established section priority for the notebook, and textbook group order
-    // within each section. Without a textbook order, keep source-line order.
+    // Use the same section order as the reader. Within a section, respect the supplied exercise order.
     const sectionRank=new Map(library.routeSections.map((s,i)=>[s.id,i]));
     const rank=new Map(order.map((line,i)=>[line,i]));
     const questions=[...library.byId.values()].sort((a,b)=>
@@ -69,20 +69,31 @@ export function planGuideRoute({library,catalog=[...library.byId.values()],rewar
             changed=false;
             const missing=missingTools(required,trial[0]);
             for(const gate of feesFor(entrances,missing)){
-                if(canEnter(trial,mode,gate)||trial[1]<gate.cost)continue;
+                // One purchase can supply the operation of another tool.
+                // Re-check against this trial before paying for an alternative.
+                if(!entrances.includes(gate)&&!missingTools(required,trial[0]).some(id=>provides(gate.grants,id)))continue;
+                if(canEnter(trial,mode,gate,tasks)||trial[1]<gate.cost)continue;
                 if(gate.requires&&missingTools([gate.requires],trial[0]).length)continue;
-                if(gate.after?.some(line=>!done.has(line)))continue;
+                if(!gateReady(gate,done,id=>owns(id,trial[0])))continue;
                 const balanceBefore=trial[1];
                 if(!buyToll(trial,mode,gate.id,native,tasks))continue;
                 const grants=grant(gate.grants,trial);
                 purchases.push({id:gate.id,title:gate.title,cost:gate.cost,requires:gate.requires,
-                    after:gate.after||[],grants,balanceBefore,balanceAfter:trial[1]});
+                    after:(gate.after||[]).filter(n=>done.has(n)),grants,balanceBefore,balanceAfter:trial[1]});
                 changed=true;
             }
         }while(changed);
-        if(missingTools(required,trial[0]).length||entrances.some(gate=>!canEnter(trial,mode,gate)))return null;
+        if(missingTools(required,trial[0]).length||entrances.some(gate=>!canEnter(trial,mode,gate,tasks)))return null;
         return {trial,purchases};
     }
+    // A return is a scheduling suggestion only. It does not replace or add
+    // proof dependencies and buys nothing on the reader's behalf.
+    const position=new Map(candidates.map(({question:q},i)=>[q.sourceLine,i]));
+    function start({question:q}){
+        const after=position.get(revisits.get(q.sourceLine)?.after);
+        return Math.max(position.get(q.sourceLine),(after??-1)+0.5);
+    }
+    if(order.length)candidates.sort((a,b)=>start(a)-start(b));
     const pending=new Set(candidates);
     while(pending.size){
         let next;
@@ -112,7 +123,7 @@ export function planGuideRoute({library,catalog=[...library.byId.values()],rewar
         question,sourceLine:question.sourceLine,
         prerequisites:prerequisites.filter(line=>!done.has(line)),
         tools:missingTools(required,wallet[0]),
-        gates:entrances.filter(gate=>!canEnter(wallet,mode,gate)).map(gate=>gate.id)
+        gates:entrances.filter(gate=>!canEnter(wallet,mode,gate,tasks)).map(gate=>gate.id)
     });
     const blocked=[...pending].map(missingAccess);
     // Diagnose the appendix against the same end-of-route wallet for every
@@ -121,7 +132,7 @@ export function planGuideRoute({library,catalog=[...library.byId.values()],rewar
         const candidate=requirements(question,solutions[question.sourceLine]);
         const access=missingAccess(candidate);
         const fees=[...feesFor(candidate.entrances,access.tools)]
-            .filter(gate=>!canEnter(wallet,mode,gate))
+            .filter(gate=>!canEnter(wallet,mode,gate,tasks))
             .map(gate=>({
                 id:gate.id,title:gate.title,cost:gate.cost,
                 entrance:candidate.entrances.includes(gate),

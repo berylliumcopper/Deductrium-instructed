@@ -95,8 +95,8 @@ try{
   await jump(37,'a>a');
   assert.equal(await input(third).inputValue(),'d a1 m');
   await third.locator('#target').getByText('分步提示',{exact:true}).click();
-  await third.locator('#hint-pane').getByText('恢复本题推演',{exact:true}).click();
-  await saved(third);
+  const draftControls=third.locator('#hint-pane button').filter({hasText:/暂存本题|恢复本题/});
+  assert.equal(await draftControls.count(),0);
   await third.locator('#hint-sheet .close').click();
   await third.locator('#page [data-question-id="2,2,4,4"]').click();
   await third.locator('[data-layer=tt]').click();await saved(third);
@@ -122,9 +122,16 @@ try{
   await third.locator('[data-layer=fs]').click();await saved(third);
   await third.reload();await saved(third);
   assert(!await third.locator('#hint-sheet').isVisible());
-  await third.locator('#open-index').click();
-  await third.locator('#search').fill('恒等推理宏');
-  await third.locator('#index-results [data-question-id=".i"]').click();
+  await write(third,'d a1 SearchDraft');
+  const search=third.locator('#search'), results=third.locator('#search-dialog');
+  await search.click();
+  await search.fill('恒等推理宏');
+  await results.locator('#search-tabs [data-search="questions"]').click();
+  assert.equal(await search.inputValue(),'恒等推理宏');
+  assert.equal(await input(third).inputValue(),'d a1 SearchDraft');
+  assert(await third.locator('#library-dialog').isHidden());
+  await results.locator('#question-results [data-question-id=".i"]').click();
+  assert(await results.isHidden());
   const action=third.locator('#target .primary');
   await action.filter({hasText:'支付'}).waitFor();
   await saved(third);await third.reload();await saved(third);
@@ -132,7 +139,7 @@ try{
   await action.click();await action.filter({hasText:'验证证明'}).waitFor();
   await saved(third);await third.reload();await saved(third);
   assert.equal(await action.textContent(),'验证证明');
-  assert.match(await third.locator('#wallet').textContent(),/：0 µg/);
+  assert.equal(await third.locator('#wallet').textContent(),'推理素 0 µg');
   // Keep a separate question draft, then rename its rule in the normal
   // survival-mode library. Neither arguments nor the learner's text are IDs.
   const desk=third.frameLocator('#engine');
@@ -141,12 +148,17 @@ try{
   for(const line of ['clear','d a1 $0 $1','m Seed','d Seed $0 $1','m SeedCopy','d Seed Seed b'])await run(line);
   await hints();
   await third.locator('#hint-pane textarea').fill('Seed');
-  await third.locator('#hint-pane').getByText('暂存本题推演',{exact:true}).click();
-  await saved(third);
   await third.locator('#hint-sheet .close').click();
+  await jump(38,'b>b');
   const recorded=(await stored()).book.drafts['.i'].proof;
   assert.equal(recorded.rows[0][1][0],'Seed');
   await run('clear');
+  const nav=desk.locator('#classic-sheets'),tabs=nav.getByRole('tab');
+  const copy=nav.getByRole('button',{name:'复制表'});
+  await run('entr');
+  await saved(third);
+  assert(await copy.isHidden(),'空表查看推导时没有可复制的内容');
+  await input(third).press('Escape');
   await desk.locator('#organize').click();
   const rename=desk.locator('#rename-item');
   assert(await rename.isVisible() && await rename.isDisabled());
@@ -164,11 +176,62 @@ try{
   assert.equal(JSON.parse(result.engine.current.fs)[4].SeedCopy[2][0][0],'Lemma');
   // Reuse the old name for an unrelated rule before replaying the draft.
   await run('d a1 X Y');await run('m Seed');
-  await hints();
-  await third.locator('#hint-pane').getByText('恢复本题推演',{exact:true}).click();
+  await third.evaluate(()=>location.hash='q-82');
+  await third.locator('#page .question-row.selected[data-question-id=".i"]').waitFor();
   await saved(third);
   const tables=(await stored()).engine.current.hsTable.classic;
   assert.deepEqual(tables.sheets[tables.index].rows,proof.rows);
+  // Simulate a pre-sheet question draft, including the extra blank tab
+  // older versions created on each visit. No personal save is involved.
+  async function loadDraftFixture(data){
+    await third.locator('#open-save').click();
+    await third.locator('#import-text').evaluate(el=>el.closest('details').open=true);
+    await paste(JSON.stringify(data));
+    await third.locator('#import-preview button').click();
+    await third.locator('#save-dialog').waitFor({state:'hidden'});
+    await saved(third);
+  }
+  const fixture=JSON.parse(backup),classic=fixture.engine.current.hsTable.classic;
+  const blank={name:'恢复的草稿',id:'old-recovery',rows:[],input:''};
+  const old={version:1,id:'2,2,4,4',zone:'',props:[],commandText:'   '};
+  classic.sheets[0].input='';
+  classic.sheets.push(blank);
+  classic.index=1;
+  fixture.book.drafts[old.id]=old;
+  await loadDraftFixture(fixture);
+  assert.deepEqual(await tabs.allTextContents(),['推理表 1']);
+  assert(await copy.isHidden());
+  await hints();
+  assert.equal(await draftControls.count(),0);
+  await third.locator('#hint-sheet .close').click();
+  for(let i=0;i<2;i++){
+    await jump(38,'b>b');await jump(37,'a>a');
+    assert.equal(await tabs.count(),1);
+    assert.doesNotMatch(await third.locator('#target').innerText(),/草稿/);
+  }
+  assert(!(await stored()).book.drafts[old.id]);
+  await write(third,'d a1 Unfinished');
+  assert(await copy.isVisible());
+  await write(third,'');
+  assert(await copy.isHidden());
+  await nav.getByRole('button',{name:'新建推理表'}).click();
+  await third.reload();await saved(third);
+  assert.equal(await tabs.count(),2,'手动新建的空表应保留');
+  // An old draft containing only an unfinished input must be rebound once.
+  old.commandText='d a1 A';
+  classic.index=0;
+  classic.sheets[1].input='d a1 keep';
+  await loadDraftFixture(fixture);
+  await jump(38,'b>b');
+  assert.equal(await input(third).inputValue(),old.commandText);
+  const once=await tabs.count();
+  assert.equal(once,3);
+  assert.equal((await stored()).book.drafts[old.id].proof.input,old.commandText);
+  await jump(37,'a>a');await jump(38,'b>b');
+  await third.reload();await saved(third);
+  assert.equal(await tabs.count(),once);
+  assert((await stored()).engine.current.hsTable.classic.sheets.some(s=>s.input==='d a1 keep'));
   assert.deepEqual(errors,[]);
+  console.log('空草稿、旧档空标签、手动新建表、未完成输入和重复切题通过');
   console.log('多页面、即时刷新、导入回滚、跨层草稿、攻略跳转、侧栏和收费题恢复通过');
 }finally{await browser?.close();server.close()}

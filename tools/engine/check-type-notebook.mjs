@@ -23,10 +23,23 @@ try{
         await page.getByRole('button',{name:'类型层',exact:true}).click();
         await frame.locator('#type-add').waitFor();
     };
+    const rpc=(action,params={})=>page.evaluate(message=>new Promise((resolve,reject)=>{
+        const requestId='notebook-test-'+message.action;
+        function receive({data}){
+            if(data?.requestId!==requestId)return;
+            window.removeEventListener('message',receive);
+            if(data.ok)resolve(data.value);else reject(Error(data.error));
+        }
+        window.addEventListener('message',receive);
+        document.querySelector('#engine').contentWindow.postMessage({source:'guided-book',requestId,...message},location.origin);
+    }),{action,...params});
     await openTypes();
-    const rows=frame.locator('#inhabit-list .wrapper');
+    const notebook=frame.locator('#inhabit-list');
+    const rows=notebook.locator('.wrapper');
     const visibleRows=rows.filter({visible:true});
-    const folder=frame.locator('#type-folder-select');
+    const folderNodes=notebook.locator('button.type-folder-node[data-folder-id][aria-expanded]');
+    const folder=name=>folderNodes.filter({hasText:name});
+    // Playwright locators follow proof order. Read positions separately to check the flex layout.
     const sources=list=>list.locator('.type-source').evaluateAll(all=>all.map(el=>el.value));
     const displayedSources=()=>visibleRows.evaluateAll(all=>all
         .map(row=>({top:row.getBoundingClientRect().top,source:row.querySelector('.type-source').value}))
@@ -165,73 +178,120 @@ try{
     assert.match(await bad.locator('.tt-row-feedback').textContent(),/检查失败.+/);
     await bad.locator('.tt-row-feedback span').last().dblclick();
     assert(await bad.locator('.type-source').isHidden(),'复制错误消息不能打开公式编辑器');
-    await add('unitExample : True');
+    const rootProof='unitExample : True';
+    await add(rootProof);
 
     const openFolders=()=>frame.getByRole('button',{name:'整理证明',exact:true}).click();
     const dialog=frame.getByRole('dialog',{name:'类型证明目录'});
     const button=name=>dialog.getByRole('button',{name,exact:true});
-    const files=dialog.getByRole('option');
+    const list=dialog.getByRole('listbox',{name:'证明行'});
+    const entries=list.getByRole('option');
+    const enterFolder=name=>list.getByRole('button').filter({hasText:name});
+    const propositions=folder('命题'),child=folder('子目录');
+    assert.equal(await frame.locator('#type-folder-select, #type-folder-up, #type-child-folders').count(),0);
     await openFolders();
     await dialog.getByRole('textbox',{name:'文件夹名称'}).fill('命题');
     await button('新建文件夹').click();
-    const entries=dialog.getByRole('listbox').getByRole('option');
     await entries.first().click();
     await entries.nth(1).click({modifiers:['Shift']});
-    await entries.first().dragTo(button('▸ 命题'));
-    await button('▸ 命题').click();
+    await entries.first().dragTo(enterFolder('命题'));
+    await enterFolder('命题').click();
     assert.equal(await entries.count(),2);
     await button('新证明默认存到这里').click();
     await entries.nth(1).dragTo(entries.first());
     assert.match(await entries.first().textContent(),/true : False/);
     await button('关闭').click();
-    assert.deepEqual(await sources(visibleRows),['unitExample : True']);
+    assert.equal(await propositions.getAttribute('aria-expanded'),'true');
+    assert(await propositions.evaluate(el=>el.hasAttribute('data-current')));
+    await propositions.click();
+    assert.equal(await propositions.getAttribute('aria-expanded'),'false');
+    assert.deepEqual(await sources(rows),[definition,'true : False',rootProof]);
+    assert.deepEqual(await sources(visibleRows),[rootProof]);
     assert.deepEqual(await visibleNumbers(),['3']);
     await visibleRows.first().locator('.tt-row-feedback.ok').waitFor();
-    await folder.selectOption({label:'命题'});
-    assert.deepEqual(await sources(visibleRows),[definition,'true : False']);
-    assert.deepEqual(await visibleNumbers(),['1','2']);
+
     const search=frame.locator('#type-search');
     const matchCount=frame.locator('#type-match-count');
-    await search.fill('unitExample');
+    const match=notebook.locator('.wrapper.type-match:visible');
+    await search.fill('unitExample :=');
     assert.equal(await matchCount.textContent(),'1/1');
-    await folder.selectOption({label:'全部证明'});
+    assert.equal(await propositions.getAttribute('aria-expanded'),'true');
+    assert.deepEqual(await sources(match),[definition]);
+    assert.deepEqual(await visibleNumbers(),['1','2','3']);
+    assert.deepEqual(await displayedSources(),['true : False',definition,rootProof]);
+    await search.fill('unitExample');
     assert.equal(await matchCount.textContent(),'1/2');
+    await frame.locator('#type-next').click();
+    assert.equal(await matchCount.textContent(),'2/2');
+    assert.deepEqual(await sources(match),[rootProof]);
     await search.fill('');
+    await propositions.click();
+    assert.equal(await propositions.getAttribute('aria-expanded'),'false');
+    assert.deepEqual(await visibleNumbers(),['3']);
+
+    // Legacy “全部证明” saves use the organizer's default destination for new rows.
+    const legacy=await rpc('snapshot');
+    assert.equal(legacy.current.ttFolders.destination,await propositions.getAttribute('data-folder-id'));
+    legacy.current.ttFolders.viewFolder=null;
+    delete legacy.current.ttFolders.expanded;
+    await rpc('restore',{state:legacy});
+    assert.equal(await propositions.getAttribute('aria-expanded'),'true');
+    await rows.nth(2).locator('.tt-row-feedback.ok').waitFor();
     await add('true : True');
-    await folder.selectOption({label:'命题'});
-    assert.deepEqual(await sources(visibleRows),[definition,'true : False','true : True']);
+    const proofOrder=[definition,'true : False',rootProof,'true : True'];
+    assert.deepEqual(await sources(visibleRows),proofOrder);
+    await propositions.click();
+    assert.deepEqual(await visibleNumbers(),['3']);
+    await propositions.click();
+    assert.equal(await propositions.getAttribute('aria-expanded'),'true');
     await openFolders();
     assert.equal(await entries.count(),3);
     await dialog.getByRole('textbox',{name:'文件夹名称'}).fill('子目录');
     await button('新建文件夹').click();
     await entries.first().click();
     await entries.first().press('Control+a');
-    assert.equal(await files.evaluateAll(all=>all.filter(el=>el.getAttribute('aria-selected')==='true').length),3);
+    assert.equal(await list.getByRole('option',{selected:true}).count(),3);
     await dialog.getByRole('combobox',{name:'目标文件夹'}).selectOption({label:'命题 / 子目录'});
     await button('移动所选').click();
     assert.equal(await entries.count(),0);
-    await button('▸ 子目录').click();
+    const childToggle=list.locator('.type-folder-row').filter({hasText:'子目录'}).locator('button[aria-expanded]');
+    await childToggle.click();
+    assert.equal(await childToggle.getAttribute('aria-expanded'),'true');
+    assert.equal(await entries.count(),3);
+    assert.match(await entries.first().textContent(),/true : False/);
+    await childToggle.click();
+    assert.equal(await childToggle.getAttribute('aria-expanded'),'false');
+    assert.equal(await entries.count(),0);
+    await enterFolder('子目录').click();
     await entries.last().click();await page.keyboard.press('Control+x');
     await button('命题').click();await page.keyboard.press('Control+v');
     assert.equal(await entries.count(),1);
     await entries.first().click();await page.keyboard.press('Control+x');
-    await button('▸ 子目录').click();await page.keyboard.press('Control+v');
+    await enterFolder('子目录').click();await page.keyboard.press('Control+v');
     assert.equal(await entries.count(),3);
-    await button('在工作区打开').click();
-    assert.deepEqual(await sources(visibleRows),[definition,'true : False','true : True']);
+    assert.equal(await button('在工作区打开').count(),0);
+    await button('关闭').click();
+    assert.equal(await child.getAttribute('aria-expanded'),'false');
+    assert(await propositions.evaluate(el=>el.hasAttribute('data-current')));
+    await child.click();
+    assert.equal(await propositions.getAttribute('aria-expanded'),'true');
+    assert.equal(await child.getAttribute('aria-expanded'),'true');
+    assert.deepEqual(await sources(visibleRows),proofOrder);
     await add('unitExample');
     await visibleRows.last().locator('.tt-row-feedback.ok').waitFor();
     await page.waitForFunction(()=>document.querySelector('#sync')?.textContent==='已保存到本机');
     await page.reload();await openTypes();
-    assert.deepEqual(await sources(visibleRows),[definition,'true : False','true : True','unitExample']);
-    const folderDisplayOrder=await displayedSources();
-    assert.equal(folderDisplayOrder[0],'true : False');
-    const targetButton='.inhabitat-modify[data-row-number="2"]';
-    const numberedTarget=visibleRows.locator(targetButton);
-    const targetRow=visibleRows.filter({has:frame.locator(targetButton)});
+    assert.equal(await propositions.getAttribute('aria-expanded'),'true');
+    assert.equal(await child.getAttribute('aria-expanded'),'true');
+    assert.deepEqual(await sources(visibleRows),[...proofOrder,'unitExample']);
+    const folderDisplayOrder=['true : False',definition,'true : True','unitExample',rootProof];
+    assert.deepEqual(await displayedSources(),folderDisplayOrder);
+    const targetRow=notebook.locator('.wrapper:visible:has(.inhabitat-modify[data-row-number="2"])');
+    const numberedTarget=targetRow.locator('.inhabitat-modify');
     const draft=visibleRows.locator('.type-source:focus');
     await numberedTarget.click();
     await draft.waitFor();
+    assert.deepEqual(await sources(rows),[definition,'','true : False',rootProof,'true : True','unitExample']);
     assert.deepEqual(await displayedSources(),['',...folderDisplayOrder]);
     await draft.press('Escape');
     assert.deepEqual(await displayedSources(),folderDisplayOrder);
@@ -250,37 +310,30 @@ try{
     await insertedRow.locator('.tt-row-feedback.ok').waitFor();
     await openFolders();
     assert.match(await entries.first().textContent(),/\(unitExample\) : True/);
-    assert.deepEqual(await sources(rows),[definition,insertedDependency,'true : False','unitExample : True','true : True','unitExample']);
+    const insertedOrder=[definition,insertedDependency,'true : False',rootProof,'true : True','unitExample'];
+    assert.deepEqual(await sources(rows),insertedOrder);
     await button('解散文件夹').click();
     assert.equal(await entries.count(),5);
-    assert.match(await dialog.textContent(),/新证明的默认目录/);
+    assert(await button('新证明默认存到这里').isHidden());
+    assert(await propositions.evaluate(el=>el.hasAttribute('data-current')));
     await button('关闭').click();
-    assert.deepEqual(await visibleNumbers(),['1','2','3','5','6']);
+    assert.equal(await child.count(),0);
+    assert.deepEqual(await sources(visibleRows),insertedOrder);
+    assert.deepEqual(await visibleNumbers(),['1','2','3','4','5','6']);
+    await propositions.click();
+    assert.deepEqual(await visibleNumbers(),['4']);
+    await rows.nth(3).locator('.tt-row-feedback.ok').waitFor();
 
     // Start with just the rules needed for ftr. Exercise the background checker, then edit the same rows inline.
     const ftr='ftr:=ind_nat (Lx:nat.U) True (Lx:nat.Ly:U.True->y)';
-    await page.evaluate(async ftr=>{
-        async function rpc(action,params={}){
-            const requestId='notebook-test-'+action;
-            return new Promise((resolve,reject)=>{
-                function receive({data}){
-                    if(data?.requestId!==requestId)return;
-                    window.removeEventListener('message',receive);
-                    if(data.ok)resolve(data.value);else reject(Error(data.error));
-                }
-                window.addEventListener('message',receive);
-                document.querySelector('#engine').contentWindow.postMessage({source:'guided-book',requestId,action,...params},location.origin);
-            });
-        }
-        const state=await rpc('snapshot');
-        state.current.global[0].push('ttNat','ttindnat','ttsimplFn');
-        state.current.tt=JSON.stringify(['beforeExample:=true','true : True',ftr,'ftr 2']);
-        delete state.current.ttFolders;
-        state.current.layer='tt';
-        await rpc('restore',{state});
-    },ftr);
+    const state=await rpc('snapshot');
+    state.current.global[0].push('ttNat','ttindnat','ttsimplFn');
+    state.current.tt=JSON.stringify(['beforeExample:=true','true : True',ftr,'ftr 2']);
+    delete state.current.ttFolders;
+    state.current.layer='tt';
+    await rpc('restore',{state});
     assert.deepEqual(await sources(visibleRows),['beforeExample:=true','true : True',ftr,'ftr 2']);
-    await folder.selectOption({label:'全部证明'});
+    assert.equal(await folderNodes.count(),0);
     const ok=i=>rows.nth(i).locator('.tt-row-feedback.ok').waitFor();
     const edit=async(i,value)=>{
         await rows.nth(i).locator('.inhabitat-div').click();
@@ -302,15 +355,17 @@ try{
     await openFolders();
     await dialog.getByRole('textbox',{name:'文件夹名称'}).fill('自然数');
     await button('新建文件夹').click();
-    await entries.nth(3).dragTo(button('▸ 自然数'));
+    await entries.nth(3).dragTo(enterFolder('自然数'));
     await button('关闭').click();
-    await folder.selectOption({label:'根目录'});
+    const naturals=folder('自然数');
+    assert.equal(await naturals.getAttribute('aria-expanded'),'false');
     assert(await rows.nth(3).isHidden());
     await rows.nth(4).locator('.tt-row-feedback.ok').waitFor();
     const duplicate=await add(ftr);
     assert.match(await duplicate.locator('.tt-row-feedback').textContent(),/ftr的定义重复/);
     await duplicate.getByRole('button',{name:'查看已有定义'}).click();
+    assert.equal(await naturals.getAttribute('aria-expanded'),'true');
     assert(await rows.nth(3).locator('.type-expand').evaluate(button=>button===document.activeElement));
-    assert.deepEqual(await visibleNumbers(),['4']);
+    assert.deepEqual(await visibleNumbers(),['1','2','3','4','5','6']);
     console.log('通过教材入口验证了行内编辑和报错、目录浏览与搜索、多选归档、刷新恢复、全局证明依赖顺序及跨目录跳转。');
 }finally{await browser.close()}

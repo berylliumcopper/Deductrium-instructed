@@ -25,6 +25,7 @@ export function validateTable(saved){
     const {sheets,index}=saved.classic;
     if(!Array.isArray(sheets)||!Number.isInteger(index)||!sheets[index]||
       !sheets.every(s=>typeof s?.id==='string'&&typeof s.name==='string'&&typeof s.input==='string'&&
+        (s.originalCommands===undefined||typeof s.originalCommands==='string')&&
         Array.isArray(s.rows)&&s.rows.every(r=>Array.isArray(r)&&typeof r[0]==='string'&&(r[1]===null||
           Array.isArray(r[1])&&typeof r[1][0]==='string'&&Array.isArray(r[1][1])&&Array.isArray(r[1][2])))))
       throw Error('推理表存档格式错误。');

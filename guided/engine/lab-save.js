@@ -149,8 +149,9 @@ export function validateWorkspace(record,key,validate,inactive=false){
     if(table)requireRecord(!['workspaces','labTables','labSystems','metaMacros','legacyTail','literalTypes'].some(k=>Object.hasOwn(table,k)));
     if(key.startsWith('extensionality:'))requireRecord(record.mode==='survival');
     if(record.ttFolders!=null){
-        const {folders,rows,ranks}=record.ttFolders;
+        const {folders,rows,ranks,expanded}=record.ttFolders;
         requireRecord(Array.isArray(folders)&&folders.every(f=>f&&strings([f.id,f.name,f.parent]))&&
+            (expanded===undefined||strings(expanded))&&
             Array.isArray(rows)&&rows.length===JSON.parse(record.tt).length&&rows.every(v=>v===null||typeof v==='string')&&
             (ranks===undefined||Array.isArray(ranks)&&ranks.length===rows.length&&ranks.every(v=>v===null||Number.isSafeInteger(v))));
     }

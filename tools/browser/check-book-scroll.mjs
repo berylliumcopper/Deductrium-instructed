@@ -32,12 +32,14 @@ export async function checkBookScroll(browser, base) {
 
       await checkEnd('#book', '.page-end button');
       await page.locator('#open-index').click();
-      await page.getByRole('button', {name:'难点索引', exact:true}).click();
-      await checkEnd('#library-dialog', '#index-results > :last-child');
+      await checkEnd('#library-dialog', '#index-results > :last-child > summary');
       await page.locator('#library-dialog .close').click();
-      await page.locator('#wallet').click();
-      await checkEnd('#unlock-sheet', '#unlock-routes > details > summary');
-      await page.locator('#unlock-sheet .close').click();
+      await page.locator('#search').click();
+      await page.locator('#search-tabs [data-search="hints"]').click();
+      await checkEnd('#search-dialog', '#question-results > :last-child');
+      await page.locator('#search-tabs [data-search="routes"]').click();
+      await checkEnd('#search-dialog', '#unlock-routes > details > summary');
+      await page.locator('#search-dialog .close').click();
       if (viewport.width <= 740) await page.locator('#mobile-pane').click();
       await page.locator('#target').getByRole('button', {name:'分步提示', exact:true}).click();
       await checkEnd('#hint-sheet', '#hint-pane > :last-child');

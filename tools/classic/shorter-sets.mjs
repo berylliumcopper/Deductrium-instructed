@@ -1,10 +1,11 @@
 // Short routes that use earlier exercises and earned theorem packs.
 // The caller checks each command against the listed permissions.
+import {universalConjunction} from './early-quantifiers.mjs';
+
 const sheet=(title,why,commands,groups)=>({title,why,commands,...(groups?{groups}:{})});
 const group=(start,title,why)=>({start,title,why});
 const d=s=>s.split(';').map(step=>'d '+step);
 const logic={
-    210:['用消双重否定接上后件','已知 A→¬¬B。把 .ne 给出的 ¬¬B→B 接在后面，前件 A 保持不动。','.ne $1;.t 0 1'],
     221:['交换两个前件','把交换前件的规则 .cs 用 > 写成一条蕴含式。前件给出 A→(B→C)，后件就是 B→(A→C)。','>.cs $0 $1 $2'],
     237:['从正向蕴含得到逆否命题','以 $0→$1 为假设，用 <.a30 对这条假设做一次分离，最后把假设和结论一起录下。','<.a30 0'],
     241:['把逆否关系写成公式','这里要的是整条蕴含式。.a30 已经把前提写在了箭头左边，依次填入原命题和它的后件。','.a30 $0 $1'],
@@ -13,6 +14,8 @@ const logic={
     260:['把矛盾的一半留在前件','先把 .m 的最后一个前提 ¬A 移到箭头左边。在假设 A 下，就能得到 ¬A→B。','>.m 0 $1'],
     262:['合并重复的前件','用 .i 取得 A→A。它和假设 A→(A→B) 有相同的前件 A，交给 cmp 就能得到 A→B。','.i $0;cmp 0 1'],
     264:['把两个冲突的前提都移入公式','对 .m 连用两次演绎元定理。先移入 ¬a，再移入 a，结论 b 仍在最右端。','>>.m a b'],
+    392:['分别替换元素和集合','把元素的等式放在前，集合的等式放在后。规则 .=r@ 同时替换两处，得到两个成员断言的互推。','.=r@ 0 1'],
+    385:['把等式的两端交换','假设 $0=$1，把这一行交给一阶逻辑定理包的 .=s。录制时保留假设，就得到以等式为条件的规则。','.=s 0'],
     682:['同时替换蕴含两端','两条假设分别保证前件、后件的真值不变。.<>r> 把这两组等价合成整个蕴含式的等价。','.<>r> 0 1'],
     684:['在互推式中同时替换两项','把两个互推式看作左右两项的替换依据。用 .<>r<> 把它们放回中间的 ↔ 两侧。','.<>r<> 0 1'],
     687:['替换合取的两项','把第一个等价式交给左项，第二个交给右项。.<>r& 得到两种合取写法的等价。','.<>r& 0 1'],
@@ -20,7 +23,6 @@ const logic={
     371:['分别概括互推的两个方向','先在 ∀ 下用 .<>1 和 .<>2 分别取出蕴含，再用 a5 把 ∀ 分给蕴含两端。最后用 c.<> 合并两个方向，保留共同前件。','v.<>1 $2 $0 $1;v.<>2 $2 $0 $1;<a5 0;<a5 1;c<a5 2;c<a5 3;c.<> 4 5'],
     390:['把无关的析取项移出存在量词','先完成量词对偶，取得一阶定理包。.E|nf 的第三个参数不含自由的 $0，所以选哪个见证都不会影响这一项。','.E|nf $0 $1 #nf($2,$0)'],
     391:['把无关的合取项移出全称量词','一阶定理包里的 .V&nf 正好处理这种合取。#nf 保证右项不随 $0 变化，移出去后只需对左项作全称断言。','.V&nf $0 $1 #nf($2,$0)'],
-    398:['把无关的析取项移出全称量词','右项的真假与 $0 无关。它为真时两端都成立，为假时两端都要求每个 $0 满足左项。用 .V|nf 写下这个等价。','.V|nf $0 $1 #nf($2,$0)'],
     403:['从内层开始改名','先用 v.Ecn<> 在 ∀x 下把 y 改成 n。.<>rV 把这个逐点等价提升成两个全称命题的等价。此时再把外层的 x 改成 m，用 .<>t 串联两次改名。','v.Ecn<> x y f(x)=g(y) n;.<>rV 0;.Vcn<> x (En:f(x)=g(n)) m;.<>t 1 2'],
     443:['将外延公理的前件写成互推','d<>1 给出展开互推的方向。用 a5 让整条逐点等价推出公理的前件，再接上 aExt。','aExt;vvvd<>1 x y z z@x z@y;vv<a5 1;vv.t 2 0'],
     463:['用 x 容纳所有公共元素','若 z 同时属于 x 和 y，就一定属于 x。以 x 为容器给出存在见证，最后在两个全称量词下用 vv.filter 得到唯一的交集。','vvv>.&1 x y z z@x z@y;vv.Erp x y (Vz:(((z@x)&(z@y))>(z@a))) a x;vvmp 1 0;vv.filter 2'],
@@ -30,6 +32,24 @@ const logic={
 };
 
 const bool=(name,formula,title,why)=>sheet(title,why,['mcpt '+formula+' '+name]);
+function universalDisjunction(){
+    const x='$0',p='$1',b='#nf($2,$0)';
+    const h=`(V${x}:(${p}|${b}))`, allP=`(V${x}:${p})`;
+    return sheet('把无关的析取项移出全称量词',
+        '记 P 为 $1，B 为 #nf($2,$0)。B 不含自由的 $0，因此 a6 可以把 B 和 ~B 分别概括。',d([
+            `v>.|s ${x} ${p} ${b}`, `vd| ${x} ${b} ${p}`, 'v<.<>1 1', 'v.t 0 2',
+            '<a5 3', 'c<a5 4', `a6 ~${b} ${x}`, `<a1 6 ${h}`, 'c.t 7 5',
+            `d| ${b} ${allP}`, '<.<>2 9', '.t 8 10', `>.|s ${b} ${allP}`, '.t 11 12',
+            `>v.|1 ${x} ${p} ${b}`, `>v.|2 ${x} ${b} ${p}`, `a6 ${b} ${x}`, '.t 16 15', '.|m 14 17',
+            '.<> 13 18',
+        ].join(';')),[
+        group(0,'在全称量词内把析取改成蕴含','先把 P∨B 交换成 B∨P，再用 d| 的正向定义得到 ¬B→P。四行都在 ∀ 下进行。'),
+        group(4,'把与变量无关的否定提出量词','记 H 为 ∀x(P∨B)。两次用 a5 得到 H→(∀x¬B→∀xP)。用 a6 从 ¬B 取得 ∀x¬B，于是得到 H→(¬B→∀xP)。'),
+        group(9,'将蕴含写回题面的析取','用 d| 的反向定义把 ¬B→∀xP 写成 B∨∀xP，再交换两项，得到正向箭头。'),
+        group(14,'按析取的两个分支证明反向','从 ∀xP 可逐点引入 P∨B。从 B 出发先用 a6 得 ∀xB，再逐点引入同一析取。用 .|m 合并两支，最后把正反箭头合成互推。'),
+    ]);
+}
+
 function setIdentity(line,last){
     const diff=line===519,name=diff?'bookDiffUnion':'joinMeet';
     const prep=bool(name,diff?'($c&~($a|$b))<>(($c&~$a)&($c&~$b))':'(($a&$b)|$c)<>(($a|$c)&($b|$c))',
@@ -52,8 +72,31 @@ function setIdentity(line,last){
 
 export function shorterSets(line,parts,tools,requires,source){
     const last=parts.at(-1),add=(...names)=>names.forEach(t=>tools.add(t));
+    if(line===431){
+        tools.clear();
+        add('.prop','1st');
+        return [sheet('用原变量依次实例化', '令 x=$0、y=$1、P=$2。第一次用 x 自身取实例，得到 ∀y P。再用 y 自身取实例，得到 P。两次代入都保留了 P 中变量的名字。',d(
+            'a4 $0 (V$1:$2) $0;a4 $1 $2 $1;.t 0 1'
+        ))];
+    }
+    if(line===432){
+        tools.clear();
+        add('.prop','1st','mcvt');
+        return [sheet('先在目标的量词次序下取实例', '记 H 为 ∀x∀y P。先在 ∀y∀x 下写出 H→∀y P 和 ∀y P→P，再用 a5 和 a6 把 H 提到两个量词外。',d(
+            'vva4 $1 $0 $0 (V$1:$2) $0;vva4 $1 $0 $1 $2 $1;vv.t 0 1;va5 $1 $0 (V$0:V$1:$2) $2;vmp 3 2;va6 $1 (V$0:V$1:$2) $0;v.t 5 4;a5 $1 (V$0:V$1:$2) (V$0:$2);mp 7 6;a6 (V$0:V$1:$2) $1;.t 9 8'
+        ),[
+            group(0,'按原前件的次序去量词','两次 a4 先消去 H 原来的外层 x，再消去内层 y。两条箭头都放在目标次序 ∀y∀x 下，所以可以在同一对量词下接起来。'),
+            group(3,'把 H 提出内层的 ∀x','a5 先给出 ∀x H→∀x P。H 里的 x 已被绑定，a6 给出 H→∀x H。把这两条箭头在 ∀y 下接起来。'),
+            group(7,'把 H 提出外层的 ∀y','用 a5 得 ∀y H→∀y∀x P。H 里的 y 也已被绑定，a6 给出 H→∀y H，接起来就是目标。'),
+        ])];
+    }
+    if(line===437){
+        tools.clear();
+        add('.prop','1st','andor','hyp','iff','macro','mct','neg');
+        return universalConjunction();
+    }
     if(line===1732){
-        requires.add(344);
+        // This sheet is included in full. Sharing its name does not require solving the universal-set exercise.
         add('mcpt');
         const cut=bool('bookCut','($p>$q)>(($r<>($q&$p))>($r<>$p))','先看一个元素会不会被漏掉',
             '用 P 表示筛选条件，Q 表示元素在容器里，R 表示元素在筛出的集合里。若 P 已保证 Q，那么 R↔(Q∧P) 就等价于 R↔P。让 mcpt 处理这一步，量词和见证留到下一表。');
@@ -89,6 +132,12 @@ export function shorterSets(line,parts,tools,requires,source){
         if(line===460)lines.push(...d('dE! y #w (Vz:~(z@y));<<.<>1 12 11;.&1 13'));
         return [source[470][0],zero,sheet('用永远不成立的条件筛选','没有对象能满足 z≠z，所以任意集合 b 都容得下全部解。p6 用 .filter 得到唯一集合。利用自反性和刚才的命题等价，把成员条件改成没有元素，再用 guide470 将改写送进 ∃!。'+(line===460?'最后只取存在性。':''),lines)];
     }
+    if(line===398){
+        tools.clear();
+        requires.clear();
+        add('.prop','1st','andor','mct','mcvt','mdt','midt');
+        return [universalDisjunction()];
+    }
     if(logic[line]){
         const [title,why,proof]=logic[line];
         const hyp=last.commands.filter(c=>c.startsWith('hyp '));
@@ -98,7 +147,7 @@ export function shorterSets(line,parts,tools,requires,source){
         if([237,371,403,443,567].includes(line))add('midt');
         if([371,403,443,567].includes(line))add('mcvt','mct');
         if([371,403].includes(line))add('mvt','mdt');
-        if([390,391,398].includes(line))add('.1st');
+        if([385,390,391,392].includes(line))add('.1st');
         if(line===463||line===666)add('.filter');
         if(line===666)add('.zfc');
         if(line===557)requires.add(555);

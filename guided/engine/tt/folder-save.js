@@ -18,7 +18,7 @@ export function writeTypeFolders(global,saved,tt){
         if(ranks.some(Number.isSafeInteger))lines.push([text,assigned,ranks]);
         else if(assigned.some(Boolean))lines.push([text,assigned]);
     }
-    const bytes=new TextEncoder().encode(JSON.stringify({folders:saved.folders,destination:saved.destination,viewFolder:saved.viewFolder,lines}));
+    const bytes=new TextEncoder().encode(JSON.stringify({folders:saved.folders,destination:saved.destination,viewFolder:saved.viewFolder,expanded:saved.expanded,lines}));
     let binary='';
     for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
     return [[...global[0].filter(s=>!s.startsWith(prefix)),prefix+btoa(binary)],...global.slice(1)];
@@ -28,7 +28,7 @@ export function readTypeFolders(entries,tt){
     if(i<0)return;
     const payload=entries.splice(i,1)[0].slice(prefix.length);
     const bytes=Uint8Array.from(atob(payload),c=>c.charCodeAt(0));
-    const {folders,destination,viewFolder,lines}=JSON.parse(new TextDecoder().decode(bytes));
+    const {folders,destination,viewFolder,expanded,lines}=JSON.parse(new TextDecoder().decode(bytes));
     if(!Array.isArray(folders)||!Array.isArray(lines))throw Error('类型证明目录损坏。');
     const terms=JSON.parse(tt),index=occurrences(terms);
     const rows=terms.map(()=>null);
@@ -44,6 +44,11 @@ export function readTypeFolders(entries,tt){
         });
     }
     const metadata={folders,rows};
+    if(Array.isArray(expanded)){
+        const ids=new Set(folders.map(f=>f?.id));
+        const open=[...new Set(expanded.filter(id=>typeof id==='string'&&ids.has(id)))];
+        if(open.length)metadata.expanded=open;
+    }
     if(viewFolder===null||(typeof viewFolder==='string'&&folders.some(f=>f?.id===viewFolder)))metadata.viewFolder=viewFolder;
     if(typeof destination==='string'&&folders.some(f=>f?.id===destination))metadata.destination=destination;
     if(ranks.some(Number.isSafeInteger))metadata.ranks=ranks;
