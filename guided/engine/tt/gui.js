@@ -9,6 +9,19 @@ import {NotebookFoldersView} from "./notebook-folders-view.js";
 import {attachTypeInputHighlight,attachRowEditor, colorUnlockedRules, describeRow} from "./row-editor.js";
 import {TypeRowPreviews} from "./row-previews.js";
 import { initTypeSystem } from "./initial.js";
+function addTimeoutShortcut(host) {
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.className = "edit-timeout";
+    edit.textContent = "修改超时";
+    edit.onclick = () => window.dispatchEvent(new CustomEvent("guided-edit-timeout"));
+    host.append(edit);
+}
+function showTacticError(reason) {
+    const host = document.getElementById("tactic-errmsg");
+    host.textContent = String(reason);
+    if (host.textContent.includes(TR("类型推断超时"))) addTimeoutShortcut(host);
+}
 const parser = new ASTParser;
 const constructors = new Set();
 const destructors = new Set();
@@ -143,9 +156,6 @@ export class TTGui {
                 ev.preventDefault();
                 document.getElementById("tactic-begin").click();
             }
-        });
-        document.getElementById('timeSelect').addEventListener('change', function () {
-            Core.timeout = Number(this.value) * 1000;
         });
         const remove = (all) => {
             if (this.mode.length === 1 || all) {
@@ -881,6 +891,7 @@ export class TTGui {
     }
     markRowPending(input) {
         input.verifiedAst = null;
+        input.parentElement.classList.remove("timed-out");
         input.parentElement.classList.add("pending");
         this.rowPreviews.pending(input);
         this.onNotebookRow?.(input, "pending");
@@ -890,12 +901,12 @@ export class TTGui {
         wrapper.classList.remove("pending");
         wrapper.classList.toggle("error", status === "error");
         wrapper.classList.toggle("infering", status === "incomplete");
-        const timedOut = Boolean(detail?.includes("超时"));
+        const timedOut = status === "error" && detail === TR("类型推断超时");
         wrapper.classList.toggle("timed-out", timedOut);
-        if (timedOut) document.getElementById("timeout").classList.remove("hide");
         this.onNotebookRow?.(input, timedOut ? "timeout" : status);
         const row = this.rowPreviews.rows.get(wrapper);
         describeRow(row.feedback, status, detail || (inferred ? "类型　" + parser.stringify(inferred) : ""));
+        if (timedOut) addTimeoutShortcut(row.feedback);
         if (!input.matches(":focus")) {
             row.preview.classList.remove("hide");
             input.classList.add("hide");
@@ -964,9 +975,6 @@ export class TTGui {
         div.classList.add("hide");
         const checkInput = ev => {
             if (this.editingRow === input && !ev.batch) return;
-            if (Core.timeoutOccured) {
-                document.getElementById("timeout").classList.remove("hide");
-            }
             // Multiple commits can share one focus session after expanding.
             const updateDefs = ev.updateDefs || input.checkedSource?.includes(":=");
             if (!ev.batch) this.onStateChange();
@@ -1342,7 +1350,7 @@ export class TTGui {
                 if (typeof e === "object") {
                     e = TR("当前策略因未知表达式错误执行失败");
                 }
-                document.getElementById("tactic-errmsg").innerText = e;
+                showTacticError(e);
             }
             let astShow;
             try {
@@ -1351,7 +1359,7 @@ export class TTGui {
                 // this.core.checkType(astShow, [], false);
             }
             catch (e) {
-                document.getElementById("tactic-errmsg").innerText = e;
+                showTacticError(e);
             }
             assist.markTargets();
             hint.appendChild(this.ast2HTML("", astShow, [], assist.goal.map(g => [g.ast.name, g.type, 0]), this.getInhabitatArray().length));
@@ -1370,6 +1378,9 @@ export class TTGui {
         this.rowPreviews.dispose();
         this.ruleShelf.dispose();
         clearTimeout(this.mouseoutTimeout);
+    }
+    unlockBuiltinTypes() {
+        for(const rule of allrules)this.unlockedTypes.add(rule.id);
     }
     unlock(str, update) {
         this.unlockedTypes.add(str);

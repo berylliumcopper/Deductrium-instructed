@@ -489,13 +489,11 @@
       },
       {
         "title": "把「有这样的输入」写成一位布尔数",
-        "why": "LEM 给出两种证据：确实有输入（经过命题截断），或者任何这样的输入都会矛盾。只需用 1b 或 0b 记录哪一种成立。当已有一个具体输入时，这一位必为 1b。能排除所有输入时，它必为 0b。",
+        "why": "对类型 a 使用 LEM，得到 [[a]] 或它的否定。bkDecBit 把两种情形分别记成 1b 和 0b。给定 x:a，若出现右支，用 [x] 就能推出矛盾，所以这一位一定是 1b。",
         "commands": [
-          "bkVoid := La:U.Lh:a->False.guideFromTrunc a False guideEmptyProp h",
           "bkDecBit := La:U.ind_Sum (Lt:a+(not a).Bool) (Lx:a.1b) (Lh:not a.0b)",
           "bkFlag := La:U.bkDecBit [[a]] (LEM a)",
           "bkFlagYes := La:U.Lx:a.ind_Sum (Lt:[[a]]+(not [[a]]).bkDecBit [[a]] t=1b) (Lu:[[a]].rfl) (Lh:not [[a]].ind_False (Le:False.0b=1b) (h [x])) (LEM a)",
-          "bkFlagNo := La:U.Lh:a->False.ind_Sum (Lt:[[a]]+(not [[a]]).bkDecBit [[a]] t=0b) (Lu:[[a]].ind_False (Le:False.1b=0b) (bkVoid a h u)) (Ln:not [[a]].rfl) (LEM a)",
           "guideApart := Lp:0b=1b.trans (ind_Bool (Lb:Bool.U) True False) p true"
         ]
       },
@@ -573,19 +571,20 @@
       },
       {
         "title": "用一行布尔值记录一个自然数",
-        "why": "bkNatPoint n 只在第 n 列取 1b。若两行相同，在第 y 列求值，便能由 bkFlagHit 取出 x=y 的截断证据。guideNatSet 说明自然数间的等式是命题，bkTakeProp 因而能还原这条等式。",
+        "why": "bkNatPoint n 只在第 n 列取 1b。若两行相同，在第 y 列求值，便能由 bkFlagHit 取出 x=y 的截断证据。guideNatSet 说明自然数间的等式是命题，untruncProp 因而能还原这条等式。",
         "commands": [
           "bkFlagHit := La:U.ind_Sum (Lt:[[a]]+(not [[a]]).bkDecBit [[a]] t=1b->[[a]]) (Lu:[[a]].Lp:1b=1b.u) (Lh:not [[a]].Lp:0b=1b.ind_False (Le:False.[[a]]) (guideApart p)) (LEM a)",
-          "bkTakeProp := La:U.Lh:isProp a.guideFromTrunc a a h (Lx:a.x)",
+          "untruncProp := La:U.Lp:isProp a.guideFromTrunc a a p (Lx:a.x)",
           "bkNatPoint := Ln:nat.Lm:nat.bkFlag (n=m)",
-          "bkNatSeparate := Lx:nat.Ly:nat.Lp:bkNatPoint x=bkNatPoint y.bkTakeProp (x=y) (guideNatSet x y) (bkFlagHit (x=y) (compeq (ap (Lh:nat->Bool.h y) p) (bkFlagYes (y=y) (refl y))))"
+          "bkNatSeparate := Lx:nat.Ly:nat.Lp:bkNatPoint x=bkNatPoint y.untruncProp (x=y) (guideNatSet x y) (bkFlagHit (x=y) (compeq (ap (Lh:nat->Bool.h y) p) (bkFlagYes (y=y) (refl y))))"
         ]
       },
       {
-        "title": "把待比较的两条路径放到同一个纯命题里",
-        "why": "固定起点 x，给每个终点 y 安排一个比较类型 C(y)。在 C(x) 取 d，沿 p:x=y 传输 d 得 p 的编码。若解码能把起点处的 d 送回自反，路径归纳就说明解码编码得到原路径。C(y) 是命题时，p 和 q 的编码必然相等，解码即得 p=q。",
+        "title": "为什么比较编码就能比较路径",
+        "why": "从 u:c x 出发，沿 p:x=y 传输便得到 p 的编码。decodeAlong 对 p 归纳，用 h 证明解码后得到原路径。现在取同端点的 p、q。由 k y，两个编码在 c y 中相等。对这条等式应用 dec y，再在两端分别倒用和正用 decodeAlong，便得到 p=q。",
         "commands": [
-          "guideCodeSet := La:U.Lx:a.Lc:a->U.Ldec:Py:a,c y->x=y.Lu:c x.Lh:dec x u=refl x.Lk:Py:a,isProp(c y).Ly:a.Lp:x=y.Lq:x=y.(inveq (ind_eq x (Lt:a.Ls:x=t.dec t (trans c s u)=s) h y p))*(ap (dec y) (k y (trans c p u) (trans c q u)))*(ind_eq x (Lt:a.Ls:x=t.dec t (trans c s u)=s) h y q)"
+          "decodeAlong := La:U.Lx:a.Lc:a->U.Ldec:Py:a,c y->x=y.Lu:c x.Lh:dec x u=refl x.ind_eq x (Lt:a.Ls:x=t.dec t (trans c s u)=s) h",
+          "guideCodeSet := La:U.Lx:a.Lc:a->U.Ldec:Py:a,c y->x=y.Lu:c x.Lh:dec x u=refl x.Lk:Py:a,isProp(c y).Ly:a.Lp:x=y.Lq:x=y.(inveq (decodeAlong a x c dec u h y p))*(ap (dec y) (k y (trans c p u) (trans c q u)))*(decodeAlong a x c dec u h y q)"
         ]
       },
       {
@@ -661,7 +660,7 @@
         "title": "未标记的点可以沿 g 退回去",
         "why": "如果 x 没有前驱，零步行程就会给它标上 1b，所以 bkNotOrigin 能排除“没有前驱”。有了前驱 y，bkDecodeAt 用 v(g y)=y 推出 g(v x)=x。目标是集合 A 中的等式，属于命题，bkStable 用排中律消去双重否定时只需还原这条等式。",
         "commands": [
-          "bkStable := La:U.Lp:isProp a.Ln:(a->False)->False.ind_Sum (Lt:[[a]]+(not [[a]]).a) (bkTakeProp a p) (Lz:not [[a]].ind_False (Le:False.a) (n (Lx:a.z [x]))) (LEM a)",
+          "bkStable := La:U.Lp:isProp a.Ln:(a->False)->False.ind_Sum (Lt:[[a]]+(not [[a]]).a) (untruncProp a p) (Lz:not [[a]].ind_False (Le:False.a) (n (Lx:a.z [x]))) (LEM a)",
           "bkNotOrigin := La:U.Ls:a->a.Lp:a->U.Lx:a.Lt:bkMark a s p x=0b.Lh:p x.guideApart (compeq (inveq t) (bkFlagYes (bkReach a s p x) (bkInitial a s p x h)))",
           "bkDecodeAt := La:U.Lb:U.Lg:b->a.Lv:a->b.Lw:Py:b,v(g y)=y.Lx:a.Lu:permGraph b a g x.compeq (inveq (ap (Lk:a.g(v k)) (prd1 u))) (compeq (ap g (w (pr0 u))) (prd1 u))",
           "bkBaseLaw := La:U.Lb:U.Lsa:isSet a.Lf:a->b.Lg:b->a.Lv:a->b.Lw:Py:b,v(g y)=y.Lx:a.Lt:bkColor a b f g x=0b.bkStable (g(v x)=x) (sa (g(v x)) x) (Ln:g(v x)=x->False.bkNotOrigin a (Lz:a.g(f z)) (bkOrigin a b g) x t (Lu:permGraph b a g x.n (bkDecodeAt a b g v w x u)))"
@@ -699,12 +698,18 @@
         ]
       },
       {
-        "title": "从最后一步找出 y 的原像",
-        "why": "若走 n 步到达 g y，bkTraceGoal 要求找到 x 使 j x=y。零步不可能，因为起点 u 没有 g 原像，而 u=g y。若走了 k+1 步，取第 k 步的点 x。bkVisited 用前 k 步给 x 标上 1b，bkOneHit 再由 g(f x)=g y 消去 g。这里仅按步数分类，无需用归纳假设。",
+        "title": "哪一个点能映到 y",
+        "why": "记一步为先用 f 再用 g。若从起点走若干步到了 x，bkVisited 给 x 标上 1b，所以分段定义的函数在 x 处取 f x。只要再走一步到达 g y，便有 g(f x)=g y。bkOneHit 用 g 的单射性得到 f x=y，连同 x 一起交回。",
         "commands": [
           "bkWalk := La:U.Lb:U.Lf:a->b.Lg:b->a.bkIter a (Lz:a.g(f z))",
           "bkVisited := La:U.Ls:a->a.Lp:a->U.Lk:nat.Lu:a.Lh:p u.bkFlagYes (bkReach a s p (bkIter a s k u)) (bkTrail a s p (bkIter a s k u) k u h rfl)",
-          "bkOneHit := La:U.Lb:U.Lf:a->b.Lg:b->a.Lv:a->b.Lj:bkInj b a g.Ly:b.Lx:a.Lt:bkColor a b f g x=1b.Lp:g(f x)=g y.pair (Lu:a.bkAssign a b f g v u=y) x (compeq (bkPatchAt a b (bkColor a b f g) f v x 1b t) (j (f x) y p))",
+          "bkOneHit := La:U.Lb:U.Lf:a->b.Lg:b->a.Lv:a->b.Lj:bkInj b a g.Ly:b.Lx:a.Lt:bkColor a b f g x=1b.Lp:g(f x)=g y.pair (Lu:a.bkAssign a b f g v u=y) x (compeq (bkPatchAt a b (bkColor a b f g) f v x 1b t) (j (f x) y p))"
+        ]
+      },
+      {
+        "title": "从最后一步找出 y 的原像",
+        "why": "给定从 u 到 g y 的行走记录，先看步数 n。若 n=0，就有 u=g y，这与起点没有 g 原像矛盾。若 n=k+1，取第 k 步的点作为 x，最后一步恰好满足 bkOneHit 的条件。这里仅按步数分类，无须用归纳假设。",
+        "commands": [
           "bkTraceGoal := La:U.Lb:U.Lf:a->b.Lg:b->a.Lv:a->b.Ly:b.Ln:nat.Pu:a,bkOrigin a b g u->bkWalk a b f g n u=g y->permGraph a b (bkAssign a b f g v) y",
           "bkTraceZero := La:U.Lb:U.Lf:a->b.Lg:b->a.Lv:a->b.Ly:b.Lu:a.Lh:bkOrigin a b g u.Lq:u=g y.ind_False (Le:False.permGraph a b (bkAssign a b f g v) y) (h (pair (Lt:b.g t=u) y (inveq q)))",
           "bkTraceStep := La:U.Lb:U.Lf:a->b.Lg:b->a.Lv:a->b.Lj:bkInj b a g.Ly:b.Lk:nat.Lu:a.Lh:bkOrigin a b g u.bkOneHit a b f g v j y (bkWalk a b f g k u) (bkVisited a (Lz:a.g(f z)) (bkOrigin a b g) k u h)",
@@ -791,14 +796,20 @@
       },
       {
         "title": "反向把 0b、1b 编成自然数 0、1",
-        "why": "bkNumSeq 把每位写成自然数 0 或 1，bkBitSeq 把 0 读成 0b，其余读成 1b。bkSeqLaw 保证逐位读回。现在代入 bkCSB，令 f 为函数图 bkGraph，g 为逐位编码 bkNumSeq，v 为它的解码器 bkBitSeq。两侧的集合性都由 bkSetFn 给出。",
+        "why": "bkNumSeq 把每位写成自然数 0 或 1，bkBitSeq 把 0 读成 0b，其余读成 1b。读回再编码未必能恢复任意自然数。这里需要的是反过来的顺序，先编码一个布尔序列，再逐位读回。bkSeqLaw 给出这条等式。",
         "commands": [
           "bkNumBit := ind_Bool (Lt:Bool.nat) 0 1",
           "bkReadBit := ind_nat (Ln:nat.Bool) 0b (Ln:nat.Lb:Bool.1b)",
           "bkBitLaw2 := ind_Bool (Lb:Bool.bkReadBit (bkNumBit b)=b) rfl rfl",
           "bkNumSeq := Lf:nat->Bool.Ln:nat.bkNumBit (f n)",
           "bkBitSeq := Lf:nat->nat.Ln:nat.bkReadBit (f n)",
-          "bkSeqLaw := Lf:nat->Bool.fnext (Ln:nat.bkBitLaw2 (f n))",
+          "bkSeqLaw := Lf:nat->Bool.fnext (Ln:nat.bkBitLaw2 (f n))"
+        ]
+      },
+      {
+        "title": "把两个方向的单射合成等价",
+        "why": "若两个布尔序列的编码相同，对等式两边用 bkBitSeq，再用 bkSeqLaw 读回原序列，就得到单射性 bkBitInj。现在把函数图 bkGraph、逐位编码 bkNumSeq 和解码器 bkBitSeq 分别代入 bkCSB 的 f、g、v。两侧函数类型的集合性都由 bkSetFn 给出。",
+        "commands": [
           "bkBitInj := Lf:nat->Bool.Lg:nat->Bool.Lp:bkNumSeq f=bkNumSeq g.compeq (inveq (bkSeqLaw f)) (compeq (ap bkBitSeq p) (bkSeqLaw g))",
           "bkCSB (nat->nat) (nat->Bool) bkGraph bkNumSeq bkBitSeq (bkSetFn nat nat guideNatSet) (bkSetFn nat Bool bkBoolSet) bkGraphInj bkBitInj bkSeqLaw : (nat->nat)~=(nat->Bool)"
         ]
@@ -994,9 +1005,9 @@
         "why": "bkNatPoint n 只在 n 处为 1b。若两行相同，在 y 处求值就能得到 x=y 的截断证据，再由自然数的集合性还原等式。bkBaseEmb 把这个映射和单射性配成最初的嵌入。",
         "commands": [
           "bkFlagHit := La:U.ind_Sum (Lt:[[a]]+(not [[a]]).bkDecBit [[a]] t=1b->[[a]]) (Lu:[[a]].Lp:1b=1b.u) (Lh:not [[a]].Lp:0b=1b.ind_False (Le:False.[[a]]) (guideApart p)) (LEM a)",
-          "bkTakeProp := La:U.Lh:isProp a.guideFromTrunc a a h (Lx:a.x)",
+          "untruncProp := La:U.Lp:isProp a.guideFromTrunc a a p (Lx:a.x)",
           "bkNatPoint := Ln:nat.Lm:nat.bkFlag (n=m)",
-          "bkNatSeparate := Lx:nat.Ly:nat.Lp:bkNatPoint x=bkNatPoint y.bkTakeProp (x=y) (guideNatSet x y) (bkFlagHit (x=y) (compeq (ap (Lh:nat->Bool.h y) p) (bkFlagYes (y=y) (refl y))))",
+          "bkNatSeparate := Lx:nat.Ly:nat.Lp:bkNatPoint x=bkNatPoint y.untruncProp (x=y) (guideNatSet x y) (bkFlagHit (x=y) (compeq (ap (Lh:nat->Bool.h y) p) (bkFlagYes (y=y) (refl y))))",
           "bkBaseEmb := pair (Lh:nat->(nat->Bool).bkInj nat (nat->Bool) h) bkNatPoint bkNatSeparate"
         ]
       },
@@ -1319,7 +1330,6 @@
       "ttindSum",
       "ttindFalse",
       "ttSum",
-      "ttadd",
       "ttua",
       "ttcompeq",
       "ttap"
@@ -1375,24 +1385,25 @@
         ]
       },
       {
-        "title": "按第二个加数归纳",
-        "why": "固定 x。零分支用右侧为空的和类型。到 succ k 时，先把 Fin x+(Fin k+True) 的括号移到左边，再把归纳假设给的类型路径作用到 t ↦ t+True。最后 id2eqv 把类型之间的路径变成可以使用的等价。",
+        "title": "先把两个单独的位置摆在一起",
+        "why": "展开右边的 Fin 1，得到 Fin 1+(False+True)。先移括号，变成 (Fin 1+False)+True。左边多出的空标签可以删掉，右边的 True 原样保留。结果正是 Fin 2。",
         "commands": [
-          "bkAddPath := Lx:nat.ind_nat (Ly:nat.(Fin x+Fin y)=Fin (add x y)) (ua (bkSumZero (Fin x))) (Lk:nat.Lp:(Fin x+Fin k)=Fin (add x k).compeq (ua (bkSumAssoc (Fin x) (Fin k) True)) (ap (Lt:U.t+True) p))",
-          "bkFinAdd := Lx:nat.Ly:nat.id2eqv (bkAddPath x y)"
+          "bkTwoSlots := ua (bkSumAssoc (Fin 1) False True)",
+          "bkTwoPositions := compeq bkTwoSlots (ap (Lt:U.t+True) (ua (bkSumZero (Fin 1))))"
         ]
       },
       {
-        "title": "代入 1 和 2",
-        "why": "这里 add 1 2 能直接计算为 3，所以通式在 x=1、y=2 处的值就是本题的证明。",
+        "title": "保留最后一格，重排前两格",
+        "why": "把第二组的末格留在最外侧，括号里就只剩 Fin 1+Fin 1。用刚才的等式把它改成 Fin 2，添回一格得到 Fin 3。最后用 id2eqv 从类型相等取出等价。",
         "commands": [
-          "bkFinAdd 1 2 : ((Fin 1)+(Fin 2))~=(Fin 3)"
+          "bkThreeSlots := ua (bkSumAssoc (Fin 1) (Fin 1) True)",
+          "id2eqv (compeq bkThreeSlots (ap (Lt:U.t+True) bkTwoPositions)) : ((Fin 1)+(Fin 2))~=(Fin 3)"
         ]
       }
     ]
   },
   "1572": {
-    "insight": "当 y=0，右边算成 Fin x。左边若落在右标签，该标签装的是 Fin 0，直接空消去；若落在左标签，保留它的内容。",
+    "insight": "刚才把第二组的末格挪到外面，剩下的两组就更小了。保持第一组不动，对第二组的大小 y 归纳。y 为零时，删去空标签就够了。",
     "hints": [
       "当 y=succ k，将左边重新结合成 (Fin x+Fin k)+True。对左标签用归纳得到的等价，右标签保留新增的 true。"
     ],
@@ -1474,7 +1485,7 @@
       },
       {
         "title": "把两个有限集的大小都留作参数",
-        "why": "上一题用 bkFinAdd 1 2 合并了三个位置。bkFinAdd 已经按第二个加数归纳，证明了每个新增位置都可以放在末尾。因此保留两个参数 x 和 y，就得到本题要求的整个函数。",
+        "why": "bkAddPath x y 比较的是两个类型。用 id2eqv 得到等价，保持 x、y 都可变，便得到题目要求的函数 bkFinAdd。",
         "commands": [
           "bkFinAdd : Px:nat,Py:nat,((Fin x)+(Fin y))~=(Fin (add x y))"
         ]
@@ -1560,10 +1571,9 @@
       },
       {
         "title": "按第二个加数归纳",
-        "why": "固定 x。零分支用右侧为空的和类型。到 succ k 时，先把 Fin x+(Fin k+True) 的括号移到左边，再把归纳假设给的类型路径作用到 t ↦ t+True。最后 id2eqv 把类型之间的路径变成可以使用的等价。",
+        "why": "固定 x。零分支删去空的右标签。到 succ k 时，先把 Fin x+(Fin k+True) 的括号移到左边，再用 ap 把归纳假设给出的类型路径送进 t ↦ t+True。",
         "commands": [
-          "bkAddPath := Lx:nat.ind_nat (Ly:nat.(Fin x+Fin y)=Fin (add x y)) (ua (bkSumZero (Fin x))) (Lk:nat.Lp:(Fin x+Fin k)=Fin (add x k).compeq (ua (bkSumAssoc (Fin x) (Fin k) True)) (ap (Lt:U.t+True) p))",
-          "bkFinAdd := Lx:nat.Ly:nat.id2eqv (bkAddPath x y)"
+          "bkAddPath := Lx:nat.ind_nat (Ly:nat.(Fin x+Fin y)=Fin (add x y)) (ua (bkSumZero (Fin x))) (Lk:nat.Lp:(Fin x+Fin k)=Fin (add x k).compeq (ua (bkSumAssoc (Fin x) (Fin k) True)) (ap (Lt:U.t+True) p))"
         ]
       },
       {
@@ -1599,13 +1609,12 @@
       },
       {
         "title": "新增的一列只需记下行号",
-        "why": "从 (x,t) 取出行号 x，反向配回 (x,true)。由行号出发直接算回 x。由数对出发时，先拆成 (x,t)，再把 t:True 消去到 true，剩下的就是自反等式。",
+        "why": "从 (x,t) 取出行号 x，反向配回 (x,true)。从行号出发的往返仍是 bkSumZeroT a 给出的 x=x。从数对出发，先拆成 (x,t)，再对 t:True 作消去。",
         "commands": [
           "bkProdTrueF := La:U.Lz:aXTrue.pr0 z",
           "bkProdTrueG := La:U.Lx:a.(x,true)",
           "bkProdTrueS := La:U.ind_Prod (Lx:a.True) (Lz:aXTrue.z=bkProdTrueG a (bkProdTrueF a z)) (Lx:a.ind_True (Lt:True.(x,t)=(x,true)) rfl)",
-          "bkProdTrueT := La:U.Lx:a.refl x",
-          "bkProdTrue := La:U.guideEqv (aXTrue) a (bkProdTrueF a) (bkProdTrueG a) (bkProdTrueS a) (bkProdTrueT a)"
+          "bkProdTrue := La:U.guideEqv (aXTrue) a (bkProdTrueF a) (bkProdTrueG a) (bkProdTrueS a) (bkSumZeroT a)"
         ]
       },
       {
@@ -1708,10 +1717,9 @@
       },
       {
         "title": "按第二个加数归纳",
-        "why": "固定 x。零分支用右侧为空的和类型。到 succ k 时，先把 Fin x+(Fin k+True) 的括号移到左边，再把归纳假设给的类型路径作用到 t ↦ t+True。最后 id2eqv 把类型之间的路径变成可以使用的等价。",
+        "why": "固定 x。零分支删去空的右标签。到 succ k 时，先把 Fin x+(Fin k+True) 的括号移到左边，再用 ap 把归纳假设给出的类型路径送进 t ↦ t+True。",
         "commands": [
-          "bkAddPath := Lx:nat.ind_nat (Ly:nat.(Fin x+Fin y)=Fin (add x y)) (ua (bkSumZero (Fin x))) (Lk:nat.Lp:(Fin x+Fin k)=Fin (add x k).compeq (ua (bkSumAssoc (Fin x) (Fin k) True)) (ap (Lt:U.t+True) p))",
-          "bkFinAdd := Lx:nat.Ly:nat.id2eqv (bkAddPath x y)"
+          "bkAddPath := Lx:nat.ind_nat (Ly:nat.(Fin x+Fin y)=Fin (add x y)) (ua (bkSumZero (Fin x))) (Lk:nat.Lp:(Fin x+Fin k)=Fin (add x k).compeq (ua (bkSumAssoc (Fin x) (Fin k) True)) (ap (Lt:U.t+True) p))"
         ]
       },
       {
@@ -1747,13 +1755,12 @@
       },
       {
         "title": "新增的一列只需记下行号",
-        "why": "从 (x,t) 取出行号 x，反向配回 (x,true)。由行号出发直接算回 x。由数对出发时，先拆成 (x,t)，再把 t:True 消去到 true，剩下的就是自反等式。",
+        "why": "从 (x,t) 取出行号 x，反向配回 (x,true)。从行号出发的往返仍是 bkSumZeroT a 给出的 x=x。从数对出发，先拆成 (x,t)，再对 t:True 作消去。",
         "commands": [
           "bkProdTrueF := La:U.Lz:aXTrue.pr0 z",
           "bkProdTrueG := La:U.Lx:a.(x,true)",
           "bkProdTrueS := La:U.ind_Prod (Lx:a.True) (Lz:aXTrue.z=bkProdTrueG a (bkProdTrueF a z)) (Lx:a.ind_True (Lt:True.(x,t)=(x,true)) rfl)",
-          "bkProdTrueT := La:U.Lx:a.refl x",
-          "bkProdTrue := La:U.guideEqv (aXTrue) a (bkProdTrueF a) (bkProdTrueG a) (bkProdTrueS a) (bkProdTrueT a)"
+          "bkProdTrue := La:U.guideEqv (aXTrue) a (bkProdTrueF a) (bkProdTrueG a) (bkProdTrueS a) (bkSumZeroT a)"
         ]
       },
       {
@@ -1761,8 +1768,7 @@
         "why": "先用分配律拆开第二个标签，然后用归纳假设替换左边的旧块，用 a×True ≃ a 去掉右侧固定的 true。此时有限和的公式刚好接上 mul 的递推式。",
         "commands": [
           "bkMulStep := Lx:nat.Lk:nat.Lp:(Fin xXFin k)=Fin (mul x k).compeq (ua (bkDist (Fin x) (Fin k) True)) (compeq (ap (Lt:U.t+(Fin xXTrue)) p) (compeq (ap (Lt:U.Fin (mul x k)+t) (ua (bkProdTrue (Fin x)))) (bkAddPath (mul x k) x)))",
-          "bkMulPath := Lx:nat.ind_nat (Ly:nat.(Fin xXFin y)=Fin (mul x y)) (ua (bkProdZero (Fin x))) (bkMulStep x)",
-          "bkFinMul := Lx:nat.Ly:nat.id2eqv (bkMulPath x y)"
+          "bkMulPath := Lx:nat.ind_nat (Ly:nat.(Fin xXFin y)=Fin (mul x y)) (ua (bkProdZero (Fin x))) (bkMulStep x)"
         ]
       },
       {
@@ -1786,9 +1792,9 @@
     ]
   },
   "1578": {
-    "insight": "设 f:Fin (succ k)→Bool。旧表是 i ↦ f (inl i)，还单独缺一个值 f (inr true)。旧表相同时，填 0b 和填 1b 仍给出两个不同的函数。",
+    "insight": "给三个输入各填一个布尔值，可以先填前两格，再决定第三格是 0b 还是 1b。一般地，每张 k 格的表都有两种办法添出最后一格。空表只有一种，所以 x 格的表共有 2 的 x 次方种。",
     "hints": [
-      "解码一对 (旧表 g,新值 b) 时，定义 f (inl i)=g i、f (inr true)=b。函数外延把往返证明化成这两处的验算。空域 Fin 0 上只有空表，所以从一张表开始，每一步表的数目乘二。"
+      "把一张新表拆成旧表和最后一格。先用归纳假设给旧表编号，再把 0b 和 1b 编成 Fin 2 的两个位置。"
     ],
     "tools": [
       "type",
@@ -1868,10 +1874,9 @@
       },
       {
         "title": "按第二个加数归纳",
-        "why": "固定 x。零分支用右侧为空的和类型。到 succ k 时，先把 Fin x+(Fin k+True) 的括号移到左边，再把归纳假设给的类型路径作用到 t ↦ t+True。最后 id2eqv 把类型之间的路径变成可以使用的等价。",
+        "why": "固定 x。零分支删去空的右标签。到 succ k 时，先把 Fin x+(Fin k+True) 的括号移到左边，再用 ap 把归纳假设给出的类型路径送进 t ↦ t+True。",
         "commands": [
-          "bkAddPath := Lx:nat.ind_nat (Ly:nat.(Fin x+Fin y)=Fin (add x y)) (ua (bkSumZero (Fin x))) (Lk:nat.Lp:(Fin x+Fin k)=Fin (add x k).compeq (ua (bkSumAssoc (Fin x) (Fin k) True)) (ap (Lt:U.t+True) p))",
-          "bkFinAdd := Lx:nat.Ly:nat.id2eqv (bkAddPath x y)"
+          "bkAddPath := Lx:nat.ind_nat (Ly:nat.(Fin x+Fin y)=Fin (add x y)) (ua (bkSumZero (Fin x))) (Lk:nat.Lp:(Fin x+Fin k)=Fin (add x k).compeq (ua (bkSumAssoc (Fin x) (Fin k) True)) (ap (Lt:U.t+True) p))"
         ]
       },
       {
@@ -1907,13 +1912,12 @@
       },
       {
         "title": "新增的一列只需记下行号",
-        "why": "从 (x,t) 取出行号 x，反向配回 (x,true)。由行号出发直接算回 x。由数对出发时，先拆成 (x,t)，再把 t:True 消去到 true，剩下的就是自反等式。",
+        "why": "从 (x,t) 取出行号 x，反向配回 (x,true)。从行号出发的往返仍是 bkSumZeroT a 给出的 x=x。从数对出发，先拆成 (x,t)，再对 t:True 作消去。",
         "commands": [
           "bkProdTrueF := La:U.Lz:aXTrue.pr0 z",
           "bkProdTrueG := La:U.Lx:a.(x,true)",
           "bkProdTrueS := La:U.ind_Prod (Lx:a.True) (Lz:aXTrue.z=bkProdTrueG a (bkProdTrueF a z)) (Lx:a.ind_True (Lt:True.(x,t)=(x,true)) rfl)",
-          "bkProdTrueT := La:U.Lx:a.refl x",
-          "bkProdTrue := La:U.guideEqv (aXTrue) a (bkProdTrueF a) (bkProdTrueG a) (bkProdTrueS a) (bkProdTrueT a)"
+          "bkProdTrue := La:U.guideEqv (aXTrue) a (bkProdTrueF a) (bkProdTrueG a) (bkProdTrueS a) (bkSumZeroT a)"
         ]
       },
       {
@@ -1921,8 +1925,7 @@
         "why": "先用分配律拆开第二个标签，然后用归纳假设替换左边的旧块，用 a×True ≃ a 去掉右侧固定的 true。此时有限和的公式刚好接上 mul 的递推式。",
         "commands": [
           "bkMulStep := Lx:nat.Lk:nat.Lp:(Fin xXFin k)=Fin (mul x k).compeq (ua (bkDist (Fin x) (Fin k) True)) (compeq (ap (Lt:U.t+(Fin xXTrue)) p) (compeq (ap (Lt:U.Fin (mul x k)+t) (ua (bkProdTrue (Fin x)))) (bkAddPath (mul x k) x)))",
-          "bkMulPath := Lx:nat.ind_nat (Ly:nat.(Fin xXFin y)=Fin (mul x y)) (ua (bkProdZero (Fin x))) (bkMulStep x)",
-          "bkFinMul := Lx:nat.Ly:nat.id2eqv (bkMulPath x y)"
+          "bkMulPath := Lx:nat.ind_nat (Ly:nat.(Fin xXFin y)=Fin (mul x y)) (ua (bkProdZero (Fin x))) (bkMulStep x)"
         ]
       },
       {
@@ -1952,14 +1955,6 @@
         ]
       },
       {
-        "title": "对输入的个数归纳",
-        "why": "若旧函数能由 Fin (pow y k) 编号，一个多点函数就能由这个旧编号和一个 Fin y 编号。用已经证明的有限积公式合成一个编号。",
-        "commands": [
-          "bkPowPath := Ly:nat.ind_nat (Lx:nat.(Fin x->Fin y)=Fin (pow y x)) (ua (bkNoInput (Fin y))) (Lk:nat.Lp:(Fin k->Fin y)=Fin (pow y k).compeq (ua (bkNewInput (Fin k) (Fin y))) (compeq (ap (Lt:U.tX(Fin y)) p) (bkMulPath (pow y k) y)))",
-          "bkFinPow := Lx:nat.Ly:nat.id2eqv (bkPowPath y x)"
-        ]
-      },
-      {
         "title": "给两个布尔值编号",
         "why": "把 0b 送到 Fin 2 里的旧位置，1b 送到新位置。Fin 1 里的旧标签装着 False，是不可能遇到的输入。",
         "commands": [
@@ -1973,16 +1968,24 @@
         ]
       },
       {
-        "title": "把真值表换成取值于 Fin 2 的函数",
-        "why": "在函数值域中用 Bool=Fin 2 替换 Bool，接上 y=2 的有限函数计数。",
+        "title": "给旧表再添一个布尔值",
+        "why": "bkNewInput 把函数拆成旧表和新值。旧表按归纳假设 p 编号，新值由 bkTwoBits 编号。两次 ap 各改积的一边，最后用 bkMulPath 给这一对号码编号。",
         "commands": [
-          "(Lx:nat.id2eqv (compeq (ap (Lt:U.Fin x->t) (ua bkTwoBits)) (bkPowPath 2 x))) : Px:nat,(Fin x->Bool)~=(Fin (pow 2 x))"
+          "bkBitCodePair := Lk:nat.Lp:(Fin k->Bool)=Fin (pow 2 k).compeq (ap (Lt:U.tXBool) p) (ap (Lt:U.Fin (pow 2 k) X t) (ua bkTwoBits))",
+          "bkBitStep := Lk:nat.Lp:(Fin k->Bool)=Fin (pow 2 k).compeq (ua (bkNewInput (Fin k) Bool)) (compeq (bkBitCodePair k p) (bkMulPath (pow 2 k) 2))"
+        ]
+      },
+      {
+        "title": "从唯一的空表开始",
+        "why": "零个输入时，bkNoInput 给空表编号。每多一个输入就用一次 bkBitStep。这个归纳得到类型路径，id2eqv 把它变成题目要求的等价。",
+        "commands": [
+          "(Lx:nat.id2eqv (ind_nat (Lk:nat.(Fin k->Bool)=Fin (pow 2 k)) (ua (bkNoInput Bool)) bkBitStep x)) : Px:nat,(Fin x->Bool)~=(Fin (pow 2 x))"
         ]
       }
     ]
   },
   "1580": {
-    "insight": "把 f 记成一对 (g,v)。g 仍是一个函数，给 i:Fin k 返回 f (inl i)。v 是单个值 f (inr true):Fin y。归纳假设已经能给 g 编号，v 可独立取 y 种值。",
+    "insight": "布尔值表的最后一格有两个选项。现在把它换成 Fin y 的一个位置，这一格已有编号。仍用 bkNewInput 把末格拆出来，每张旧表恰有 y 种延长方式。",
     "hints": [
       "从 (g,v) 写回 f 时，左标签 inl i 返回 g i，右标签 inr t 返回 v。检验往返时若遇到未知的 t:True，先把 t 消去为 true。有限积公式于是把两个编号合成 Fin (mul (pow y k) y)。"
     ],
@@ -2062,10 +2065,9 @@
       },
       {
         "title": "按第二个加数归纳",
-        "why": "固定 x。零分支用右侧为空的和类型。到 succ k 时，先把 Fin x+(Fin k+True) 的括号移到左边，再把归纳假设给的类型路径作用到 t ↦ t+True。最后 id2eqv 把类型之间的路径变成可以使用的等价。",
+        "why": "固定 x。零分支删去空的右标签。到 succ k 时，先把 Fin x+(Fin k+True) 的括号移到左边，再用 ap 把归纳假设给出的类型路径送进 t ↦ t+True。",
         "commands": [
-          "bkAddPath := Lx:nat.ind_nat (Ly:nat.(Fin x+Fin y)=Fin (add x y)) (ua (bkSumZero (Fin x))) (Lk:nat.Lp:(Fin x+Fin k)=Fin (add x k).compeq (ua (bkSumAssoc (Fin x) (Fin k) True)) (ap (Lt:U.t+True) p))",
-          "bkFinAdd := Lx:nat.Ly:nat.id2eqv (bkAddPath x y)"
+          "bkAddPath := Lx:nat.ind_nat (Ly:nat.(Fin x+Fin y)=Fin (add x y)) (ua (bkSumZero (Fin x))) (Lk:nat.Lp:(Fin x+Fin k)=Fin (add x k).compeq (ua (bkSumAssoc (Fin x) (Fin k) True)) (ap (Lt:U.t+True) p))"
         ]
       },
       {
@@ -2101,13 +2103,12 @@
       },
       {
         "title": "新增的一列只需记下行号",
-        "why": "从 (x,t) 取出行号 x，反向配回 (x,true)。由行号出发直接算回 x。由数对出发时，先拆成 (x,t)，再把 t:True 消去到 true，剩下的就是自反等式。",
+        "why": "从 (x,t) 取出行号 x，反向配回 (x,true)。从行号出发的往返仍是 bkSumZeroT a 给出的 x=x。从数对出发，先拆成 (x,t)，再对 t:True 作消去。",
         "commands": [
           "bkProdTrueF := La:U.Lz:aXTrue.pr0 z",
           "bkProdTrueG := La:U.Lx:a.(x,true)",
           "bkProdTrueS := La:U.ind_Prod (Lx:a.True) (Lz:aXTrue.z=bkProdTrueG a (bkProdTrueF a z)) (Lx:a.ind_True (Lt:True.(x,t)=(x,true)) rfl)",
-          "bkProdTrueT := La:U.Lx:a.refl x",
-          "bkProdTrue := La:U.guideEqv (aXTrue) a (bkProdTrueF a) (bkProdTrueG a) (bkProdTrueS a) (bkProdTrueT a)"
+          "bkProdTrue := La:U.guideEqv (aXTrue) a (bkProdTrueF a) (bkProdTrueG a) (bkProdTrueS a) (bkSumZeroT a)"
         ]
       },
       {
@@ -2115,8 +2116,7 @@
         "why": "先用分配律拆开第二个标签，然后用归纳假设替换左边的旧块，用 a×True ≃ a 去掉右侧固定的 true。此时有限和的公式刚好接上 mul 的递推式。",
         "commands": [
           "bkMulStep := Lx:nat.Lk:nat.Lp:(Fin xXFin k)=Fin (mul x k).compeq (ua (bkDist (Fin x) (Fin k) True)) (compeq (ap (Lt:U.t+(Fin xXTrue)) p) (compeq (ap (Lt:U.Fin (mul x k)+t) (ua (bkProdTrue (Fin x)))) (bkAddPath (mul x k) x)))",
-          "bkMulPath := Lx:nat.ind_nat (Ly:nat.(Fin xXFin y)=Fin (mul x y)) (ua (bkProdZero (Fin x))) (bkMulStep x)",
-          "bkFinMul := Lx:nat.Ly:nat.id2eqv (bkMulPath x y)"
+          "bkMulPath := Lx:nat.ind_nat (Ly:nat.(Fin xXFin y)=Fin (mul x y)) (ua (bkProdZero (Fin x))) (bkMulStep x)"
         ]
       },
       {
@@ -2154,18 +2154,12 @@
         ]
       },
       {
-        "title": "从布尔值推广到任意有限值域",
-        "why": "bkFinPow x y 把函数看成有 x 格的表，每格可以填 y 种值。空表只有一种填法，每加一格便用有限积公式多乘一个 y，因此得到 Fin (pow y x)。注意调用 bkFinPow 时先给输入个数 x。",
+        "title": "按输入、输出的次序交出等价",
+        "why": "归纳时先固定输出数 y，再让输入数 x 变化，所以用 bkPowPath y x。题目先问输入数，bkFinPow x y 给出的等价就按这个次序接收参数。",
         "commands": [
           "bkFinPow : Px:nat,Py:nat,(Fin x->Fin y)~=(Fin (pow y x))"
         ]
       }
-    ]
-  },
-  "1582": {
-    "insight": "设末位为 L，记下 j=σ(L)。选一个把 L 送到 j 的排列 τ。对 σ 的输出作用 τ 的逆，就得到固定 L 的排列。由单射性，旧位置的像都还在旧位置中，因而可以删去末位。",
-    "hints": [
-      "收到小排列 ρ 和末位的像 j 后，先把 ρ 扩展为固定末位的排列，再作用同一个 τ。这样末位恰好送到 j，τ 也抵消了编码时用的逆变换。"
     ]
   }
 }

@@ -8,7 +8,7 @@ const arithmetic = core + ' natop kit+*';
 
 // Commands use local proposition numbers. A recording ends the sheet.
 // Compute the displayed results with the same rules available to the reader.
-function notebook(line, parts, tools = core) {
+function notebook(line, parts, tools = core, expected = parts.at(-1).results.at(-1)) {
     const ids = [...new Set([...parts.flatMap(p => p.tools?.flat() ?? []), ...tools.split(' ')])];
     const gui = context({sourceLine:line}, ids, undefined, true);
     const fs = gui.formalSystem, pages = [];
@@ -49,7 +49,9 @@ function notebook(line, parts, tools = core) {
         }
         if (typeof program === 'function') program(emit, gui);
         else for (const row of program.trim().split(/\s*;\s*|\n\s*/)) emit(...row.split(/\s+/));
-        if (commands.length > 18) {
+        if (typeof notes[0]?.[0]==='number') {
+            page.groups=notes.map(([start,title,why])=>({start,title,why}));
+        } else if (commands.length > 18) {
             const count = Math.max(Math.ceil(commands.length/20), Math.min(notes.length, Math.floor(commands.length/10)));
             page.groups = Array.from({length:count}, (_,i) => {
                 const [heading, detail] = notes[i] ?? [title, why];
@@ -59,7 +61,6 @@ function notebook(line, parts, tools = core) {
         pages.push(page);
     }
     function finish() {
-        const expected = parts.at(-1).results.at(-1);
         const actual = pages.at(-1).results.at(-1);
         if (actual !== expected) throw Error(line + ' 结论不符 ' + actual + ' / ' + expected);
         pages[0].tools = ids.sort().map(id => [id]);
@@ -118,12 +119,12 @@ function unit(sheet) {
     sheet('乘一等于自身', '递推式给出 x×S(0)=x×0+x。把 x×0 换成 0，剩下的正好是刚证的 0+x。',
         'hyp x@N; :apn1,<<:d*2,.cs 0; <d*1 0; <<a8 2 1 0; <book720L6 0; .=t 3 4; ::d1,.=s,<<a8 5 0; m book720L8');
 }
-function leftSuccessor(sheet) {
+function leftSuccessor(sheet, generalize=true) {
     sheet('左加数的后继也能提出', '固定 a，对右加数 x 归纳。递推式分别展开 S(a)+S(x) 与 a+S(x)，再用归纳假设。',
         `hyp a@N; hyp x@N; hyp S(a)+x=S(a+x); ${successor} 0; <<d+2 3 1; <<a8 2 4 0; <<d+2 0 1; :.=s,<<a8 6 5 -1; m bookNatRise`);
     sheet('核对右加数为零的情形', 'S(a)+0=S(a)，而 S(a+0) 也等于 S(a)。归纳后，只有 a∈N 这个前提还没撤去。',
         `hyp a@N; ${successor} 0; <d+1 1; <d+1 0; :.=s,<<a8 3 2 -1; <a6 0 x; v>>bookNatRise 5; apn5 S(a)+i=S(a+i) i; mp 7 4; mp 8 6; <a4 9 x; m bookNatRiseAll`);
-    sheet('让两个加数都能代入', '把 a、x 分别换成任意项。先消去内层量词，代入的项就不会被外层变量约束。',
+    if(generalize)sheet('让两个加数都能代入', '把外层的 a 改成临时变量 #a，再依次代入 $1、$0。这样即使 $1 含有自由的 a，它也不会被外层量词约束。',
         'vv>bookNatRiseAll a x; .Vcn 0 #a; v<a4 1 $1; <a4 2 $0; m book722L24');
 }
 function commute(sheet) {
@@ -167,8 +168,7 @@ function early(line, parts) {
         closure(sheet);
         sheet('把三倍写成三个相同加数','展开到 x×1=x，得到 (x+x)+x。把整个 x+x 与末尾的 x 交换，便是所需的括号位置。',
             `hyp x@N; :apn1,<:apn2,<a4; ::d1,.=s,<<a8 1 0; ${successor} 2; ::d2,.=s,<<a8 3 0; <<d*2 0 2; ::d2,.=s,<<a8 5 1; book720L8 0; <<a8 7 6 0; <<d*2 0 4; ::d3,.=s,<<a8 9 1; <<a8 8 10 0; <<book720L23 0 0; <<book720L18 12 0; .=t 11 13; m book720L24`);
-        sheet('撤去自然数假设','代入题中的 $0，保留它属于 N 的条件。','v>book720L24 x; <a4 0 $0; m book720L25');
-        sheet('三倍的展开式','取 $0 为左因子。','book720L25 $0');
+        sheet('撤去自然数假设','代入题中的 $0，保留它属于 N 的条件。','v>book720L24 x; <a4 0 $0');
         break;
     case 728:
         zeroLeft(sheet);
@@ -179,8 +179,8 @@ function early(line, parts) {
             'vva7 x y S(x+y); vva8 x y x+y y+x S(x+y)=S(x+y) 2; vv.cs 1; vvmp 2 0; vv<a1 3 y@N; vv<a1 4 x@N');
         break;
     case 730: case 732:
-        leftSuccessor(sheet);
-        if (line===730) sheet('按题面排列变量','把左加数取为 y，右加数取为 x。交换两个自然数前提后，全称量词的次序就和题面一致了。','vvbook722L24 x y y x; vv.cs 0');
+        leftSuccessor(sheet,line===732);
+        if (line===730) sheet('按题面排列变量','先对左加数 a 和右加数 x 作全称概括。.Vs 把 x 换到外层，再把内层的 a 改名为 y。最后用 .cs 交换两条自然数条件。','vv>bookNatRiseAll a x; .Vs 0; v.Vcn 1 y; vv.cs 2');
         else sheet('把后继提出和式','取 $0 为左加数，$1 为右加数。','book722L24 $0 $1');
         break;
     case 715:
@@ -209,12 +209,15 @@ export function shortenNaturals(line, parts, source) {
             reflexive(sheet,true);
             // Keep all original paragraph anchors in the 556-row argument.
             const last=parts.at(-1);
-            const commands=last.commands.map(row=>row.replace('book780L50','book779L2'));
-            sheet(last.title,last.why,d=>{
-                for(const row of commands) d(...row.split(' ').slice(1));
+            const commands=primeFactorInputs(last.commands);
+            sheet('先找素因子，再证明它不小于指定的数',
+                '对上界 i 归纳，同时处理所有不超过 i 且异于 0、1 的自然数。合数的真因子落在旧范围内。取得素因子定理后，把它用在非零公倍数 M 的后继上。若这个素因子不超过给定的 a，它就会同时整除 M 和 M+1。',d=>{
+                for(const row of commands)d(...row.split(' ').slice(1));
             });
             const result=finish();
-            result[result.length-1]={...last, commands};
+            const proof=result.at(-1);
+            if(proof.results.some((value,i)=>value!==last.results[i]))throw Error('素因子证明的行号或公式发生变化');
+            proof.groups=last.groups;
             return result;
         }
         return finish();
@@ -227,10 +230,38 @@ export function shortenNaturals(line, parts, source) {
     }
     if ([739,741,743,745,747,749,751,753].includes(line)) return order(line,parts,source);
     if ([572,573,575,576,579,581,594,596,598].includes(line)) return integers(line,parts,source);
-    if (line===761) return factorial(parts);
     if (line===721 || line===722) return multiply(line,parts);
     if ([707,709,710,711,712,713,717,719,720,728,729,730,732,715].includes(line)) return early(line,parts);
     return parts;
+}
+
+// The long induction carries these hypotheses through many nested cases.
+// Match whole argument tokens by their legacy parse, so an arithmetic term
+// or a proposition number can never be mistaken for part of a hypothesis.
+function primeFactorInputs(rows) {
+    const spellings=new Map();
+    function prefer(input) {
+        const key=tight(parser.parse(input));
+        if(input.length<key.length)spellings.set(key,input);
+    }
+    const factorOf=(p,n)=>p+'@N&~('+p+'=0)&~('+p+'=1)&Prime('+p+')&'+p+'/|'+n;
+    for(const k of ['i','k'])prefer('Vm:(m@N&m<='+k+'&~(m=0)&~(m=1)>Ep:('+factorOf('p','m')+'))');
+    for(const bound of ['0','S(i)']) {
+        prefer('num@N&num<='+bound+'&~(num=0)&~(num=1)');
+        prefer('diff@N&num+diff='+bound);
+    }
+    for(const n of ['factor','multiple+1'])prefer(factorOf('prime',n));
+    for(const arg of [
+        'factor@N&~(factor=1)&~(factor=num)&Ey:(y@N&factor*y=num)',
+        'quotient@N&factor*quotient=num','quotient=S(prec)&prec@N',
+        'diff=S(prev)&prev@N','diff@N&factor+diff=S(i)','qd@N&prime*qd=factor',
+        'multiple@N&(~(multiple=0)&Vz:(z@N&~(z=0)&z<=a>z/|multiple))',
+        'Ex:(x@N&~(x=1)&~(x=num)&Ey:(y@N&x*y=num))','Ep:('+factorOf('p','num')+')'
+    ])prefer(arg);
+    return rows.map(row=>{
+        const [cmd,name,...args]=row.split(' ');
+        return [cmd,name.replace('book780L50','book779L2'),...args.map(t=>spellings.get(t)??t)].join(' ');
+    });
 }
 
 // The route buys natop at 761, but kit+* only at 735, after both proofs.
@@ -299,8 +330,10 @@ function multiply(line,parts) {
     return finish();
 }
 
-function factorial(parts) {
-    const {sheet,finish} = notebook(761,parts,core+' natop');
+// The literals here can be evaluated directly. There is no longer proof
+// to recover from the generic derivation search before running this recipe.
+export function factorial(q) {
+    const {sheet,finish} = notebook(q.sourceLine,[],core+' natop',tight(parser.parse(q.target)));
     sheet('把连乘和十进位式算到同一个数','左边从 1×2 开始累乘。右边从最内层的 10×3 开始，每次乘十或加上一位数字。',d=>{
         let left = d('a7','1*2*3*4*5*6*7*8*9');
         for (let i=2,a=1; i<=9; a*=i++) left = d('<<a8',d('.'+a+'*'+i),left,-1);
@@ -958,7 +991,7 @@ function signedProduct(parts) {
 
 
 function primeSeven(parts) {
-    const {sheet,finish}=notebook(777,parts,arithmetic);
+    const {sheet,finish}=notebook(777,parts,arithmetic+' andor');
     sheet('把自然数分成四类','从 S(S(S(x)))=3+x 出发，依次补入 2、1 和 0。这样可以单独处理小因子，其余的因子都写成 3 加一个自然数。',d=>{
         const succ=(k,x)=>'S('.repeat(k)+x+')'.repeat(k);
         const cases=(k,x)=>{
@@ -988,9 +1021,9 @@ function primeSeven(parts) {
         d('.Vcn',prev,'candidate');
         d('m','bookNaturalCases');
     },[
-        ['三个后继以后的数','把 3+x 中的三个后继逐次提出，取 x 作偏移量。'],
-        ['补入二和一','从 S(S(0))=2 起步，归纳得到所有至少为二的数的分类。再把 S(0)=1 加入。'],
-        ['补入零','最后从 0=0 起步。每个后继的分类在前一次归纳中已经得到。']
+        [0,'三个后继以后的数','把 3+x 中的三个后继逐次提出，取 x 作偏移量。'],
+        [18,'补入二和一','从 S(S(0))=2 起步，归纳得到所有至少为二的数的分类。再把 S(0)=1 加入。'],
+        [34,'补入零','最后从 0=0 起步。每个后继的分类在前一次归纳中已经得到。']
     ]);
     sheet('二的倍数不可能等于七','依次排除 1、3、5、7。若 2×S(x) 等于某个奇数，两边消去 2，就会落到上一次已经排除的情形。',d=>{
         const x=d('v.i','x','x@N');
@@ -1022,31 +1055,64 @@ function primeSeven(parts) {
         d('.Vcn',prev,'t');
         d('m','bookSevenOdd');
     },[
-        ['二的正倍数大于一','2×S(x)=2×x+2。把加二写成两次后继，消去一次后就能排除它等于一。'],
-        ['先排除一和三','零倍等于零。若某个后继倍数等于 3=1+2，就会有前一个倍数等于一。'],
-        ['再排除五','用 5=3+2，把等式归结到 2×x=3。'],
-        ['最后排除七','由 7=5+2，最后一次消去公共加数 2 就回到了五的情形。']
+        [0,'二的正倍数大于一','2×S(x)=2×x+2。把加二写成两次后继，消去一次后就能排除它等于一。'],
+        [17,'完成对一的归纳','零倍等于零，所以也不等于一。配合上段的后继步，得到二的任何自然数倍都不等于一。'],
+        [25,'排除三','若某个后继倍数等于 3=1+2，消去公共加数 2，就会有前一个倍数等于一。'],
+        [39,'再排除五','用 5=3+2，把等式归结到 2×x=3。'],
+        [53,'最后排除七','由 7=5+2，最后一次消去公共加数 2 就回到了五的情形。']
     ]);
-    sheet('两个因子不能都至少为三','将两个因子都写成 3 加一个偏移量。展开后有一项是 9，其余都是自然数，整个和不可能是 7。',reuse(parts[2]),[
-        ['取出两个偏移量','给左右两个因子的偏移量分别命名，记录它们属于 N。'],
-        ['检查展开后的各项','从两个偏移量的自然数条件，推出展开乘积后各个和与积都是自然数。'],
-        ['分离出 3×3','对两个和的乘积使用分配律，把 3×3 算成 9，保留其余两项。'],
-        ['写成七加一个正数','用 9=7+2 和结合律，把其余各项并到 2 的右侧。'],
-        ['排除二等于零','和为零将推出 2=0。用后继非零排除它，再消去两个偏移量。'],
-        ['还原乘积条件','将所得矛盾写成乘积不为七，保留两个因子都至少是三的条件。']
-    ]);
-    sheet('乘积为七的因子对','先按第一个因子的大小分类。若它至少是三，再分第二个因子。前两表分别排除了二和两个大因子。',reuse(parts[3]),[
-        ['第一个因子为零','零乘任何自然数都为零，与乘积为七矛盾。'],
-        ['第一个因子是一或二','等于一已经满足结论，等于二和七不是二的倍数矛盾。'],
-        ['再看第二个因子','第一个因子至少是三时，对第二个因子作同样的分类，先排除零。'],
-        ['第二个因子为一','展开乘一，得到第一个因子就是七。'],
-        ['第二个因子为二','交换乘法的两个因子，仍由七不是二的倍数排除。'],
-        ['两个因子都至少为三','上一表排除最后一种可能。合并各支得到第一个因子是一或七。']
-    ]);
-    sheet('按素数定义验算七','假设有非平凡因子，取出相应的商。因子分类说明它只能是一或七，和两个不等式冲突。',reuse(parts[4]),[
-        ['读取反例条件','展开素数定义，取出因子和商的自然数条件。'],
-        ['使用因子分类','把两个因子和乘积等式代入 bookSevenFactor。'],
-        ['排除非平凡分解','两种可能都与反例条件矛盾。再补上 7∈N，得到 Prime(7)。']
-    ]);
+    sheet('两个因子都至少是三时，乘积不可能是七',
+        '把 x、y 分别写成 3+a 和 3+b。乘积等于 9 加上一个自然数 r。若等于 7，就有 (2+r)+7=0+7，消去 7 后得到 2=0。',
+        `hyp a@N&x=3+a; hyp b@N&y=3+b; .&1 0; .&1 1; .3@N; <<.+@N 4 2; <<.*@N 2 4; <<.*@N 5 3
+        <<<.*+d 5 4 3; <<<.+*d 4 2 4; <<a8 9 8 1; .3*3; <<a8 11 10 1; .9@N; <<<.+a 13 6 7; .=t 12 14
+        <<.+@N 6 7; .2@N; <<.+@N 17 16; .7+2; .=s 19; <<a8 20 15 1; .7@N; <<<.+a 22 17 16; .=t 21 23
+        <<.+s 22 18; .=t 24 25; .&2 0; .&2 1; .=s 27; .=s 28; <<a8 29 26 1; <<a8 30 31 1
+        .=s 32; .i x*y=7; <a1 33 x*y=7; c.=t 35 34; <.0+ 22; .=s 37; <a1 38 x*y=7; c.=t 36 39
+        apn1; <<<.+e 18 41 22; .t 40 42; <<.+=0 17 16; .t 43 44; c.&1 45
+        :apn3,<a4 1; ::d2,.=s,<<a8 47 0; <<.a30 46 48; m bookNineBound`,[
+            [0,'展开 (3+a)(3+b)','先把第二个因子拆成 3 和 b，再展开 (3+a)×3。算出 3×3=9，剩下的两项 a×3 和 (3+a)×b 的和记作 r。'],
+            [16,'把 9+r 写成 (2+r)+7','先证 r 和 2+r 都是自然数。把 9 换成 7+2，用结合律、交换律将 7 放到右边，再把两个因子换回 x 和 y。'],
+            [33,'两边消去 7','若 x×y=7，就有 (2+r)+7=0+7。由加法消去律得 2+r=0，两个加数都是自然数，所以 2=0。这与 2=S(1) 矛盾。']
+        ]);
+    sheet('七的每个因子要么是一，要么至少是三',
+        '给定 f×q=7。先排除 f=0，再用二的倍数不等于七排除 f=2。这个结论也可以用在交换后的乘积上。',
+        `hyp f@N; hyp q@N; hyp f*q=7; bookNaturalCases; <a4 3 f; mp 4 0
+        .i f=0; <a1 2 f=0; c<<a8 6 7 1; <.0* 1; <a1 9 f=0; c<<a8 10 8 1; c.=s 11
+        :apn3,<a4 6; ::d7,.=s,<<a8 13 0; <<.a30 12 14
+        .i f=2; <a1 2 f=2; c<<a8 16 17 1; bookSevenOdd; <a4 19 q; mp 20 1; <<.a30 18 21
+        d| f=0 (f=1|(f=2|Eoffset:(offset@N&f=3+offset))); <<.<>1 23 5; mp 24 15
+        d| f=2 Eoffset:(offset@N&f=3+offset); <.<>1 26; .cs 27; mp 28 22; .i f=1; c.|1 30 Eoffset:(offset@N&f=3+offset); c.|2 29 f=1; .|m 31 32; mp 33 25; m bookSevenSmall`,[
+            [0,'排除零因子','分类引理给出四种可能。若 f=0，则 f×q=0，和已知的乘积比较得到 7=0。'],
+            [16,'排除因子二','若 f=2，就有 2×q=7，与 bookSevenOdd 矛盾。按析取定义依次去掉 0 和 2，留下 f=1 或 f=3+offset。']
+        ]);
+    const large=t=>'Eoffset:(offset@N&'+t+'=3+offset)';
+    sheet('交换两个因子，只做一次分类',
+        '由 x×y=7 和 y×x=7，分别得到两个因子的范围。若二者都不为一，就与乘积至少为九矛盾。若 y=1，则 x=7。',
+        `hyp x@N; hyp y@N; hyp x*y=7; vv>>>bookSevenSmall f q; <a4 3 x; <a4 4 y; mp 5 0; mp 6 1; mp 7 2
+        <<.*s 0 1; <<a8 9 2 1; <a4 3 y; <a4 11 x; mp 12 1; mp 13 0; mp 14 10
+        vv>>bookNineBound a b; v<a5 16; va6 a (a@N&x=3+a) b; v.t 18 17
+        v.V>nf a b (b@N&y=3+b) ~(x*y=7); v<.<>1 20; v.t 19 21
+        .V>nf a (a@N&x=3+a) (Eb:(b@N&y=3+b)>~(x*y=7)); <<.<>1 23 22; .ni x*y=7; mp 25 2
+        c<.a30 24; <a1 26 Ea:(a@N&x=3+a); cmp 27 28; >.Ecn offset (offset@N&y=3+offset) b; <.a30 30; .t 29 31
+        d| y=1 ${large('y')}; <<.<>1 33 15; <.a30 34; .t 32 35; .ne y=1; .t 36 37
+        apn1; <<d*2 0 39; ::d1,.=s,<<a8 40 1; <d*1 0; <<a8 42 41 1; <.0+ 0; .=t 43 44
+        <a1 2 y=1; .i y=1; c<<a8 47 46 1; <a1 45 y=1; c<<a8 49 48 1; .t 38 50
+        >.Ecn offset (offset@N&x=3+offset) a; .t 52 51; .i x=1; c.|1 54 x=7; c.|2 53 x=1; .|m 55 56; mp 57 8; m bookSevenFactor`,[
+            [0,'分类引理用两次','先取 f=x、q=y，再取 f=y、q=x。第二次的乘积等式由乘法交换律得到。'],
+            [16,'排除两个大因子','bookNineBound 的前提给出了具体的 a 和 b。结论不含这两个变量，用 .V>nf 把两条前提都改成存在式。已知乘积是七，所以 x≥3 时，y 不能再写成 3+b。'],
+            [30,'若 x 至少为三，y 只能是一','把 y 的偏移量从 offset 改名为 b。刚才已排除 y=3+b，从 y 的分类便得 y=1。'],
+            [39,'乘一还原 x','由乘法递推式得 x×1=x×0+x=x。若 x 至少为三，代入 y=1 得 x=7。'],
+            [52,'合并 x 的两种取值','将 x 的偏移量从 offset 改名为 a，接上刚证得的 x=7。另一支 x=1 可以直接保留。']
+        ]);
+    sheet('按素数定义验算七','若有非平凡因子 x，就存在自然数 y 使 x×y=7。由 bookSevenFactor，x 只能是一或七，与非平凡因子的两个限制矛盾。',
+        `dPrime; <a4 0 7; v.i x x@N&~x=1&~x=7&Ey:(y@N&x*y=7); vc.&1 2; vc.&1 3; vc.&1 4
+        vc.&2 4; vc.&2 3; vc.|n 6 7; vc.&2 2; vc<a6 5 y; vcv<a1 10 y@N&x*y=7
+        vcv.i x x@N&~x=1&~x=7&Ey:(y@N&x*y=7) y y@N&x*y=7; vcvc.&1 12; vcvc.&2 12
+        vcvcbookSevenFactor 11 13 14; vc.Emp 15 9; vc.Ee 16; vc.m 17 8 7=0
+        .V>nf x (x@N&~x=1&~x=7&Ey:(y@N&x*y=7)) 7=0; <<.<>1 19 18
+        :apn3,<a4 6; ::d7,.=s,<<a8 21 0; <<.a30 20 22; .7@N; .& 24 23; <<.<>2 1 25`,[
+            [0,'取出非平凡因子的条件','从反例中取出 x∈N、x≠1 和 x≠7。后两项说明 x=1 或 x=7 不成立。'],
+            [10,'用乘积等式排除反例','任取一个合格的商 y。bookSevenFactor 给出 x=1 或 x=7，与前面的否定冲突。把矛盾写成 7=0，便可依次消去 y 和 x。最后合入 7∈N，用 dPrime 收尾。']
+        ]);
     return finish();
 }

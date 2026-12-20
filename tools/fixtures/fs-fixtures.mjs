@@ -7,13 +7,20 @@ import {FSCmd} from '../../guided/engine/fs/cmd.js';
 import {experiment} from '../../guided/engine/tools-for.mjs';
 import {Unlocks} from '../../guided/engine/unlocks.js';
 import {toolsFor,supportRules} from './proof-fixture-tools.mjs';
+import {walkthroughPacksFor} from '../../guided/content/logic/theorem-packs.mjs';
 import {proofUnlocks,requiredProofTools} from '../../guided/course/proof-unlocks.mjs';
+import {shortcuts,gateReady,hasGateTool} from '../../guided/course/economy.mjs';
 import {SavesParser} from '../../guided/engine/fs/savesparser.js';
 const parser=new ASTParser(), mgr=new ASTMgr(), writer=new SavesParser();
 export function classicProofTools(q,extra=[]){
-    const after=proofUnlocks.filter(route=>route.lines.includes(q.sourceLine)).flatMap(route=>route.tools);
-    const needed=requiredProofTools(q);
-    return [...new Set([...toolsFor(q),...extra])].filter(id=>!after.includes(id)||needed.includes(id));
+    const after=new Set(proofUnlocks.filter(route=>route.lines.includes(q.sourceLine)).flatMap(route=>route.tools));
+    const needed=[...requiredProofTools(q),...walkthroughPacksFor(q).filter(id=>extra.includes(id))];
+    const prepared=[...new Set([...toolsFor(q),...extra])];
+    const owns=id=>prepared.includes(id)&&(!after.has(id)||needed.includes(id));
+    // A free group reward can also be bought before the proof (272, 536).
+    // Keep only prepared tools and never assume any exercise has been passed.
+    const paid=shortcuts.filter(gate=>gate.guidePurchase&&hasGateTool(gate,owns)&&gateReady(gate,new Set(),owns));
+    return prepared.filter(id=>owns(id)||paid.some(gate=>gate.grants.includes(id)));
 }
 export function context(q, earnedPacks=[],onGrant,exact=false){
     const {fs,arrD}=initFormalSystem(false);

@@ -55,5 +55,6 @@ delete globalThis.document;
 // The engine lists these under S1. A later lesson uses the same names
 // when it opens the corresponding exercises in the course.
 assert(names('ttindS1').every(n=>names('ttS1').includes(n)));
+assert.deepEqual(unlockItems(['dR']),['ddkCut','dR']);
 assert.deepEqual(unlockItems(['dR','dR<=']),['ddkCut','dR','dR<=']);
 console.log('已核对 '+ids.size+' 项解锁内容，包括 '+packById.size+' 个定理包。');

@@ -45,6 +45,13 @@ module.exports=async function checkMultiplicationHints({rpc,frame,originalRoundT
     await assert.rejects(rpc('collectProofUnlock',{id:q.id}));
     await assert.rejects(rpc('select',{id:use.id}));
     const raw=await rpc('snapshot');
+    // The multiplication witness alone does not satisfy the entrance.
+    // nrflZ supplies both alternatives shared by the two approach groups.
+    const missingApproach=structuredClone(raw);
+    missingApproach.current.global[0].push(q.hash);
+    await rpc('restore',{state:missingApproach});
+    assert(!(await rpc('collectProofUnlock',{id:q.id})).tools.includes('ttmulZ'));
+    raw.current.global[0].push(data.find(item=>item.sourceLine===1121).hash);
     const historical=structuredClone(raw);
     historical.current.global[0].push(q.hash);
     await rpc('restore',{state:historical});
@@ -84,7 +91,7 @@ module.exports=async function checkMultiplicationHints({rpc,frame,originalRoundT
     const errors=await frame.locator('#inhabit-list .wrapper.error,#inhabit-list .wrapper.infering').evaluateAll(rows=>rows.map(row=>[row.querySelector('.type-source').value.slice(0,30),row.textContent.slice(-180)]));
     assert.equal(await rpc('check',{id:q.id}),true,'proof rows still unresolved: '+JSON.stringify(errors));
     const proved=await rpc('status');assert(proved.tools.includes('ttmulZ'));assert(proved.passed.includes(q.id));
-    assert.equal(await frame.locator('#timeSelect').inputValue(),'10');
+    assert.equal((await rpc('status')).retryBudget,10000);
     await rpc('select',{id:use.id});
     console.log('PASS: partial/full paid hints round-trip, real multiplication witness unlocks mulZ; rows '+(checked-start)+' ms, submit '+(Date.now()-checked)+' ms');
 }

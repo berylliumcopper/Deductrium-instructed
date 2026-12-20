@@ -124,24 +124,37 @@ export function integers(p){
                 swap(product(rhs.neg,lhs.pos),product(rhs.pos,lhs.neg)));
             return compare(evaluate('*',lhs,rhs),evaluate('*',rhs,lhs),top,bottom);
         }));
+    // Do not derive the full proofs of associativity and distributivity
+    // inside a conditional with six additional binders. Close each law
+    // once, at its own three variables, before using it on coordinates.
+    const laws=[
+        ['.*a','bNatGroup','自然数乘法结合律','($u*$v)*$w=$u*($v*$w)','把 (uv)w 改写成 u(vw)，使外面的因子 u 可以提出。'],
+        ['.+*d','bNatRight','右乘时展开两项之和','($u+$v)*$w=$u*$w+$v*$w','把 (u+v)w 展开成 uw+vw。两项都有右因子 w。'],
+        ['.*+d','bNatLeft','左乘时展开两项之和','$u*($v+$w)=$u*$v+$u*$w','把 u(v+w) 展开成 uv+uw。反向使用等式就能提出左因子 u。']
+    ];
+    for(const [rule,name,title,goal,why] of laws){
+        p.lemma(name,title,why+'先对 u、v、w 作全称概括。三个自然数条件同时给出代入项，后面可以用 bIn3 直接代入。',
+            [],'$u@N>$v@N>$w@N>'+goal,()=>p.ax(rule,'$u','$v','$w'));
+    }
+    const applyLaw=(name,...items)=>p.call(name,items.map(x=>x.term),...items.map(x=>x.nat));
     p.lemma('bZassocCoord','三对数相乘时重排一个坐标',
         '展开两边的乘积。左边按末因子 e、f 分组，右边按首因子 a、b 分组。把第二项 bde 移到末尾，两边便逐项相同。',
         naturals(6),'($a*$c+$b*$d)*$e+($a*$d+$b*$c)*$f=$a*($c*$e+$d*$f)+$b*($c*$f+$d*$e)',(...facts)=>{
             const [pos,neg,head,tail,one,two]=atoms(facts);
-            const expand=(front,back,last)=>p.trans(calc('.+*d',product(pos,front),product(neg,back),last),
-                plus(calc('.*a',pos,front,last),calc('.*a',neg,back,last)));
+            const expand=(front,back,last)=>p.trans(applyLaw('bNatRight',product(pos,front),product(neg,back),last),
+                plus(applyLaw('bNatGroup',pos,front,last),applyLaw('bNatGroup',neg,back,last)));
             const top=product(head,one),bottom=product(tail,two),other=product(head,two),end=product(tail,one);
             const group=sum(product(pos,top),product(pos,bottom));
             return p.trans(plus(expand(head,tail,one),expand(tail,head,two)),
                 middle(product(pos,top),product(neg,end),product(pos,bottom),product(neg,other)),
                 plus(identity(group),swap(product(neg,end),product(neg,other))),
-                p.sym(plus(calc('.*+d',pos,top,bottom),calc('.*+d',neg,other,end))));
+                p.sym(plus(applyLaw('bNatLeft',pos,top,bottom),applyLaw('bNatLeft',neg,other,end))));
         });
     p.lemma('bZdistCoord','展开整数分配律的一个坐标',
         '把 a(c+e) 与 b(d+f) 各自展开，再把 ae 与 bd 交换，便能按原来的两个加数分组。',
         naturals(6),'$a*($c+$e)+$b*($d+$f)=($a*$c+$b*$d)+($a*$e+$b*$f)',(...facts)=>{
             const [pos,neg,head,tail,one,two]=atoms(facts);
-            return p.trans(plus(calc('.*+d',pos,head,one),calc('.*+d',neg,tail,two)),
+            return p.trans(plus(applyLaw('bNatLeft',pos,head,one),applyLaw('bNatLeft',neg,tail,two)),
                 middle(product(pos,head),product(pos,one),product(neg,tail),product(neg,two)));
         });
     for(const distribute of [false,true]){
@@ -213,7 +226,7 @@ export function integers(p){
             const [pos,neg,head,tail,one,two]=atoms(facts);
             const front=product(pos,one),back=product(neg,two),lower=product(head,two),upper=product(tail,one);
             return p.trans(plus(identity(sum(front,back)),swap(lower,upper)),middle(front,back,upper,lower),
-                p.sym(plus(calc('.+*d',pos,tail,one),calc('.+*d',neg,head,two))));
+                p.sym(plus(applyLaw('bNatRight',pos,tail,one),applyLaw('bNatRight',neg,head,two))));
         });
     const criterion=(one,two)=>p.use('bZpairEq',one.pos.nat,one.neg.nat,two.pos.nat,two.neg.nat);
     const origin=()=>{

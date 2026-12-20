@@ -1,30 +1,25 @@
 // Short routes that use earlier exercises and earned theorem packs.
 // The caller checks each command against the listed permissions.
-import {universalConjunction} from './early-quantifiers.mjs';
+import {omegaSuccessors} from './omega-successors.mjs';
 
 const sheet=(title,why,commands,groups)=>({title,why,commands,...(groups?{groups}:{})});
 const group=(start,title,why)=>({start,title,why});
 const d=s=>s.split(';').map(step=>'d '+step);
 const logic={
     221:['交换两个前件','把交换前件的规则 .cs 用 > 写成一条蕴含式。前件给出 A→(B→C)，后件就是 B→(A→C)。','>.cs $0 $1 $2'],
-    237:['从正向蕴含得到逆否命题','以 $0→$1 为假设，用 <.a30 对这条假设做一次分离，最后把假设和结论一起录下。','<.a30 0'],
-    241:['把逆否关系写成公式','这里要的是整条蕴含式。.a30 已经把前提写在了箭头左边，依次填入原命题和它的后件。','.a30 $0 $1'],
-    242:['交换两个相冲突的命题','若 A 成立就排除 B，那么 B 成立也排除 A。用 .a32 把前一种说法换成后一种。','.a32 $0 $1'],
-    243:['交换否定前件','把 .a31 中的两个命题依次换成 $0 和 $1。两边的否定都留在各自蕴含式的前件。','.a31 $0 $1'],
-    260:['把矛盾的一半留在前件','先把 .m 的最后一个前提 ¬A 移到箭头左边。在假设 A 下，就能得到 ¬A→B。','>.m 0 $1'],
-    262:['合并重复的前件','用 .i 取得 A→A。它和假设 A→(A→B) 有相同的前件 A，交给 cmp 就能得到 A→B。','.i $0;cmp 0 1'],
-    264:['把两个冲突的前提都移入公式','对 .m 连用两次演绎元定理。先移入 ¬a，再移入 a，结论 b 仍在最右端。','>>.m a b'],
-    392:['分别替换元素和集合','把元素的等式放在前，集合的等式放在后。规则 .=r@ 同时替换两处，得到两个成员断言的互推。','.=r@ 0 1'],
-    385:['把等式的两端交换','假设 $0=$1，把这一行交给一阶逻辑定理包的 .=s。录制时保留假设，就得到以等式为条件的规则。','.=s 0'],
+    393:['给内层量词换名再取实例','若 $x 中含有自由的 y，直接代入会让这个 y 落在 ∀y 的作用域里。用 v.Vcn 把内层变量改成临时名 #v，再依次给 x、#v 代入 $x、$y。','v.Vcn 0 #v;<a4 1 $x;<a4 2 $y'],
+    385:['从自反式只换左端','先写出 $0=$0。用 a8 把第一次出现的 $0 换成 $1，右端保持原样。把假设和自反式依次交给 mp，就得到 $1=$0。','a7 $0;a8 $0 $1 $0=$0 1;mp 2 0;mp 3 1'],
+    402:['只换等号右边的一项','已有 $0=$1 和 $1=$2。用 a8 从右向左数第一次出现的 $1，代入第二个等式，就把第一个等式的右端换成 $2。','a8 $1 $2 $0=$1 -1;mp 2 1;mp 3 0'],
     682:['同时替换蕴含两端','两条假设分别保证前件、后件的真值不变。.<>r> 把这两组等价合成整个蕴含式的等价。','.<>r> 0 1'],
     684:['在互推式中同时替换两项','把两个互推式看作左右两项的替换依据。用 .<>r<> 把它们放回中间的 ↔ 两侧。','.<>r<> 0 1'],
     687:['替换合取的两项','把第一个等价式交给左项，第二个交给右项。.<>r& 得到两种合取写法的等价。','.<>r& 0 1'],
     689:['替换析取的两项','析取只要求至少一项为真。用 .<>r| 分别替换左右两项，整个析取的真值就保持不变。','.<>r| 0 1'],
     371:['分别概括互推的两个方向','先在 ∀ 下用 .<>1 和 .<>2 分别取出蕴含，再用 a5 把 ∀ 分给蕴含两端。最后用 c.<> 合并两个方向，保留共同前件。','v.<>1 $2 $0 $1;v.<>2 $2 $0 $1;<a5 0;<a5 1;c<a5 2;c<a5 3;c.<> 4 5'],
-    390:['把无关的析取项移出存在量词','先完成量词对偶，取得一阶定理包。.E|nf 的第三个参数不含自由的 $0，所以选哪个见证都不会影响这一项。','.E|nf $0 $1 #nf($2,$0)'],
-    391:['把无关的合取项移出全称量词','一阶定理包里的 .V&nf 正好处理这种合取。#nf 保证右项不随 $0 变化，移出去后只需对左项作全称断言。','.V&nf $0 $1 #nf($2,$0)'],
+    390:['把无关的析取项移出存在量词','.E|nf 的第三个参数不含自由的 $0，所以选哪个见证都不会影响这一项。','.E|nf $0 $1 #nf($2,$0)'],
     403:['从内层开始改名','先用 v.Ecn<> 在 ∀x 下把 y 改成 n。.<>rV 把这个逐点等价提升成两个全称命题的等价。此时再把外层的 x 改成 m，用 .<>t 串联两次改名。','v.Ecn<> x y f(x)=g(y) n;.<>rV 0;.Vcn<> x (En:f(x)=g(n)) m;.<>t 1 2'],
     443:['将外延公理的前件写成互推','d<>1 给出展开互推的方向。用 a5 让整条逐点等价推出公理的前件，再接上 aExt。','aExt;vvvd<>1 x y z z@x z@y;vv<a5 1;vv.t 2 0'],
+    513:['重复列出空集仍只有一种可能','若 a 属于 {{},{}}，则 a={} 或 a={}，两种情况都给出 a={}。把这个等式代入“a 有成员”，便与空集的定义矛盾。','vd{..} a a {} {};v<.<>1 0;v>.|i a a={};v.t 1 2;va8 a a {} (Ex:x@a) 0;v.t 3 4;vd{} a;v.nEVn a x x@{};v<<.<>2 7 6;v.cs 5;vc<.a30 9;v.cs 10;vmp 11 8'],
+    518:['用 a 检验两个单集','a 属于 {a}。若两个单集相等，就有 a∈{b}，即 a=b。反向从 {a}={a} 出发，只把右端的 a 换成 b。','d{.} a a;a7 a;<<.<>2 0 1;a8 {a} {b} a@{a} 0;.cs 3;mp 4 2;d{.} a b;<.<>1 6;.t 5 7;a8 a b {a}={a} -1;.cs 9;a7 {a};mp 10 11;.<> 8 12'],
     463:['用 x 容纳所有公共元素','若 z 同时属于 x 和 y，就一定属于 x。以 x 为容器给出存在见证，最后在两个全称量词下用 vv.filter 得到唯一的交集。','vvv>.&1 x y z z@x z@y;vv.Erp x y (Vz:(((z@x)&(z@y))>(z@a))) a x;vvmp 1 0;vv.filter 2'],
     557:['把两个成员组成有序对','先分别验证 1∈N 和 2∈N。构造直积后得到的 .Xi 接收的正是这两条成员判断。','.1@N;.2@N;.Xi 0 1'],
     567:['取出第二个坐标的范围','用直积的成员条件 .X 读出两条坐标限制。连续取两次合取右项，得到 Pr2(x)∈{0,1}，再按无序对的定义展开。','v.X x x N {0,1};v.<>1 x x@(NX{0,1}) (x=(Pr1(x),Pr2(x)))&((Pr1(x)@N)&(Pr2(x)@{0,1}));vmp 1 0;vc.&2 2;vc.&2 3;vd{..} x Pr2(x) 0 1;v<.<>1 5;v.t 4 6'],
@@ -32,6 +27,95 @@ const logic={
 };
 
 const bool=(name,formula,title,why)=>sheet(title,why,['mcpt '+formula+' '+name]);
+function absorb(){
+    return sheet('去掉已由右项保证的条件','若 B 推出 A，便能从 B 同时得到 A 和 B。反向只需取合取的右项。把这条规则录为 bookAbsorb，后面筛选集合时还要用。',
+        ['hyp $b>$a',...d('.i $b;c.& 0 1;>.&2 $a $b;.<> 3 2'),'m bookAbsorb']);
+}
+
+function emptySet(){
+    // The raw separation axiom spells out both conjunctions with > and ~.
+    const left='(z@y)>~((z@b)>~~(z@b))',right='~(~((z@b)>~~(z@b))>(z@y))';
+    return sheet('从 b 中挑出不属于 b 的元素','用 b 作母集，把分离条件取成 z∉b。若 z 留了下来，就必须同时属于 b 又不属于 b。',d(
+        `aSep u y z ~(z@u);<a4 0 b;dE y (Vz:~((${left})>${right}));<<.<>2 2 1;vv.m&1 y z ${left} ${right};vvc<.a32 4;vv.cs 5;vv.ni y z z@b;vvmp 6 7;v<a5 8;.Emp 9 3`
+    ),[
+        group(0,'写出筛选所得的集合 y','u 是母集变量，代入任意的 b。分离公理把存在写成 ¬∀¬，用 dE 的反向蕴含得到 ∃y。'),
+        group(4,'为什么没有一个 z 能留下','令 P 表示 z∈b。用 .m&1 只取成员判据的正向，得到 z∈y 会推出 ¬(P→¬¬P)。但 .ni 给出 P→¬¬P，所以 z∉y。'),
+        group(9,'保留同一个见证','先用 a5 得到从 y 的成员判据到 ∀z ¬(z∈y) 的蕴含。再用 .Emp 接上 p3 的存在式，所求的集合就是分离得到的 y。')
+    ]);
+}
+
+function extensionality(){
+    const [title,why,program]=logic[443];
+    return sheet(title,why,[...d(program),'m bookInput443']);
+}
+
+function separation(name){
+    const x='#nf($x,$y,$z)',y='#nf($y,$x,$z)',z='#nf($z,$x,$y)',p='#nf($0,$y)';
+    const member=`(${z}@${y})`,inside=`(${z}@${x})`,both=`~(${inside}>~${p})`;
+    const variables=`${x} ${y} ${z}`;
+    return sheet('把分离公理读成成员判据','把分出的集合记为 y。对每个 z，先认出 z∈y 与筛选条件的互推，再将条件写成 z∈x 且 P(z)。',[
+        ...d(`aSep $x $y $z $0;vdE ${x} ${y} (V${z}:~((${member}>${both})>~(${both}>${member})));v<<.<>2 1 0;`+
+            `vvvd<>2 ${variables} ${member} ${both};vvv.<>i ${variables} ${member};vvvd& ${variables} ${inside} ${p};`+
+            'vvv.<>r<> 4 5;vvv<.<>2 6;vvv.t 3 7;vv<a5 8;v.Emp 9 2'),
+        'm '+name
+    ]);
+}
+
+function pairContainer(name){
+    return sheet('配对公理给出一个容器','用 .nVEn 将“并非对每个 z 都成立”写成“存在一个 z 使它不成立”。被否定的蕴含正是 x∈z 且 y∈z 的展开式。',[
+        ...d('aPair;vv.nVEn x y z (x@z)>~(y@z);vv<<.<>1 1 0;vvvd& x y z x@z y@z;vv.<>rE 3;vv<<.<>2 4 2'),
+        'm '+name
+    ]);
+}
+
+// The first projection needs only the singleton in the encoding. Separate
+// this lemma so its standalone proof can drop both cancellation arguments.
+function coordinates(parts,prefix){
+    const rule=i=>prefix+'L'+i;
+    const equality='hyp {{$a},{$a,$b}}={{$c},{$c,$d}}';
+    const first=sheet('在右边的编码里找 {a}','{a} 是左边的成员，所以在右边等于 {c} 或 {c,d}。前一种情况用单集的成员条件，后一种情况用无序对等于单集的引理。',[
+        equality,...d(`${rule(1)} {$a} {$a,$b};<<a8 0 1 1;d{..} {$a} {$c} {$c,$d};<<.<>1 3 2;`+
+            'd{.} $a $a;a7 $a;<<.<>2 5 6;a8 {$a} {$c} $a@{$a} 0;.cs 8;mp 9 7;d{.} $a $c;<.<>1 11;.t 10 12;'+
+            `>${rule(4)} $a $c $d;>.&1 $a=$c $a=$d;.t 14 15;.|m 13 16;mp 17 4`),'m '+rule(2)
+    ]);
+    // The original tables for 559 and 668 have an extra recording before
+    // the swap and cancellation rules. Keep the local names in each copy.
+    const swap=rule(prefix==='book532'?6:7),cancel=rule(prefix==='book532'?8:9);
+    const both=sheet('先对齐第一坐标，再消去公共项','先用单集确定 a=c。外层无序对有了共同的单集，内层无序对也有了共同的元素。两次消去公共项就能比较 b 和 d。',[
+        equality,...d(`${rule(2)} 0;<<a8 1 0 1;${swap} {$c} {$c,$d};.=t 2 3;.=s 4;${cancel} 5;.=s 1;<<a8 7 6 1;`+
+            `${swap} $d $a;.=t 9 8;${cancel} 10;.=s 11;.& 1 12`),'m guide532'
+    ]);
+    const read=i=>sheet('从编码读出第 '+i+' 个坐标',i===1
+        ?'用 d() 展开等号两边的数对。第一坐标只用到编码里的单集，直接取出它的元素即可。'
+        :'把数对展开后的等式交给 guide532。它同时给出两条等式，取合取右项即可。',[
+        'hyp ($a1,$b1)=($a2,$b2)',...d('d() $a1 $b1;d() $a2 $b2;.=s 1;.=t 3 0;.=t 4 2'),
+        ...d(i===1?rule(2)+' 5':'guide532 5;.&2 6'),
+        'm '+rule(i===1?5:10)
+    ]);
+    return parts.flatMap(part=>{
+        const end=part.commands.at(-1);
+        if(end==='m '+rule(2))return [];
+        if(end==='m '+rule(4))return [part,first];
+        if(end==='m guide532')return [both];
+        if(prefix==='book532')return [part];
+        if(end==='m '+rule(5))return [read(1)];
+        if(end==='m '+rule(10))return [both,read(2)];
+        return [part];
+    });
+}
+
+function uniqueEmptySet(){
+    const exists=emptySet();
+    exists.commands.push('m bookInput460');
+    return [exists,extensionality(),sheet('两个没有成员的集合必相等','空集存在题已经给出了一个见证。若 x、z 都没有成员，则对任意 y，y∈x 和 y∈z 同为假，因而互推。',d(
+        'bookInput460;.Ecn 0 x;v.Vcn<> x z ~(z@x) y;.<>rE 2;<<.<>1 3 1;'+
+        'bookInput443;v.Vcn 5 #b;vv>.Vcn x #b y (y@x)<>(y@#b) z;vv.t 7 6;v.Vcn 8 z;vv>.&1 x z (Vy:~(y@x)) (Vy:~(y@z));vv>.&2 x z (Vy:~(y@x)) (Vy:~(y@z));vvcv.<>FF 10 11;vv.t 12 9;.& 4 13;dE! x z (Vy:~(y@x));<<.<>2 15 14'
+    ),[
+        group(0,'把存在式改成定义中的变量名','先把存在量词的 y 改成 x，腾出 y 给内层的全称量词。p4 就是展开唯一存在后所需的左项。'),
+        group(5,'让外延性比较 x 和 z','外延公理本来用 y 表示第二个集合，用 z 检验成员。先把 y 暂改为 #b，换好成员变量后再把 #b 改成 z。'),
+        group(10,'两个成员判断都为假','分别取出 x 和 z 都没有成员的断言。.<>FF 使两个为假的命题互推，外延性便给出 x=z。将它与 p4 合取，按 dE! 收回唯一存在。')
+    ])];
+}
 function universalDisjunction(){
     const x='$0',p='$1',b='#nf($2,$0)';
     const h=`(V${x}:(${p}|${b}))`, allP=`(V${x}:${p})`;
@@ -70,8 +154,69 @@ function setIdentity(line,last){
     return [prep,sheet('从逐点等价得到集合相等','固定同一个元素，把集合运算改写成命题联结词。',commands,groups)];
 }
 
-export function shorterSets(line,parts,tools,requires,source){
+export function shorterSets(line,parts,tools,requires){
     const last=parts.at(-1),add=(...names)=>names.forEach(t=>tools.add(t));
+    if(line===344){
+        add('iff');
+        const property='(Vz:((z@r)<>((z@y)&~(z@z))))';
+        return [separation('book344L1'),sheet('先排除 r∈r，再考察 y 能否包含一切集合',
+            '从 y 中分出不属于自身的元素，记为 r。先只用成员判据证明 r∉r，最后才用到 y 包含一切集合的假设。',d(
+                `book344L1 u r z ~(z@z);<a4 0 y;v.i r ${property};vc<a4 2 r;vc<.<>1 3;vc>.&2 r ${property} r@y ~(r@r);`+
+                `vc.t 4 5;vc.ne r ${property} r@r;vc.t 7 6;vc<.mn 8;vc<.<>2 3;vca4 r ${property} x x@y r;`+
+                'vc<a1 9 (Vx:x@y);vcc.& 11 12;vc.t 13 10;vcc.m 14 12 (Vy:(Vx:x@y));.Emp 15 1;.Ee 16'
+            ))];
+    }
+    if(line===359)return [sheet('在两层全称量词里代入同一项','若任意两项都不等，就有 t≠t。等号自反性给出 t=t，所以题设的前件不可能成立。',
+        d('.i (Vx:(Vy:~(x=y)));c<a4 0 t;c<a4 1 t;ca7 (Vx:(Vy:~(x=y))) t;c.m 3 2 (Vy:~(y=y))'))];
+    if(line===445)return [parts[0],sheet('把两条包含关系分开','对 x、y 取实例。用 .&m1 把一个合取前件拆成两个先后给出的条件。',
+        d('vvbook445L1 x y x y;vv.&m1 0'))];
+    if(line===461){
+        add('iff');
+        return [separation('book461L1'),last];
+    }
+    if(line===504)return [pairContainer('book504L1'),last];
+    if(line===653){
+        add('hyp','macro');
+        const image='y@Pow(omega)&Rel(t,r,y)';
+        const condition='Vy:('+image+'>~t@y)';
+        const diagonal='{t@omega|('+condition+')}';
+        const law='Vt:(t@h<>t@omega&'+condition+')';
+        const forward='Vx:(x@omega>E!y:(y@Pow(omega)&Rel(x,r,y)))';
+        const onto='Vy:(y@Pow(omega)>E!x:(x@omega&Rel(x,r,y)))';
+        return [
+            sheet('对角线集合不可能是 t 的像','设 h 是对角线集合，且 t 的唯一像为 h。若 t∈h，成员判据就排除 t∈h。反过来，若 t∉h，唯一性又保证 t 不属于自己的任何像，所以 t∈h。',[
+                'hyp '+forward,'hyp '+law,'hyp h@Pow(omega)','hyp t@omega&Rel(t,r,h)',
+                ...d('.&1 3;.&2 3;.& 2 5;<a4 1 t;<.<>1 7;c.&2 8;c<a4 9 h;<a1 6 t@h;cmp 10 11;<.a30 12;<.mn 13'),
+                ...d(`<a4 0 t;mp 15 4;dE! y z ${image};<<.<>1 17 16;.&2 18;<a4 19 h;<a6 20 y;v<a4 21 y`),
+                ...d(`<a6 6 y;v<a1 23 ${image};v.i y ${image};vc.& 24 25;v.t 26 22;<a6 14 y;v<a1 28 ${image};vc<<a8 27 29 1`),
+                ...d('.& 4 30;<<.<>2 7 31;.m 32 14 ~({}={})'),'m setDiagonalMiss'
+            ],[
+                group(0,'若 t∈h，把 h 代回判据','从 t∈h 取出“t 不属于自己的任何像”。把 y 取成 h，p6 已给出 h 是 t 的像。由 t∈h 推出了 t∉h，故 t∉h。'),
+                group(15,'换一个像 y 也一样','展开 t 的像唯一存在，拿 h 与任意一个像 y 比较，得到 h=y。因此从 t∉h 便有 t∉y。'),
+                group(31,'成员判据的反向给出矛盾','t∈ω 且 t 不属于自己的任何像，所以 t∈h，与 p14 矛盾。把矛盾写作 ∅≠∅，便可以消去 t。')
+            ]),
+            sheet('满射必须给对角线集合一个原像','先只假定 h 满足对角线的成员判据。由此就有 h⊆ω。若 r 是双射，h 必有原像 t，可用上一条引理。',[
+                'hyp '+forward+'&'+onto,'hyp '+law,
+                ...d('.&1 0;.&2 0;v<.<>1 1;vc.&1 4;d< h t omega;<<.<>2 6 5;dPow h omega;<<.<>2 8 7'),
+                ...d('<a4 3 h;mp 10 9;dE! x z x@omega&Rel(x,r,h);<<.<>1 12 11;.&1 13;.Ecn 14 t'),
+                ...d('<a6 2 t;<a6 1 t;<a6 9 t;v>setDiagonalMiss 16 17 18;.Emp 19 15;.Ee 20'),'m setDiagonalOnto'
+            ],[
+                group(0,'证明 h 属于幂集','把 h 的成员判据沿正向展开，只取 t∈ω。这就证明了 h⊆ω，因而 h∈Pow(ω)。'),
+                group(10,'只需要原像存在','把 h 代入双射的第二项。展开唯一存在后只用存在性。将原像改名为 t，交给 setDiagonalMiss。')
+            ]),
+            sheet('对每个候选关系分别构造对角线集合','固定 r，把所有不属于自己任何像的 t∈ω 筛出来。用这个集合替换 setDiagonalOnto 里的 h。任意 r 都会导致矛盾，故不存在所需的双射。',
+                d(`vv>>setDiagonalOnto r h;v<a4 0 ${diagonal};v.cs 1;vvd{@|} r t t omega ${condition};vmp 2 3;`+
+                    'dEquiv;<a4 5 omega;<a4 6 Pow(omega);<.<>1 7;<a1 4 Equiv(omega,Pow(omega));c.Emp 9 8;c.Ee 10;'+
+                    'a7 {};.ni {}={};mp 13 12;<<.a30 11 14'))
+        ];
+    }
+    if(line===532)return coordinates(parts,'book532');
+    if([559,564,565,668].includes(line)){
+        add('aExt');
+        parts=coordinates(parts,line===668?'book668':'book559');
+        if(line===668)return [...parts.slice(0,-1),...omegaSuccessors()];
+        if(line===559)return parts;
+    }
     if(line===431){
         tools.clear();
         add('.prop','1st');
@@ -90,27 +235,22 @@ export function shorterSets(line,parts,tools,requires,source){
             group(7,'把 H 提出外层的 ∀y','用 a5 得 ∀y H→∀y∀x P。H 里的 y 也已被绑定，a6 给出 H→∀y H，接起来就是目标。'),
         ])];
     }
-    if(line===437){
-        tools.clear();
-        add('.prop','1st','andor','hyp','iff','macro','mct','neg');
-        return universalConjunction();
-    }
     if(line===1732){
         // This sheet is included in full. Sharing its name does not require solving the universal-set exercise.
-        add('mcpt');
-        const cut=bool('bookCut','($p>$q)>(($r<>($q&$p))>($r<>$p))','先看一个元素会不会被漏掉',
-            '用 P 表示筛选条件，Q 表示元素在容器里，R 表示元素在筛出的集合里。若 P 已保证 Q，那么 R↔(Q∧P) 就等价于 R↔P。让 mcpt 处理这一步，量词和见证留到下一表。');
-        return [source[344][0],cut,sheet('从容器筛出唯一的集合','x 是题设给的容器，# 只在这张表里临时表示分离得到的集合。',[
+        add('mct','mdt','midt');
+        const cut=sheet('容器有没有漏掉符合条件的元素','记 P 为筛选条件，Q 为属于容器，R 为属于筛出的集合。由 P→Q 得 (Q∧P)↔P，接在分离公理给出的 R↔(Q∧P) 后面，就消去了 Q。',
+            ['hyp $p>$q','hyp $r<>($q&$p)','d bookAbsorb 0','d .<>t 1 2','m bookCut']);
+        return [separation('book344L1'),absorb(),cut,extensionality(),sheet('从容器筛出唯一的集合','x 是题设给的容器，# 只在这张表里临时表示分离得到的集合。',[
             last.commands[0],
-            ...d('vvvbookCut x # z #nf($0,x) z@x z@#;vv<a5 1;vvc<a5 2;v.Vnf> x # (Vz:(#nf($0,x)>(z@x))) ((Vz:((z@#)<>((z@x)&#nf($0,x))))>(Vz:((z@#)<>#nf($0,x))));v<<.<>1 4 3'),
+            ...d('vvv>>bookCut x # z #nf($0,x) z@x z@#;vv<a5 1;vvc<a5 2;v.Vnf> x # (Vz:(#nf($0,x)>(z@x))) ((Vz:((z@#)<>((z@x)&#nf($0,x))))>(Vz:((z@#)<>#nf($0,x))));v<<.<>1 4 3'),
             ...d('vbook344L1 x x # z #nf($0,x);v.Ve 6;v<a1 7 (Vz:(#nf($0,x)>(z@x)));vc.Emp 5 8;.Emp 9 0;.Ee 10;.Ecn 11 x'),
-            ...d('dE! x # (Vz:((z@x)<>#nf($0,x)));aExt;vvvd<>1 x y z z@x z@y;vv<a5 15;vv.t 16 14;.Vcn 17 #x;v.Vcn 18 #;.Vcn 19 x'),
-            ...d('vv>.&1 x # (Vz:((z@x)<>#nf($0,x))) (Vz:((z@#)<>#nf($0,x)));vv>.&2 x # (Vz:((z@x)<>#nf($0,x))) (Vz:((z@#)<>#nf($0,x)));vvcv.<>s 22;vvcv.<>t 21 23;vv.t 24 20;.& 12 25;<<.<>2 13 26'),'m guide1732'
+            ...d('dE! x # (Vz:((z@x)<>#nf($0,x)));bookInput443;v.Vcn 14 #'),
+            ...d('vv>.&1 x # (Vz:((z@x)<>#nf($0,x))) (Vz:((z@#)<>#nf($0,x)));vv>.&2 x # (Vz:((z@x)<>#nf($0,x))) (Vz:((z@#)<>#nf($0,x)));vvcv.<>s 17;vvcv.<>t 16 18;vv.t 19 15;.& 12 20;<<.<>2 13 21'),'m guide1732'
         ],[
             group(0,'把单个元素的推理放到量词下','p1 在 x、#、z 三层量词下代入 P、Q、R。两次用 a5 后，先假定容器收齐了所有解，再由筛选条件推出准确的成员条件。这个假定与 # 无关，p5 把它提到 ∀# 外面。'),
             group(6,'依次用掉两个存在量词','先用分离公理得到筛选结果。p9 在给定容器的条件下用 .Emp 处理 ∃#，p10 再用题设的 ∃x。所得成员条件已经和容器无关，.Ee 可以去掉外层 ∃x。p12 把留下的见证改名为 x。'),
-            group(13,'准备唯一性的判据','dE! 把唯一存在拆成存在性和任意两个候选者相等。将外延公理改写为逐点互推的形式，再把两个集合变量对齐到 x 和 #。'),
-            group(21,'用同一个条件连接两个候选集合','p21、p22 分别读出两个成员条件。把第二个等价式反向接到第一个后面，就能用外延性得到相等。最后接上 p12 的存在性，收回唯一存在。')
+            group(13,'准备唯一性的判据','dE! 把唯一存在拆成存在性和任意两个候选者相等。取出已证的外延性，把第二个集合变量从 y 改成 #。'),
+            group(16,'用同一个条件连接两个候选集合','p16、p17 分别读出两个成员条件。把第二个等价式反向接到第一个后面，就能用外延性得到相等。最后接上 p12 的存在性，收回唯一存在。')
         ])];
     }
     if(line===663){
@@ -124,13 +264,39 @@ export function shorterSets(line,parts,tools,requires,source){
         ]),sheet('概括两个集合变量','用 vv 给上表的结论加上 ∀r 和 ∀s，再依次把内层 s 和外层 r 改成题面的 y 和 x。',d('vvbookBinaryUnion r s;v.Vcn 0 y;.Vcn 1 x'))];
     }
     if(line===460||line===494){
-        add('.filter','mcpt');
-        requires.add(470);
-        const [x,z]=line===460?['y','z']:['x','y'];
-        const zero=bool('bookVoid','($p>(($q<>~$p)<>~$q))','把不可能的成员条件写成否定','令 P 表示 z=z，Q 表示 z 属于候选集合。P 恒真，所以 Q↔¬P 等价于 ¬Q。');
-        const lines=[...last.commands.slice(0,6),'d .filter 5',...d('vvbookVoid '+x+' '+z+' '+z+'='+z+' '+z+'@'+x+';vvmp 7 0;v.<>rV 8;guide470 9;<<.<>1 10 6')];
-        if(line===460)lines.push(...d('dE! y #w (Vz:~(z@y));<<.<>1 12 11;.&1 13'));
-        return [source[470][0],zero,sheet('用永远不成立的条件筛选','没有对象能满足 z≠z，所以任意集合 b 都容得下全部解。p6 用 .filter 得到唯一集合。利用自反性和刚才的命题等价，把成员条件改成没有元素，再用 guide470 将改写送进 ∃!。'+(line===460?'最后只取存在性。':''),lines)];
+        tools.clear();
+        add('.1st','.prop','1st','aSep','dE','macro','mct','mcvt','mdt','midt');
+        if(line===460)return [emptySet()];
+        add('aExt','dE!','iff');
+        requires.add(491);
+        return uniqueEmptySet();
+    }
+    if(line===391){
+        tools.clear();
+        add('.prop','1st','andor','iff','mct','mdt','midt','mcvt');
+        return [sheet('把不含自由 x 的合取项移出全称量词',
+            '令 P 为左项，B 为右项。P 可以随 x 变化，B 没有自由的 x。分别检查从 ∀x(P∧B) 到 (∀x P)∧B 的两个方向。',
+            d('v>.&1 $0 $1 #nf($2,$0);<a5 0;a4 $0 $1&#nf($2,$0) $0;c.&2 2;c.& 1 3;'+
+              '.i (V$0:$1)&#nf($2,$0);c.&1 5;c.&2 5;a6 $2 $0;.t 7 8;'+
+              'v>>.& $0 $1 #nf($2,$0);<a5 10;.t 6 11;c<a5 12;cmp 13 9;.<> 4 14'),[
+                group(0,'先拆开全称合取','用 a5 把逐点的 P∧B→P 提到量词外，得到 ∀x P。再用 x 自身取一次实例，从中取得 B。把两项合起来。'),
+                group(5,'反向把 B 送回量词内','暂记 H=(∀x P)∧B。从 H 可取出 ∀x P 和 B。这里才用到 B 没有自由的 x，因而 a6 给出 B→∀x B。'),
+                group(10,'在同一个 x 处合并两项','给 P→(B→P∧B) 加上全称量词。接连两次用 a5，先用 ∀x P，再用 ∀x B，便从 H 得到 ∀x(P∧B)。')
+            ])];
+    }
+    if(line===392){
+        tools.clear();
+        add('.prop','hyp','macro','a7','a8','midt','iff');
+        requires.add(385);
+        const [title,why,proof]=logic[385];
+        return [
+            sheet(title,why,['hyp $0=$1',...d(proof),'m guide385']),
+            sheet('分别替换元素和集合','先用两条等式从左到右替换。反向要先对两条等式用对称性，再按同一次序替换。',[
+                'hyp $a1=$a2','hyp $b1=$b2',
+                ...d('<a8 0 $a1@$b1 1;<a8 1 $a2@$b1 -1;.t 2 3;guide385 0;guide385 1;'+
+                    '<a8 5 $a2@$b2 1;<a8 6 $a1@$b2 -1;.t 7 8;.<> 4 9'),last.commands.at(-1)
+            ])
+        ];
     }
     if(line===398){
         tools.clear();
@@ -141,13 +307,18 @@ export function shorterSets(line,parts,tools,requires,source){
     if(logic[line]){
         const [title,why,proof]=logic[line];
         const hyp=last.commands.filter(c=>c.startsWith('hyp '));
-        add('.prop');
-        if(line===262)add('mct');
-        if([221,260,264].includes(line))add('mdt');
-        if([237,371,403,443,567].includes(line))add('midt');
+        if(line===385||line===402){
+            tools.clear();
+            add('a8','hyp','macro');
+            if(line===385)add('a7');
+        }else add('.prop');
+        if(line===443)add('macro');
+        if(line===393)add('.1st','mcvt');
+        if(line===221)add('mdt');
+        if([371,403,443,567].includes(line))add('midt');
         if([371,403,443,567].includes(line))add('mcvt','mct');
         if([371,403].includes(line))add('mvt','mdt');
-        if([385,390,391,392].includes(line))add('.1st');
+        if(line===390)add('.1st');
         if(line===463||line===666)add('.filter');
         if(line===666)add('.zfc');
         if(line===557)requires.add(555);
@@ -155,18 +326,22 @@ export function shorterSets(line,parts,tools,requires,source){
         return [sheet(title,why,[...hyp,...d(proof),...(hyp.length?[last.commands.at(-1)]:[])])];
     }
     if([686,698,700].includes(line)){
-        add('mcpt','midt');
-        const and=line===698,neg=line===686;
-        const object=neg?'~($0<>$1)<>(~$0<>$1)':and?'($a&$b<>$a&$c)<>($b<>$c)':'($a|$b<>$a|$c)<>($b<>$c)';
-        const assumption=and?'$a':'~$a';
-        const name=neg?'flipIff':and?'bookMeet':'bookJoin';
+        add('.prop','hyp','macro','mdt','mct','midt');
+        if(line===686)return [
+            sheet('排除同假和同真','假定 A、B 不等价。若 A 为假，B 再为假就能用 .<>FF 得到等价，故 B 为真。若 B 为真，同理由 .<>TT 排除 A 为真。',
+                ['hyp ~($0<>$1)',...d('>>.<>FF $0 $1;<a1 0 ~$1;<a1 2 ~$0;c.m1 3 1;>>.<>TT $0 $1;.cs 5;c<.a30 6;.cs 7;mp 8 0;.<> 4 9'),'m bookOpposite']),
+            sheet('按 A 的真假分类','若 ¬A 与 B 等价，A 成立时 B 为假，¬A 成立时 B 为真。两支分别用 .<>TF 和 .<>FT 排除 A 与 B 等价，再用 .m2 合并。',
+                ['hyp ~$0<>$1',...d('<.<>2 0;<.a32 1;.i $0;c.<>TF 3 2;<.<>1 0;.i ~$0;c.<>FT 6 5;.m2 4 7'),'m bookDifferent']),
+            sheet('合并两条蕴含','用 > 把两张表各自的假设移入公式，再合成互推。',d('>bookOpposite $0 $1;>bookDifferent $0 $1;.<> 0 1'))
+        ];
+        if(line===698)return [absorb(),sheet('分别消去两个合取的左项','把 b→a、c→a 分别交给 bookAbsorb。两条等价式正好能替换 ↔ 左右两项。',
+            ['hyp b>a','hyp c>a','d bookAbsorb 0','d bookAbsorb 1','d .<>r<> 2 3','m guide698'])];
+        add('andor');
         return [
-            bool(name,neg?object:'($b>'+assumption+')>(($c>'+assumption+')>('+object+'))',
-                neg?'比较两个真值相反的命题':'把共同限制放在公式的前件',
-                neg?'两项真值不同时，把左项取反就会使两项真值相同。mcpt 生成这个两变量的恒真式。':
-                and?'B、C 都能推出 A，所以 A∧B 与 B 等价，A∧C 与 C 等价。把两个前提依次写在最外层，交给 mcpt。':'当 A 为真时，两个前提迫使 B、C 同为假。当 A 为假时，析取只剩下 B、C。把两个前提也交给 mcpt，保留这两种情况。'),
-            sheet(neg?'代入题目的两个命题':'用两条假设取出结论',neg?'把生成的规则用于 $0、$1，工作台末行就得到题设的等价式。':'前两个 < 依次用掉公式的两个前件。录制时，p0 和 p1 仍是这条规则的两个前提。',
-                neg?['d flipIff $0 $1']:[...last.commands.slice(0,2),'d <<'+name+' 0 1',last.commands.at(-1)])
+            sheet('从 B 推到 C','B 给出 A∨B，互推再给出 A∨C。由 B→¬A 排除 A，就只剩 C。这一步只用了一条限制，交换 B、C 后还能再用一次。',
+                ['hyp $b>~$a','hyp $a|$b<>$a|$c',...d('<.<>1 1;>.|2 $b $a;.t 3 2;d| $a $c;<.<>1 5;.t 4 6;cmp 7 0'),'m bookOrTail']),
+            sheet('交换两项再用一次','第二次调用前要把互推反向。合并 b→c 和 c→b 得到正向结论。反向保留 a↔a，用 .<>r| 替换析取的右项。',
+                ['hyp b>~a','hyp c>~a',...d('>bookOrTail 0 c;>bookOrTail 1 b;>.<>s a|b a|c;.t 4 3;c.<> 2 5;.<>i a;<a1 7 b<>c;.i b<>c;c.<>r| 8 9;.<> 6 10'),'m guide700'])
         ];
     }
     if([519,674].includes(line)){
@@ -175,11 +350,14 @@ export function shorterSets(line,parts,tools,requires,source){
     }
     if(line===505){
         add('.filter');
-        return [...parts.slice(0,1),sheet('用配对公理给出上界，再筛出无序对','配对公理允许容器 z 里还有别的元素。先证明 a=x 或 a=y 时 a 一定属于 z。p16 给出这样的容器后，vv.filter 一次得到成员条件和唯一性。',[...last.commands.slice(0,17),'d vv.filter 16'])];
+        return [pairContainer('book505L1'),sheet('用配对公理给出上界，再筛出无序对','配对公理允许容器 z 里还有别的元素。先证明 a=x 或 a=y 时 a 一定属于 z。p16 给出这样的容器后，vv.filter 一次得到成员条件和唯一性。',[...last.commands.slice(0,17),'d vv.filter 16'])];
     }
     if([564,565].includes(line)){
         const i=line===564?1:2;
-        add('.1st','dE','hyp','macro','iff','mcmt','met','d{|@}','dU');
+        if(i===1){
+            tools.clear();
+            add('.1st','.prop','a7','a8','andor','d()','d()pr','d{.}','d{..}','hyp','macro','mdt','midt');
+        }else add('.1st','dE','hyp','macro','iff','mcmt','met','d{|@}','dU');
         requires.add(559);
         return [...parts.slice(0,-1),sheet('比较第 '+i+' 个坐标','先用 x、y 作见证，说明 (x,y) 确实是一对。d()pr 给出它与两个投影组成的有序对相等。把这个等式交给前面证明的坐标相等规则，直接读出所需坐标。',
             d('a7 (x,y);.Erp (x,y)=(x,#v) #v y;mp 1 0;.Erp (E#v:((x,y)=(#u,#v))) #u x;mp 3 2;<d()pr 4;book559L'+(i===1?5:10)+' 5'))];

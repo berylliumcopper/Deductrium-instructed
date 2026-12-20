@@ -25,11 +25,9 @@ export const recipes={
         ["intro k","构造双重否定","取一个能否定 a 的 k。"],
         ["exact k x","构造双重否定","k 接收的正是手里的 x。"],
     ]},
-    929:{title:"分别给两个布尔值选边",multiApply:true,steps:[
-        ["apply ind_Bool (Lx:Bool,(eq x 0b)+(eq x 1b))","起步","用布尔消去器列出两个取值，括号中写的是随 x 变化的目标。"],
-        ["left","x = 0b","此时左边说 0b 等于自己。"],
-        ["rfl","x = 0b","用自反性完成左支。"],
-        ["right","x = 1b","换到第二个目标，这次等于自己的是右边。"],
+    929:{title:"分别给两个布尔值选边",steps:[
+        ["apply ind_Bool (Lx:Bool,(eq x 0b)+(eq x 1b)) (inl (refl 0b))","x = 0b","先把 0b 的证据交给布尔消去器。inl 选左边，refl 0b 证明 0b 等于自己。这样 apply 只需留出一个目标。"],
+        ["right","x = 1b","还要处理 1b，这次选右边。"],
         ["rfl","x = 1b","两端都是 1b。"],
     ]},
     941:{title:"把抽象的对还原成两个分量",steps:[
@@ -300,10 +298,10 @@ export const recipes={
         ["rfl","零","零的相反数还是零。"],
         ["destruct x","正数","对 pos 的下标归纳。"],
         ["rfl","正数 · 1","一加负一直接算到零。"],
-        ["exact (ap predZ (guideAddLeft (pos x) (neg x)))*(pred_succZ (addZ (pos x) (neg x)))*x_","正数 · 递推","左项多一次后继，右项多一次前驱。把后继移到和外，用 pred_succZ 抵消，最后接上 x_。"],
+        ["exact (cancelPosStep x)*x_","正数 · 递推","cancelPosStep x 抵消左项的后继和右项的前驱，回到 pos x 与 neg x 的和。归纳假设 x_ 才说明这个和是零。"],
         ["destruct x","负数","对 neg 的下标作同样的归纳。"],
         ["rfl","负数 · −1","负一加一直接算到零。"],
-        ["exact (ap succZ (addZ_a_spr (neg x) (pos x)))*(succ_predZ (addZ (neg x) (pos x)))*x_","负数 · 递推","这次把前驱移到和外，用 succ_predZ 抵消，再接上 x_。"],
+        ["exact (cancelNegStep x)*x_","负数 · 递推","这次左项多退一步，右项多进一步。用 cancelNegStep x 回到 neg x 与 pos x 的和，再接 x_。"],
     ]},
     1228:{title:"让正负两边各走一步来交换加数",steps:[
         ["intro x y","起步","固定左加数 x，按右加数 y 递归。"],
@@ -545,11 +543,12 @@ export const recipes={
         ["rw ua (bkBoolTab (Fin x))","列出函数表","用泛等把函数表的等价变成路径。每个函数由两个输出唯一决定。"],
         ["exact bkMulPath x x","列出函数表","两份 Fin x 的积，对应 x 乘 x 个选择。"],
     ]},
-    1578:{title:"把布尔值改写成两个选择",steps:[
+    1578:{title:"每添一格，表的数目就翻倍",steps:[
         ["intro x","起步","固定输入的数目 x。"],
         ["apply id2eqv","起步","先证明两端的类型相等，再转回等价。"],
-        ["rw ua bkTwoBits","替换值域","用布尔类型与 Fin 2 的等价，把函数的值域改写成 Fin 2。"],
-        ["exact bkPowPath 2 x","替换值域","每个输入有两个独立选择，套用幂的计数公式。"],
+        ["destruct x","按表长归纳","把输入数分成零和后继，分别处理空表和添一格的情形。"],
+        ["exact ua (bkNoInput Bool)","空表","没有格子要填，只有一种填法。"],
+        ["exact bkBitStep x x_","添一格","x_ 给旧表编号。末格有两种取值，用 bkBitStep 把两个号码合在一起。"],
     ]},
     1599:{title:"从首项看列表是否为空",multiApply:true,steps:[
         ["intro a l","起步","固定元素类型 a 和列表 l。"],

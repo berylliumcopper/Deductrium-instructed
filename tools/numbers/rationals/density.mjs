@@ -25,7 +25,7 @@ export function density(p){
             return p.and(rat,change(p.use('.<>s',p.left(p.use('bOrdSigns',pair))),strict));
         });
     p.lemma('bQneg','有理数中有负数',
-        '取 −1 作见证，前一表已同时验证它是有理数和它严格小于零。',
+        '取 −1 作见证。bDenseNegOneImplies 已经给出 −1∈Q 和 −1<0，正好是存在式要求的两个条件。',
         [],'Ea:(a@Q&~0q<=a)',()=>p.exists('a','a@Q&~0q<=a',negative,p.ax('bDenseNegOne')));
     p.lemma('bQlower','每个有理数下方都有有理数',
         '在 −1 和零上同时加 a。若 a≤a+(−1)，把左端写成 a+0，再消去 a，就会得到 0≤−1。',

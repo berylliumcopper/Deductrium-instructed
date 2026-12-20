@@ -1,4 +1,4 @@
-import {shortenIntro} from './shorter-intro.mjs';
+import {universalConjunction} from './early-quantifiers.mjs';
 import {shortenNaturals} from './shorter-naturals.mjs';
 import {shortenSuccessor} from './shorter-successor.mjs';
 import assert from 'node:assert/strict';
@@ -7,6 +7,8 @@ import {ASTParser} from '../../guided/engine/fs/astparser.js';
 import {RuleParser} from '../../guided/engine/fs/metarule.js';
 import {recordedRule} from '../../guided/solutions/classic-commands.mjs';
 import {shorterSets} from './shorter-sets.mjs';
+import {shortenTower} from './shorter-tower.mjs';
+import {omegaBijectionSheets} from './omega-bijection.mjs';
 
 const parser=new ASTParser(),rules=new RuleParser();
 const print=value=>parser.stringifyTight(value);
@@ -35,8 +37,8 @@ function needed(parts,aliases){
 // A theorem with exactly the same ordered variables and conditions can be
 // used under a prefix without changing either its inputs or the printed row.
 const zfcRules=['.aext','.areg','.apair','.ainf','.apow','.aunion','.asep','.arepl','.achoice'];
-const zfcStage=new Set([530,522,663,666,549,551,519,674,532,566,1711,542,609,613,616,618,668,671,646,555,559,564,565,567,572,573,575,576,578,579,598,594,596,581,1719,649,653,657]);
-const filterStage=new Set([460,494,463,505,663,666,1711]);
+const zfcStage=new Set([530,522,663,666,549,551,519,674,532,566,1711,542,609,613,616,618,668,671,646,555,559,565,567,572,573,575,576,578,579,598,594,596,581,1719,649,653,657]);
+const filterStage=new Set([463,505,663,666,1711]);
 function verify(q,parts,tools,requires){
     const gui=context(q,[...tools],null,true),fs=gui.formalSystem;
     if(requires.has(555)&&gui.deductions.includes('dX'))gui.addToDeductions('.Xi');
@@ -86,17 +88,23 @@ function verify(q,parts,tools,requires){
     assert.equal(parts.at(-1).results.at(-1),expected,'目标 '+q.sourceLine);
 }
 
+// A proof that grants generalization must be built without that rule.
+// The old milestone for 437 already used it, so start with the direct proof.
+export function conjunctionProof(q){
+    const parts=universalConjunction();
+    const ids=['.prop','1st','andor','hyp','iff','macro','mct','neg'];
+    parts[0].tools=ids.map(t=>[t]);
+    verify(q,parts,new Set(ids),new Set());
+    return parts;
+}
+
 export function shortenClassic(q,original,source){
     const line=q.sourceLine;
-    // Keep existence and uniqueness next to each other when the general
-    // filter lemma moves ahead of its first application. These are reading
-    // dependencies only. They do not alter any exercise or its unlocks.
-    if(line===491||line===461){
+    // These are reading dependencies, not unlock conditions.
+    if(line===491){
         const [first,...rest]=original;
-        return [{...first,requires:[...new Set([...(first.requires||[]),line===491?460:494])]},...rest];
+        return [{...first,requires:[...new Set([...(first.requires||[]),460])]},...rest];
     }
-    const intro=shortenIntro(line,original);
-    if(intro!==original)return intro;
     const successor=shortenSuccessor(line,original,source);
     if(successor!==original)return successor;
     const arithmetic=shortenNaturals(line,original,source);
@@ -106,7 +114,7 @@ export function shortenClassic(q,original,source){
     const requires=new Set(arithmetic.flatMap(p=>p.requires||[]));
     let parts=arithmetic;
     if(line===564||line===565)parts=[...source[559].slice(0,-1),original.at(-1)];
-    parts=shorterSets(line,parts,tools,requires,source);
+    parts=shorterSets(line,parts,tools,requires);
     // The full arithmetic pack is taught after this chapter. Keep the same
     // predecessor lemma as 566 so the continuous notebook reuses its recording.
     if(line===649){
@@ -114,8 +122,10 @@ export function shortenClassic(q,original,source){
         const name=record(predecessor);
         tools.delete('kit+*');
         tools.add('peano');
+        tools.add('.zfc');
+        for(const line of [555,564,565])requires.add(line);
         parts=[{...predecessor,title:'非零自然数有自然数前驱',why:'沿用前面证明过的前驱引理。要给非零的 x 找搭档，还需要知道这个前驱也属于自然数。'},
-            ...parts.map(part=>({...part,commands:part.commands.map(cmd=>cmd.replace(/\.pred(?= |$)/,name))}))];
+            ...omegaBijectionSheets().map(part=>({...part,commands:part.commands.map(cmd=>cmd.replace(/\.pred(?= |$)/,name))}))];
     }
     const system=context(q,[],null,true).formalSystem;
     const aliases=new Map(),choices=new Map();
@@ -150,11 +160,11 @@ export function shortenClassic(q,original,source){
         else requires.add(({'.Xi':555,'.Pr1':564,'.Pr2':565})[id]);
         aliases.set(record(part),id);
     }
-    if(parts===arithmetic&&line!==770&&!aliases.size)return arithmetic;
+    if(parts===arithmetic&&line!==770&&!aliases.size)return line===657?shortenTower(q,parts,verify):arithmetic;
     parts=needed(parts,aliases);
     for(const part of parts){delete part.tools;delete part.requires;}
     parts[0].tools=[...tools].sort().map(t=>[t]);
     if(requires.size)parts[0].requires=[...requires];
     verify(q,parts,tools,requires);
-    return parts;
+    return line===657?shortenTower(q,parts,verify):parts;
 }

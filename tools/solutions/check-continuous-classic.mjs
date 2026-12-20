@@ -7,24 +7,12 @@ import {ASTMgr} from '../../guided/engine/fs/astmgr.js';
 import {ASTParser} from '../../guided/engine/fs/astparser.js';
 import {ClassicSheets} from '../../guided/engine/classic-sheets.js';
 import {experiment} from '../../guided/engine/tools-for.mjs';
-import {sections as formal,lessonFor as formalLesson} from '../../guided/content/logic/fs.mjs';
-import {sections as types,lessonFor as typeLesson} from '../../guided/content/types/tt.mjs';
-import {buildLibrary} from '../../guided/course/library.mjs';
-import {assembleSolutions,typeSolutionFiles} from '../../guided/solutions/catalog.mjs';
-import {buildContinuousGuide} from '../../guided/solutions/continuous-guide.mjs';
+import {guide,questions,proofs,solutions} from '../fixtures/continuous-guide.mjs';
 import {sharedRuleLabel} from '../../guided/solutions/classic-lemma-readings.mjs';
 import {context} from '../fixtures/fs-fixtures.mjs';
 
 const root=new URL('../../guided/',import.meta.url);
-const json=async filename=>JSON.parse(await readFile(new URL(filename,root),'utf8'));
-const [questions,rewards,proofs,partials,...typesByFile]=await Promise.all([
-    json('data/catalog.json'),json('data/rewards.json'),json('content/classic-walkthroughs.json'),
-    json('solutions/types/type-partials.json'),...typeSolutionFiles.map(name=>json('solutions/types/'+name+'.json')),
-]);
-const library=buildLibrary(questions,[...formal,...types],formalLesson,typeLesson);
 const byLine=new Map(questions.map(q=>[q.sourceLine,q]));
-const solutions=assembleSolutions(typesByFile,partials,proofs);
-const guide=buildContinuousGuide(library,rewards,solutions);
 const ordered=guide.order
     .filter(line=>proofs[line])
     .map(line=>({line,q:byLine.get(line),recipe:solutions[line]}));
@@ -106,6 +94,10 @@ const paste=process.argv.includes('--paste');
 const timing=process.argv.includes('--timing')||paste;
 const early=process.argv.includes('--early');
 const numbers=process.argv.includes('--numbers')||timing&&!early;
+// --early --original replays the same commands and grants in the guided
+// editor, serving the three deduction modules verbatim from the old game.
+const original=process.argv.includes('--original');
+if(original)assert(early&&!numbers,'原版对照请使用 --early --original');
 if(!numbers)checkAllProofs();
 function checkAllProofs(){
 const notebook=new Map(),origins=new Map();
@@ -152,14 +144,77 @@ assert.deepEqual(continuous.get(779).sections.at(-1).commands.slice(-2),['m book
 assert(!proofs[779].some(sheet=>sheet.commands.includes('m bookInput779')));
 assert(proofs[780].some(sheet=>sheet.commands.at(-1)==='m bookInput779'));
 assert.equal(continuous.get(780).sections.length,2);
-// Keep the short route visible in both the textbook and continuous guide.
-for(const line of [460,494,463,505,663,666,1711]){
+// Test the paid route as well as the worksheets. The old compiler sometimes
+// charged for mcpt to get c or < even when the commands never invoked it.
+const before=(a,b)=>assert(guide.stepByLine.get(a)?.number<guide.stepByLine.get(b)?.number,
+    '应先证明 '+a+' 再做 '+b);
+const imported=(line,name,origin)=>{
+    before(origin,line);
+    assert(continuous.get(line).imports.some(rule=>rule.name===name&&rule.line===origin),
+        line+' 应从 '+origin+' 引用 '+name);
+};
+const rows=line=>continuous.get(line).sections.flatMap(sheet=>sheet.commands);
+const firstAuto=ordered.find(entry=>rows(entry.line).some(cmd=>cmd.startsWith('mcpt ')))?.line;
+assert([519,674].includes(firstAuto),'第一次自动证明应在集合构造中');
+assert.equal(guide.route.steps.find(s=>s.purchases.some(p=>p.grants.includes('mcpt')))?.sourceLine,firstAuto);
+for(const entry of ordered){
+    if(entry.line===firstAuto)break;
+    assert(!toolsOf(entry).includes('mcpt'),'过早要求 mcpt '+entry.line);
+    assert(!proofs[entry.line].some(s=>s.commands.some(cmd=>cmd.startsWith('mcpt '))));
+}
+for(const [a,b] of [[208,219],[208,210],[397,393],[460,491],[491,494],[494,1732],[1732,461],[461,463],
+        [730,732],[732,715],[728,719],[715,720],[719,720]])before(a,b);
+assert(!guide.stepByLine.get(208).grants.includes('.prop'),'条件推理不附送整个命题逻辑包');
+assert.equal(guide.route.steps.filter(s=>s.purchases.some(p=>p.grants.includes('.prop'))).length,1);
+for(const n of [385,402]){
+    assert(!toolsOf(ordered.find(e=>e.line===n)).includes('.1st'));
+    assert(rows(n).some(c=>c.startsWith('d a8 ')));
+}
+for(const [tool,line] of [['.1st',392],['.filter',1732]]){
+    assert.equal(guide.route.steps.find(s=>s.grants.includes(tool))?.sourceLine,line,'取得 '+tool+' 的题目');
+}
+for(const line of [391,392]){
+    assert(!toolsOf(ordered.find(e=>e.line===line)).includes('.1st'),'先证题再取得一阶包 '+line);
+}
+
+const emptySymbol=guide.route.steps.filter(s=>s.purchases.some(p=>p.grants.includes('d{}')));
+assert.equal(emptySymbol.length,1,'空集常量只需购买一次');
+before(494,emptySymbol[0].sourceLine);
+assert(!guide.route.steps.some(s=>s.grants.includes('d{}')),'证明唯一性之后才可购买空集常量');
+for(const line of [460,494,1732]){
+    assert(!solutions[line].tools.flat().includes('.filter'),'提前要求筛选引理 '+line);
+    for(const parts of [proofs[line],continuous.get(line).sections]){
+        assert(!parts.some(p=>p.commands.some(c=>/^d \S*\.filter\b/.test(c))));
+    }
+}
+assert(rows(460).some(c=>c.startsWith('d aSep ')));
+assert(!solutions[460].tools.flat().includes('dE!'),'空集存在不依赖唯一存在量词');
+assert(rows(494).some(c=>c.startsWith('d dE! ')));
+imported(494,'bookInput460',460);
+imported(494,'bookInput443',443);
+imported(1732,'bookAbsorb',698);
+imported(1732,'bookInput443',443);
+imported(344,'book344L1',1732);
+imported(461,'book344L1',1732);
+imported(555,'guide532',532);
+imported(559,'book532L2',532);
+imported(559,'guide532',532);
+imported(564,'book559L5',559);
+imported(565,'book559L10',559);
+assert(!proofs[564].some(s=>s.commands.includes('m guide532')),'第一投影不需要重证第二坐标');
+assert(!solutions[564].tools.flat().includes('.zfc'),'第一投影不需要集合论定理包');
+imported(732,'bookNatRiseAll',730);
+imported(719,'book720L6',728);
+imported(720,'book720L8',719);
+imported(720,'book720L18',715);
+for(const line of [463,505,663,666,1711]){
+    before(1732,line);
     for(const parts of [proofs[line],continuous.get(line).sections]){
         const commands=parts.flatMap(p=>p.commands);
         assert(commands.some(c=>/^d v*\.filter /.test(c)),'应直接使用已解锁的筛选规则 '+line);
     }
 }
-for(const line of [519,674,1732,770]){
+for(const line of [519,674,770]){
     assert(continuous.get(line).sections.some(s=>s.commands.some(c=>c.startsWith('mcpt '))),'应当提取命题逻辑步骤 '+line);
 }
 const seven=continuous.get(777).sections;
@@ -183,7 +238,7 @@ assert(continuous.get(505).imports.some(rule=>rule.line===504&&rule.name==='book
 console.log(`Verified ${ordered.filter(e=>!early||e.line<2785).length} classic gates, standalone and continuous (${rawRows} → ${continuousRows} rows)`);
 console.log(`Verified labels for ${labelled} shared classic rules in canonical order`);
 }
-if(numbers||timing||process.argv.includes('--browser')){
+if(numbers||timing||original||process.argv.includes('--browser')){
     const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_PACKAGE||'playwright');
     const browser=await chromium.launch(numbers?{args:['--js-flags=--max-old-space-size=7168']}:{});
     try{
@@ -194,24 +249,39 @@ if(numbers||timing||process.argv.includes('--browser')){
             const path=new URL(route.request().url()).pathname.slice(1);
             if(!path)return route.fulfill({body:html,contentType:'text/html;charset=utf-8'});
             if(!/\.[cm]?js$/.test(path))return route.fulfill({status:404,body:''});
+            if(original&&/^engine\/fs\/(formalsystem|astmgr|assertion)\.js$/.test(path)){
+                const file=new URL('../original/deductrium-main/js/'+path.slice(7),root);
+                return route.fulfill({path:fileURLToPath(file),contentType:'text/javascript;charset=utf-8'});
+            }
             return route.fulfill({path:fileURLToPath(new URL(path,root)),contentType:'text/javascript;charset=utf-8'});
         });
         await page.goto('http://classic.test/');
         const selected=process.argv.slice(2).filter(s=>/^\d+$/.test(s)).map(Number);
         const stress=new Set(numbers||early?ordered.filter(e=>numbers?e.line>=2785:e.line<2785&&!experiment(e.q))
             .map(e=>e.line).filter(line=>!selected.length||selected.includes(line)):[775,777,779,780]);
-        if(!stress.size)throw Error('没有匹配的数系攻略');
+        if(!stress.size)throw Error('没有匹配的推理攻略');
         if(numbers||timing)page.on('console',message=>console.log(message.text()));
         for(const line of stress)for(const origin of continuous.get(line).imports)stress.add(origin.line);
+        // On a full early run, feed the editor the actual grants from the
+        // survival route. A selected replay starts with its declared tools.
+        const earned=new Map(),pending=[];
+        const fromStart=early&&!numbers&&!selected.length;
+        if(fromStart)for(const step of guide.route.steps){
+            pending.push(...step.purchases.flatMap(p=>p.grants));
+            if(stress.has(step.sourceLine))earned.set(step.sourceLine,pending.splice(0));
+            pending.push(...step.grants);
+        }
+        if(fromStart)assert.equal(earned.size,stress.size,'每道题都要有实际路线上的工具记录');
         const cases=ordered.filter(entry=>stress.has(entry.line))
-            .map(entry=>({...continuous.get(entry.line),q:entry.q,tools:toolsOf(entry),prior:entry.recipe.sections.flatMap(s=>s.requires||[])}));
+            .map(entry=>({...continuous.get(entry.line),q:entry.q,tools:fromStart?earned.get(entry.line):toolsOf(entry),prior:entry.recipe.sections.flatMap(s=>s.requires||[])}));
         const crashed=new Promise((_,reject)=>page.once('crash',()=>reject(Error('推理工作台页面崩溃'))));
-        await Promise.race([crashed,page.evaluate(async ({entries,timing,paste})=>{
+        await Promise.race([crashed,page.evaluate(async ({entries,timing,paste,fromStart})=>{
             const {createClassicGUI}=await import('/engine/classic-editor.js');
             const {ClassicSheets}=await import('/engine/classic-sheets.js');
             const {Unlocks}=await import('/engine/unlocks.js');
             const gui=createClassicGUI(false),sheets=new ClassicSheets(gui,null,()=>{});
-            const grants=new Set(),unlock=new Unlocks();
+            const grants=new Set(),passed=new Set(),unlock=new Unlocks();
+            const uniqueEmpty=entries.find(e=>e.q.sourceLine===494)?.q;
             unlock.fsGui=gui;
             for(const {q,tools,sections,imports,exports,prior} of entries){
                 for(const id of tools)if(!grants.has(id)){
@@ -219,11 +289,18 @@ if(numbers||timing||process.argv.includes('--browser')){
                     unlock.rewards=[...grants];
                     unlock.grant(id);
                 }
-                // Same prerequisite checks as the separate proof validator.
-                if(prior.includes(555))unlock.addRule('.Xi');
-                if(prior.includes(564))unlock.addRule('.Pr1');
-                if(prior.includes(565))unlock.addRule('.Pr2');
-                if([555,559,564,565].every(n=>prior.includes(n)))unlock.addRule('.X');
+                // Mirror the bridge's projection rules. On a full run the
+                // proof of each prerequisite must have passed in this tab.
+                const known=fromStart?passed:new Set(prior);
+                if((!fromStart||gui.deductions.includes('dX'))&&known.has(555))unlock.addRule('.Xi');
+                if(!fromStart||gui.deductions.includes('d()pr')){
+                    if(known.has(564))unlock.addRule('.Pr1');
+                    if(known.has(565))unlock.addRule('.Pr2');
+                    if(gui.deductions.includes('.Xi')&&[555,559,564,565].every(n=>known.has(n)))unlock.addRule('.X');
+                }
+                if([460,494,1732].includes(q.sourceLine)&&(gui.metarules.includes('cpt')||gui.getDeduction('.filter'))){
+                    throw Error('构造时提前取得了自动证明或筛选引理 '+q.sourceLine);
+                }
                 for(const {name} of imports){
                     if(!gui.getDeduction(name))throw Error('Unavailable import '+name);
                 }
@@ -255,13 +332,17 @@ if(numbers||timing||process.argv.includes('--browser')){
                 }
                 const checkAt=performance.now();
                 if(!sheets.check(q))throw Error('Failed gate '+q.sourceLine);
+                passed.add(q.sourceLine);
+                if(q.sourceLine===460&&uniqueEmpty&&sheets.check(uniqueEmpty)){
+                    throw Error('只有空集存在证明，工作台却通过了唯一存在题');
+                }
                 if(timing){
                     const end=performance.now();
                     console.log('TIMING '+JSON.stringify({line:q.sourceLine,pass:true,total:end-start,gate:end-checkAt,slow,part,row,cmd,rows,unit:paste?'sheet':'command'}));
                 }
                 if(q.sourceLine>=2785)console.log('通过',q.sourceLine);
             }
-        },{entries:cases,timing,paste})]);
-        console.log(early?'常规推理题通过，隔离实验另行核查。':numbers?'数系攻略已在同一个工作台逐表通过验题。':'Verified the prime and common-multiple proofs using the original editor and gate checks');
+        },{entries:cases,timing,paste,fromStart})]);
+        console.log(early?(original?'原版内核':'导学版内核')+'通过 '+cases.length+' 道常规推理题，隔离实验另行核查。':numbers?'数系攻略已在同一个工作台逐表通过验题。':'Verified the prime and common-multiple proofs using the original editor and gate checks');
     }finally{await browser.close();}
 }

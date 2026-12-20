@@ -1,4 +1,5 @@
 import {numberLabels} from './number-labels.mjs';
+import {shortForms} from './number-short-forms.mjs';
 
 // "ForAllXYZ" describes how to call the lemma. Its mathematical content
 // is the title of the local proof, including when several orders are used.
@@ -48,7 +49,26 @@ export function numberNotes(sheets,imports=[]){
             }else if(/^(?:bAt[2-4]|<a4)$/.test(rule)&&facts[args[0]]){
                 facts[j]=facts[args[0]];
                 rows[j]={text:'代入「'+numberMeaning(facts[j])+'」'};
+                if(results[j].length>160){
+                    const terms=args.slice(1).join('、');
+                    if(terms.length<=48)rows[j].text+='，按顺序取 '+terms+'。';
+                }
             }
+        }
+        // Reuse the same rows for the hint stepper and the continuous guide.
+        // Retain provenance and links when an imported theorem has a short form.
+        for(const [j,rule,text] of shortForms[record]??[]){
+            const cmd=commands[j];
+            if(!(rule==='hyp'?cmd?.startsWith('hyp '):cmd?.startsWith('d '+rule+' ')))continue;
+            const note=rows[j];
+            rows[j]=note?{...note,text:note.text+'　'+text}:{text};
+        }
+        if(record?.endsWith('Given')&&results.at(-1).length>500){
+            const n=commands.findIndex(c=>!c.startsWith('hyp '));
+            const goal=results.at(-2);
+            const from=n===1?'p0':'p0 至 p'+(n-1);
+            if(n>0)rows[commands.length-1]={text:from+' 是前提，结论见 p'+(commands.length-2)+
+                (goal.length<=64?' 的 '+goal:'')+'。'};
         }
         if(record)origins.set(record,{index});
         return rows;

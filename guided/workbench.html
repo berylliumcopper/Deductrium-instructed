@@ -77,7 +77,11 @@
 </div>
 </div>
 <div id="panel-2" class="work-area"><div class="tlist"><div class="float-type"></div>
-<nav class="work-nav"><strong>类型工作区</strong><button class="toggle-reference" aria-expanded="true">收起公理表</button></nav>
+<nav class="work-nav">
+    <strong>类型工作区</strong>
+    <button id="retry" hidden aria-describedby="tt-status">重试未通过的行</button>
+    <button class="toggle-reference" aria-expanded="true">收起公理表</button>
+</nav>
 <div class="lanes"><section class="reference-lane"><div class="lane-scroll"><label id="displayPi-label" class="hide"><input type="checkbox" id="displayPi" />箭头表示依赖函数</label>
             
                 
@@ -119,15 +123,7 @@
                         <button class="inhabitat-modify" id="add-btn" aria-label="在末尾添加类型证明行">＋ 新行</button>
                     </div>
                 </div>
-                <button id="retry" hidden>重试未通过的行</button><output id="tt-status"></output>
-                <div id="timeout" class="hide"><label for="timeSelect">单行验算时限。遇到超时可调高时限，再重试未通过的行。</label>
-                    <select id="timeSelect">
-                        <option value="10">10s</option>
-                        <option value="60">60s</option>
-                        <option value="300">300s</option>
-                        <option value="1e10">∞</option>
-                    </select>
-                </div>
+                <output id="tt-status"></output>
                 </div></div>
                 <dialog id="type-editor" aria-labelledby="type-editor-label">
                     <label id="type-editor-label" for="type-editor-text">编辑整行公式</label>

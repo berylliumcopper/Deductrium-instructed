@@ -1,19 +1,7 @@
 import {den,denom,domain,makeDen} from './fractions.mjs';
 import {representatives} from './operations.mjs';
 
-// 2794 和 2803 尚无 dQ*。在 integers、fractions、integerOrder 之后，
-// 调用下列模块时只录制所列的表，避免执行依赖有理数乘法的回调。
-// 两题共用
-// operations  bQpairAdd
-// order       bOrdNonneg bOrdBaseMul bOrdSquare bOrdCompare
-// sums        bSumZ bSumGrow bSumLike bSumCompare bSumCommon bSumThree bSumQ bQaddShift
-// 2794 另需
-// operations  bQin bQclosedAdd bQadd
-// order       bOrdRep bOrdPairTotal bQtotal bOrdPairAnti bQanti
-// sums        bQaddAssoc
-// density     bDenseTwo bDenseDouble bDenseHalf
-// differences bDiffEq bZpairSub bQpairSub bDiffTurn bDiffRestoreZ bDiffMirror bDiffSwapZ bDiffZ
-
+// 一次方程只用加减法。下一道平移题才用有理数次序。
 export function exercise2803(p){
     return p.finish('消去共同的加数 x','将平移等价式中的 a、b、c 依次取为 y、z、x。题目要从平移后的比较推出原来的比较，取等价式的反向即可。',
         (x,y,z)=>p.use('<.<>2',p.use('bQaddShift',y,z,x)));
@@ -137,16 +125,21 @@ export function exercise2794(p){
     p.lemma('bRatRestore','有理数相减后加回减数',
         '为 x、y 各取一个正分母代表。前表同时给出差属于 Q 和 y+(x−y)=x，所选的分母不出现在结论中。',
         ['$x@Q','$y@Q'],restore,(x,y)=>positiveReps(p,[x,y],(u,v)=>p.use('bRatRestorePair',u,v)));
+    p.lemma('bRatCancel','有理数等式两边消去同一个加数',
+        '若 y+u=y+v，给两边左加 0−y。由结合律，左边变成 ((0−y)+y)+u。交换括号内的两项，再用加回减数的等式，就只剩下 u。右边同理。',
+        ['$y@Q','$u@Q','$v@Q','$y+$u=$y+$v'],'$u=$v',(y,u,v,eq)=>{
+            const [neg,undo]=p.split(p.use('bRatRestore',p.ax('bQzero'),y),2);
+            const zero=p.trans(p.use('bQaddComm',neg,y),undo);
+            const cancel=(term,value)=>p.trans(p.sym(p.use('bRatAssoc',neg,y,value)),
+                p.use('.=r+',zero,p.refl(term)),p.use('bQzeroAdd',value));
+            return p.trans(p.sym(cancel('$u',u)),p.use('.=r+',p.refl('0q-$y'),eq),cancel('$v',v));
+        });
     p.lemma('bRatSolve','把方程 x−y+x=w 化成两份 x 的和',
-        '给左边加上 y，利用结合律把 y 与 x−y 合并，得到 x+x。若 x+x=y+w，就能从两个方向消去共同加数 y，得到原等式。',
+        '给左边加上 y，利用结合律把 y 与 x−y 合并，得到 x+x。若 x+x=y+w，就能用上一条引理消去共同加数 y，得到原等式。',
         ['$x@Q','$y@Q','$w@Q','$x+$x=$y+$w'],'$x-$y+$x=$w',(x,y,w,twice)=>{
             const [diff,back]=p.split(p.use('bRatRestore',x,y),2);
-            const left=add(diff,x),right=add(y,w);
-            const eq=p.trans(p.sym(p.use('bQaddAssoc',y,diff,x)),p.use('.=r+',back,p.refl('$x')),twice);
-            const self=p.use('.|i',p.use('bQtotal',right,right));
-            const rev=p.sym(eq);
-            const le=(a,b,i)=>p.back(p.use('bQaddShift',a,b,y),p.rw(rev,self,i));
-            return p.use('bQanti',left,w,le(left,w,1),le(w,left,-1));
+            const eq=p.trans(p.sym(p.use('bRatAssoc',y,diff,x)),p.use('.=r+',back,p.refl('$x')),twice);
+            return p.use('bRatCancel',y,add(diff,x),w,eq);
         });
     const body='x-y+x=y+y+z';
     p.lemma('bRatWitness','取 y+((y+y)+z) 的一半',

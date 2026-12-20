@@ -38,12 +38,49 @@ aside p,.location{color:var(--soft,#56675c);font-size:.84rem}#index{overflow:aut
 .proof-tables{margin:1em 0}.proof-name{font-size:.84em;font-weight:normal}.command-page{margin:.75em 0}.proof-conclusion p{white-space:pre-line;overflow-wrap:anywhere}
 #index h3{margin:.8em 0 .25em;font-size:.9rem}
 .notebook{padding-left:1em;border-left:3px solid var(--line)}
-.sources{padding:0;list-style:none}.sources>li{margin:.6em 0}
-.name-links{display:flex;flex-wrap:wrap;gap:.25em .55em;margin-top:.25em}
-.name-links a{border:1px solid var(--line);border-radius:4px;padding:0 .4em;font-family:Consolas,monospace;overflow-wrap:anywhere}
-.rule-description{width:100%}
-.definition-topic{display:flex;align-items:baseline;flex-wrap:wrap;gap:.3em .55em;width:100%}
-.definition-topic small{font-size:.86em;color:var(--soft,#53675b)}
+.reader{min-width:0}
+#citation-bar:not([hidden]){
+  position:sticky;top:0;z-index:2;display:flex;gap:1em;align-items:center;
+  padding:.5em clamp(15px,4.5vw,65px);background:var(--paper,#eff3ed);
+  border-bottom:1px solid var(--line);font-size:.9rem;color:var(--green)
+}
+#citation-back{flex:none;background:var(--green);color:var(--slate,#fff);font-weight:600}
+#citation-location{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+#solution{overflow-wrap:anywhere}
+.sources{margin-bottom:1em}
+.reference-intro,.source-group small,.reference-place,.record-place,.reference-origin code,.reference-use,.reference-filter+small{
+  color:var(--soft,#53675b);font-size:.87rem;font-weight:400
+}
+.reference-filter{width:min(100%,25em);margin:0 .7em .6em 0;font-size:.93rem}
+.source-group{border-bottom:1px solid var(--line);padding:.42em 0}
+.source-group>h3{margin:0}
+.source-group small:first-child{margin-right:.8em}
+.source-group small:last-child{margin-left:.8em;white-space:nowrap}
+.source-group :is(h3,summary) a{text-decoration:none}
+.source-group :is(h3,summary) a:hover{text-decoration:underline}
+.source-group>ul,.reference-path>ol>li>details>ul{list-style:none;margin:0;padding:0}
+.reference-entry{padding:.65em 0 .6em 1em}
+.reference-entry+.reference-entry{border-top:1px dotted var(--line)}
+.reference-origin{display:flex;align-items:baseline;gap:.15em .9em;flex-wrap:wrap;text-decoration:none}
+.reference-origin strong{text-decoration:underline;text-decoration-thickness:1px;font-weight:600}
+.reference-origin:is(:hover,:focus-visible) strong{text-decoration-thickness:2px}
+.reference-place{font-variant-numeric:tabular-nums}
+.reference-origin code{margin-left:auto}
+.reference-formula{display:block;overflow-wrap:anywhere;font:.9rem/1.55 Consolas,monospace;padding:.28em 0}
+.long-signature>summary{font-size:.87rem;font-weight:400;margin:.2em 0}
+a.reference-use{display:inline-block;color:var(--green);text-decoration:underline dotted;text-underline-offset:.25em}
+.keep-notes li{margin:.75em 0}
+.keep-notes .reference-origin{display:inline-flex}
+.reference-path{margin:.8em 0}
+.reference-path>ol>li>details{margin:.2em 0 .6em .4em;font-size:.91rem}
+
+@media(max-width:720px){
+  .reference-entry{padding-left:.35em}
+  .reference-origin strong{width:100%}
+  .reference-origin code{margin-left:0}
+  .reference-filter{font-size:.84rem}
+  #citation-bar:not([hidden]){gap:.55em;padding:.45em .7em;font-size:.83rem}
+}
 .course-gates,.keep-notes{margin:.8em 0}.course-gates>.requirements{margin:.5em 0}
 .cited-definition{outline:2px solid var(--green);outline-offset:2px}.navlinks a{overflow-wrap:anywhere}.navlinks a:last-child{margin-left:auto}
 @media(min-width:721px) and (max-height:500px){
@@ -54,3 +91,39 @@ aside p,.location{color:var(--soft,#56675c);font-size:.84rem}#index{overflow:aut
   aside .theme-control{display:flex;align-items:center;gap:4px;white-space:nowrap;font-size:.82rem}
 }
 @media(max-width:720px){main{display:block}aside{height:auto;position:static;border:0;border-bottom:1px solid var(--line);padding:10px 15px;display:grid;grid-template-columns:1fr 1fr}aside h2{grid-column:1/-1;font-size:1.05rem;margin:0}aside input,aside select{width:100%;min-width:0}#count,#index{grid-column:1/-1;margin:0}#index{max-height:24dvh}article{padding:19px 15px}.mast{gap:10px}.brand{font-size:19px}}
+.hopf-ending{margin:1em 0}.hopf-ending summary{cursor:pointer;color:var(--green)}.hopf-ending pre{white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* Keep a cited proof inside the current question and out of its numbered tables. */
+.reference-entry>.name-links{display:flex;align-items:baseline;gap:.32rem 1.2rem;flex-wrap:wrap;font-size:.86rem}
+.name-links .reference-origin{display:inline-flex;gap:.4em;align-items:baseline}
+.lemma-proof>summary code.lemma-name{color:var(--green);font-size:.9rem}
+.name-links .reference-origin:hover{text-decoration:underline}
+.lemma-proof>summary{font-size:1em;overflow-wrap:anywhere}
+.lemma-proof>summary :is(.lemma-show,.lemma-hide){margin-left:.8em;font-size:.82rem;font-weight:400;white-space:nowrap}
+.lemma-proof:not([open]) .lemma-hide,.lemma-proof[open] .lemma-show,.lemma-proof[open]+.long-signature{display:none}
+.lemma-proof>summary code{font-weight:400;color:var(--ink,#183c2d)}
+.lemma-body{margin:.35em 0 .85em;padding:.65em 0 .25em 1em;border-left:2px solid var(--line);overflow-wrap:anywhere}
+.lemma-body ol{padding-left:2.4em}
+.lemma-body li{padding:.4em 0}
+.lemma-body li::marker{color:var(--soft,#617b69);font-variant-numeric:tabular-nums}
+.lemma-body .record-step{list-style-type:none}
+.lemma-body .table-why{margin:.45em 0}
+.lemma-signature{display:block;color:var(--soft,#546458);font:.9rem/1.55 Consolas,monospace;margin:.45em 0}
+.lemma-prerequisites{margin:0 0 .85em}
+.lemma-prerequisite{background:var(--paper,#fff);border:1px solid var(--line);padding:.5em .75em;margin:.45em 0}
+.lemma-prerequisites summary{font-size:.94em;scroll-margin-top:4em}
+.lemma-prerequisite summary code{font-weight:400}
+.lemma-cites button.lemma-mention{display:block;text-align:left;margin:.22em 0 .22em 1em;max-width:calc(100% - 1em)}
+.lemma-cites code{font-size:.93em}
+.lemma-cites{font-size:.9rem;color:var(--soft,#546458);margin:.4em 0}
+button.lemma-mention{border:none;border-radius:0;padding:0;background:transparent;color:var(--green);font:inherit;display:inline;overflow-wrap:anywhere;text-decoration:underline dotted;text-underline-offset:.2em}
+button.lemma-mention:hover{text-decoration:underline}
+@media(max-width:540px){
+  .lemma-body{padding-left:.4em}
+  .lemma-body ol{padding-left:1.9em}
+  .lemma-prerequisite{padding:.4em}
+  .lemma-body .step-code{white-space:pre-wrap;overflow-wrap:anywhere}
+}
+
+.course-gates :is(.proof-access,.purchase-access){font-size:.92em;margin:.25em 0 .45em}
+.course-gates :is(.proof-access,.purchase-access) summary{font-size:1em}

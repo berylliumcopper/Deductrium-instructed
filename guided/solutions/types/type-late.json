@@ -59,17 +59,17 @@
   },
   "1242": {
     "budget": 300000,
-    "insight": "先对第二个乘数递归，正数每步加 x，负数每步加 −x。要证第一个乘数加一的公式时，把旧积记作 v，就能先单独研究 (x+1)+(v+y) 和 −(x+1)+(v+y) 怎样改写。",
+    "insight": "让递归和题目都在旧积右边添一项。向右走一步加 x，向左走一步加 −x。比较相邻两行时，先把后继或前驱提出，再用 zSwap 交换末尾两个加数。",
     "hints": [
       "先固定 x。正一的乘积应是 x，负一的乘积应是 −x。pos 0 和 neg 0 正好表示这两个端点。",
-      "结合律帮你把 (−x+v)+x 改写成 v+((−x)+x)。中间必须先交换 v 和 −x；只改括号不能让两个互为相反数的项相邻。"
+      "检查负数列向零走一步时，旧积是 v+(−x)。再加 x 后，结合律正好把 −x 与 x 放进同一对括号。"
     ],
     "sections": [
       {
         "title": "写出候选乘法",
-        "why": "固定 x，让第二个参数决定递归方向。正整数从 x 开始，每步加 x。负整数从 −x 开始，每步加 −x。",
+        "why": "固定 x，零列返回 0Z。正一列从 x 开始，每前进一步在旧积右边加 x。负一列从 −x 开始，每后退一步在右边加 −x。",
         "commands": [
-          "mz_mul_Z := Lx:Z. ind_Z (Lx:Z.(Z)) (0Z) (ind_nat (Ly:nat.Z) x (Ly:nat. addZ x)) (ind_nat (Ly:nat.Z) (negZ x) (Ly:nat. addZ (negZ x)))"
+          "mz_mul_Z := Lx:Z.ind_Z (Ly:Z.Z) 0Z (ind_nat (Ln:nat.Z) x (Ln:nat.Lv:Z.addZ v x)) (ind_nat (Ln:nat.Z) (negZ x) (Ln:nat.Lv:Z.addZ v (negZ x)))"
         ]
       },
       {
@@ -116,10 +116,25 @@
         ]
       },
       {
-        "title": "整数加法交换",
-        "why": "从 x+0=0+x 出发，向正数走一步时用 ap succZ 抬起等式，再倒用 guideAddLeft 把右边的后继移到左加数。向负数走时，分别换成 ap predZ 和 addZ_a_spr。整个过程都可以固定 x。",
+        "title": "能保持前驱和后继的函数也保持平移",
+        "why": "设 f 保持后继和前驱。要证 f(x)+y=f(x+y)，在 y=0 时两端都化成 f x。沿正数方向，把已有的等式送进 succZ，再倒用保持后继的等式 u。负数方向同理，用 predZ 和 d。两边各走第一步时，已有的等式就是自反。",
         "commands": [
-          "addZ_s := Lx:Z.ind_Z (Ly:Z.addZ x y=addZ y x) (inveq (addZ_0_x x)) (ind_nat (Ln:nat.addZ x (pos n)=addZ (pos n) x) ((ap succZ (inveq (addZ_0_x x)))*(inveq (guideAddLeft 0Z x))) (Ln:nat.Lh:addZ x (pos n)=addZ (pos n) x.(ap succZ h)*(inveq (guideAddLeft (pos n) x)))) (ind_nat (Ln:nat.addZ x (neg n)=addZ (neg n) x) ((ap predZ (inveq (addZ_0_x x)))*(inveq (addZ_a_spr 0Z x))) (Ln:nat.Lh:addZ x (neg n)=addZ (neg n) x.(ap predZ h)*(inveq (addZ_a_spr (neg n) x))))"
+          "zMove := Lf:Z->Z.Lx:Z.Ly:Z.addZ (f x) y=f (addZ x y)",
+          "zTranslate := Lf:Z->Z.Lu:Pt:Z,f(succZ t)=succZ(f t).Ld:Pt:Z,f(predZ t)=predZ(f t).Lx:Z.signedInd (zMove f x) rfl (inveq (u x)) (Ln:nat.Lh:zMove f x (pos n).(ap succZ h)*(inveq (u (addZ x (pos n))))) (inveq (d x)) (Ln:nat.Lh:zMove f x (neg n).(ap predZ h)*(inveq (d (addZ x (neg n)))))"
+        ]
+      },
+      {
+        "title": "先加 y，再加 x",
+        "why": "把 f 取为 t ↦ t+y。用 guideAddLeft 和 addZ_a_spr 证明它保持后继和前驱。zTranslate 便给出 (v+y)+x=(v+x)+y，下面还会用它比较相邻两行乘法表。",
+        "commands": [
+          "zSwap := Ly:Z.zTranslate (Lt:Z.addZ t y) (Lt:Z.guideAddLeft t y) (Lt:Z.addZ_a_spr t y)"
+        ]
+      },
+      {
+        "title": "从零出发交换两个加数",
+        "why": "取 v=0。先用左零律把 x 改写成 0+x，交换后再把 0+y 还原成 y。",
+        "commands": [
+          "addZ_s := Lx:Z.Ly:Z.(ap (Lt:Z.addZ t y) (inveq (addZ_0_x x)))*(zSwap x 0Z y)*(ap (Lt:Z.addZ t x) (addZ_0_x y))"
         ]
       },
       {
@@ -137,17 +152,19 @@
         ]
       },
       {
-        "title": "整数加法结合",
-        "why": "按 z 的符号分支。正数步把 h 送进 succZ，再倒用 guideAddRight 把后继移回 y+z。负数步改用 predZ 和 addZ_a_sp，零分支直接化简。",
+        "title": "把平移引理用于左加 x",
+        "why": "令 f t=x+t，分别用 guideAddRight x 和 addZ_a_sp x 说明 f 保持后继和前驱。于是 f(y)+z=f(y+z)，这就是结合律。",
         "commands": [
-          "addZ_a := Lx:Z.Ly:Z.ind_Z (Lz:Z.addZ (addZ x y) z=addZ x (addZ y z)) rfl (ind_nat (Ln:nat.addZ (addZ x y) (pos n)=addZ x (addZ y (pos n))) (inveq (guideAddRight x y)) (Ln:nat.Lh:addZ (addZ x y) (pos n)=addZ x (addZ y (pos n)).(ap succZ h)*(inveq (guideAddRight x (addZ y (pos n)))))) (ind_nat (Ln:nat.addZ (addZ x y) (neg n)=addZ x (addZ y (neg n))) (inveq (addZ_a_sp x y)) (Ln:nat.Lh:addZ (addZ x y) (neg n)=addZ x (addZ y (neg n)).(ap predZ h)*(inveq (addZ_a_sp x (addZ y (neg n))))))"
+          "addZ_a := Lx:Z.zTranslate (addZ x) (guideAddRight x) (addZ_a_sp x)"
         ]
       },
       {
-        "title": "向右加上相反数",
-        "why": "正数步把 guideAddLeft 的等式送进 predZ，负数步把 addZ_a_spr 的等式送进 succZ。两次相反的移动抵消后，只剩归纳假设。",
+        "title": "同时缩小两个加数的绝对值",
+        "why": "正数步中，右项多退一步，左项多进一步。cancelPosStep 把后继移到和外，用 pred_succZ 抵消这两步。负数步的次序相反，cancelNegStep 用 succ_predZ。两条等式都回到上一个和，再接归纳假设 h 才得到零。signedInd 的零、正一和负一三处都能直接计算。",
         "commands": [
-          "addZ_x_neg := ind_Z (Lx:Z.addZ x (negZ x)=0Z) rfl (ind_nat (Ln:nat.addZ (pos n) (neg n)=0Z) rfl (Ln:nat.Lh:addZ (pos n) (neg n)=0Z.(ap predZ (guideAddLeft (pos n) (neg n)))*(pred_succZ (addZ (pos n) (neg n)))*h)) (ind_nat (Ln:nat.addZ (neg n) (pos n)=0Z) rfl (Ln:nat.Lh:addZ (neg n) (pos n)=0Z.(ap succZ (addZ_a_spr (neg n) (pos n)))*(succ_predZ (addZ (neg n) (pos n)))*h))"
+          "cancelPosStep := Ln:nat.(ap predZ (guideAddLeft (pos n) (neg n)))*(pred_succZ (addZ (pos n) (neg n)))",
+          "cancelNegStep := Ln:nat.(ap succZ (addZ_a_spr (neg n) (pos n)))*(succ_predZ (addZ (neg n) (pos n)))",
+          "addZ_x_neg := signedInd (Lx:Z.addZ x (negZ x)=0Z) rfl rfl (Ln:nat.Lh:addZ (pos n) (neg n)=0Z.(cancelPosStep n)*h) rfl (Ln:nat.Lh:addZ (neg n) (pos n)=0Z.(cancelNegStep n)*h)"
         ]
       },
       {
@@ -158,10 +175,10 @@
         ]
       },
       {
-        "title": "把负数那一步退回来",
-        "why": "对 (−x+v)+x，先用 addZ_s 交换括号里的两项，再用 addZ_a 得到 v+((−x)+x)。把 addZ_neg_x x 送进 addZ v，结果就是 v。",
+        "title": "撤销向负数方向的一步",
+        "why": "用结合律把 (v+(−x))+x 改成 v+((−x)+x)。用 addZ_neg_x 消掉相反数，v+0 按定义就是 v。",
         "commands": [
-          "mz_cancelOpp := Lx:Z.Lv:Z.(ap (Lt:Z.addZ t x) (addZ_s (negZ x) v))*(addZ_a v (negZ x) x)*(ap (addZ v) (addZ_neg_x x))"
+          "mz_cancelOpp := Lx:Z.Lk:addZ (negZ x) x=0Z.Lv:Z.(addZ_a v (negZ x) x)*(ap (addZ v) k)"
         ]
       },
       {
@@ -173,17 +190,17 @@
       },
       {
         "title": "第二个乘数从负数向零走一步",
-        "why": "用 mzRight 写出固定 x 后对 y 要证的式子。负一的后继是零，倒用 addZ_neg_x。其余负数只需撤销一次加上 −x 的操作，所以 zeroOrSucc 不用归纳假设。",
+        "why": "把 −x+x=0 的证明记作 k。负一的后继为零，倒用 k 即可。其余负数要从旧积撤销一次加上 −x 的操作，用 mz_cancelOpp x k。两支用的是同一个 k。",
         "commands": [
           "mzRight := Lx:Z.Ly:Z.mz_mul_Z x (succZ y)=addZ (mz_mul_Z x y) x",
-          "mzRightNeg := Lx:Z.zeroOrSucc (Ln:nat.mzRight x (neg n)) (inveq (addZ_neg_x x)) (Ln:nat.inveq (mz_cancelOpp x (mz_mul_Z x (neg n))))"
+          "mzRightNeg := Lx:Z.(Lk:addZ (negZ x) x=0Z.zeroOrSucc (Ln:nat.mzRight x (neg n)) (inveq k) (Ln:nat.inveq (mz_cancelOpp x k (mz_mul_Z x (neg n))))) (addZ_neg_x x)"
         ]
       },
       {
         "title": "核对零和正数的递推",
-        "why": "在零处要从 x 走到 0+x，故倒用左加零。正数步按定义把 x 加在左侧，题目却要求加在右侧，所以要用交换律。",
+        "why": "零处从 x 到 0+x，倒用左零律。正数步在旧积右边添上 x，直接给出自反。",
         "commands": [
-          "mz_mulZ_def_1 := Lx:Z.ind_Z (mzRight x) (inveq (addZ_0_x x)) (Ln:nat.addZ_s x (mz_mul_Z x (pos n))) (mzRightNeg x)"
+          "mz_mulZ_def_1 := Lx:Z.ind_Z (mzRight x) (inveq (addZ_0_x x)) (Ln:nat.rfl) (mzRightNeg x)"
         ]
       },
       {
@@ -201,20 +218,20 @@
         ]
       },
       {
-        "title": "第一个乘数加一后，正数步多加一次 1",
-        "why": "记 v 为旧积，y 为旧的正乘数。代入归纳假设后，左边是 (x+1)+(v+y)。先把后继提到和外，再倒用结合律，得到 ((x+v)+y) 的后继。",
+        "title": "第一个乘数加一后的正数步",
+        "why": "设 v 是旧积。把归纳假设代入，得到 (v+y)+(x+1)。用 guideAddRight 提出后继，再用 zSwap y v x 交换最后两项。因 y 为正数，结果就是 (v+x)+(y+1)。",
         "commands": [
           "mzLeft := Lx:Z.Ly:Z.mz_mul_Z (succZ x) y=addZ (mz_mul_Z x y) y",
-          "shiftPositive := Lx:Z.Lv:Z.Ly:Z.(guideAddLeft x (addZ v y))*(ap succZ (inveq (addZ_a x v y)))",
-          "mzLeftPos := Lx:Z.Ln:nat.Lh:mzLeft x (pos n).(ap (addZ (succZ x)) h)*(shiftPositive x (mz_mul_Z x (pos n)) (pos n))"
+          "shiftPositive := Lx:Z.Lv:Z.Ly:Z.(guideAddRight (addZ v y) x)*(ap succZ (zSwap y v x))",
+          "mzLeftPos := Lx:Z.Ln:nat.Lh:mzLeft x (pos n).(ap (Lt:Z.addZ t (succZ x)) h)*(shiftPositive x (mz_mul_Z x (pos n)) (pos n))"
         ]
       },
       {
-        "title": "负数步要把后继换成前驱",
-        "why": "现在新添的数是 −(x+1)。guideNegSuccQ1658 把它换成 −x 的前驱。提出前驱后，再像正数步那样调整括号。shiftNegative 的 v 和 y 仍是旧积与旧乘数。",
+        "title": "第一个乘数加一后的负数步",
+        "why": "现在要加的是 −(x+1)。用 guideNegSuccQ1658 改写成 −x 的前驱，再用 addZ_a_sp 提出前驱。用同一条 zSwap 交换 y 和 −x，得到 (v+(−x))+(y−1)。",
         "commands": [
-          "shiftNegative := Lx:Z.Lv:Z.Ly:Z.(ap (Lt:Z.addZ t (addZ v y)) (guideNegSuccQ1658 x))*(addZ_a_spr (negZ x) (addZ v y))*(ap predZ (inveq (addZ_a (negZ x) v y)))",
-          "mzLeftNeg := Lx:Z.Ln:nat.Lh:mzLeft x (neg n).(ap (addZ (negZ (succZ x))) h)*(shiftNegative x (mz_mul_Z x (neg n)) (neg n))"
+          "shiftNegative := Lx:Z.Lv:Z.Ly:Z.(ap (addZ (addZ v y)) (guideNegSuccQ1658 x))*(addZ_a_sp (addZ v y) (negZ x))*(ap predZ (zSwap y v (negZ x)))",
+          "mzLeftNeg := Lx:Z.Ln:nat.Lh:mzLeft x (neg n).(ap (Lt:Z.addZ t (negZ (succZ x))) h)*(shiftNegative x (mz_mul_Z x (neg n)) (neg n))"
         ]
       },
       {
@@ -796,10 +813,12 @@
         ]
       },
       {
-        "title": "一个整数和它的相反数相加得零",
-        "why": "一个整数和它的相反数相加得零",
+        "title": "同时缩小两个加数的绝对值",
+        "why": "正数步中，右项多退一步，左项多进一步。cancelPosStep 把后继移到和外，用 pred_succZ 抵消这两步。负数步的次序相反，cancelNegStep 用 succ_predZ。两条等式都回到上一个和，再接归纳假设 h 才得到零。signedInd 的零、正一和负一三处都能直接计算。",
         "commands": [
-          "addZ_x_neg := ind_Z (Lx:Z.addZ x (negZ x)=0Z) rfl (ind_nat (Ln:nat.addZ (pos n) (neg n)=0Z) rfl (Ln:nat.Lh:addZ (pos n) (neg n)=0Z.(ap predZ (guideAddLeft (pos n) (neg n)))*(pred_succZ (addZ (pos n) (neg n)))*h)) (ind_nat (Ln:nat.addZ (neg n) (pos n)=0Z) rfl (Ln:nat.Lh:addZ (neg n) (pos n)=0Z.(ap succZ (addZ_a_spr (neg n) (pos n)))*(succ_predZ (addZ (neg n) (pos n)))*h))"
+          "cancelPosStep := Ln:nat.(ap predZ (guideAddLeft (pos n) (neg n)))*(pred_succZ (addZ (pos n) (neg n)))",
+          "cancelNegStep := Ln:nat.(ap succZ (addZ_a_spr (neg n) (pos n)))*(succ_predZ (addZ (neg n) (pos n)))",
+          "addZ_x_neg := signedInd (Lx:Z.addZ x (negZ x)=0Z) rfl rfl (Ln:nat.Lh:addZ (pos n) (neg n)=0Z.(cancelPosStep n)*h) rfl (Ln:nat.Lh:addZ (neg n) (pos n)=0Z.(cancelNegStep n)*h)"
         ]
       },
       {
@@ -1530,10 +1549,11 @@
         ]
       },
       {
-        "title": "把待比较的两条路径放到同一个纯命题里",
-        "why": "固定起点 x，给每个终点 y 安排一个比较类型 C(y)。在 C(x) 取 d，沿 p:x=y 传输 d 得 p 的编码。若解码能把起点处的 d 送回自反，路径归纳就说明解码编码得到原路径。C(y) 是命题时，p 和 q 的编码必然相等，解码即得 p=q。",
+        "title": "为什么比较编码就能比较路径",
+        "why": "从 u:c x 出发，沿 p:x=y 传输便得到 p 的编码。decodeAlong 对 p 归纳，用 h 证明解码后得到原路径。现在取同端点的 p、q。由 k y，两个编码在 c y 中相等。对这条等式应用 dec y，再在两端分别倒用和正用 decodeAlong，便得到 p=q。",
         "commands": [
-          "guideCodeSet := La:U.Lx:a.Lc:a->U.Ldec:Py:a,c y->x=y.Lu:c x.Lh:dec x u=refl x.Lk:Py:a,isProp(c y).Ly:a.Lp:x=y.Lq:x=y.(inveq (ind_eq x (Lt:a.Ls:x=t.dec t (trans c s u)=s) h y p))*(ap (dec y) (k y (trans c p u) (trans c q u)))*(ind_eq x (Lt:a.Ls:x=t.dec t (trans c s u)=s) h y q)"
+          "decodeAlong := La:U.Lx:a.Lc:a->U.Ldec:Py:a,c y->x=y.Lu:c x.Lh:dec x u=refl x.ind_eq x (Lt:a.Ls:x=t.dec t (trans c s u)=s) h",
+          "guideCodeSet := La:U.Lx:a.Lc:a->U.Ldec:Py:a,c y->x=y.Lu:c x.Lh:dec x u=refl x.Lk:Py:a,isProp(c y).Ly:a.Lp:x=y.Lq:x=y.(inveq (decodeAlong a x c dec u h y p))*(ap (dec y) (k y (trans c p u) (trans c q u)))*(decodeAlong a x c dec u h y q)"
         ]
       },
       {
@@ -1677,15 +1697,17 @@
         "title": "把和类型的集合性搬回整数",
         "why": "guideSumSet 先合并两列自然数，再加上只含 true 的一支。ua integerEquiv 从 Z 指向 integerParts，手里的集合性在终点，所以要沿反向路径传输。",
         "commands": [
-          "integerPartsSet := guideSumSet True (nat+nat) (guideSet True guideUnitPaths) (guideSumSet nat nat guideNatSet guideNatSet)",
+          "integerPartsSet := (Ls:isSet nat.guideSumSet True (nat+nat) (guideSet True guideUnitPaths) (guideSumSet nat nat s s)) guideNatSet",
           "guideZSet := trans (Lt:U.isSet t) (inveq (ua integerEquiv)) integerPartsSet"
         ]
       },
       {
         "title": "把整数处的往返律延伸到每个圆周点",
-        "why": "对固定 x，记 R(x) 为“对每个 c:code_S1 x，编码解码后的 c 等于 c”。沿 loop 比较两份 R(base) 的证明时，用函数外延在整数 n 处求值。结果都是两个固定整数间的路径，它们已由整数集合性保证相等。",
+        "why": "若 b base 是纯命题，沿 loop 传输 h:b base 后仍得到 b base 的元素，因而它和 h 相等。guideCircleExtend 用这条等式把 h 推广到每个圆周点。这里 b x 是编码解码的往返律。在整数 n 处，两份往返证明都是相同端点之间的路径，guideZSet 说明它们相等。再用函数外延，得到 guideFiberProp。",
         "commands": [
-          "guideFiberRound := ind_S1 guideFiberLaw guideBaseRound (fnext (Ln:Z.guideZSet (guideEncode base (guideDecode base n)) n ((trans guideFiberLaw loop guideBaseRound) n) (guideBaseRound n)))"
+          "guideCircleExtend := Lb:S1->U.Ls:isProp (b base).Lh:b base.ind_S1 b h (s (trans b loop h) h)",
+          "guideFiberProp := Lp:guideFiberLaw base.Lq:guideFiberLaw base.fnext (Ln:Z.guideZSet (guideEncode base (guideDecode base n)) n (p n) (q n))",
+          "guideFiberRound := guideCircleExtend guideFiberLaw guideFiberProp guideBaseRound"
         ]
       },
       {
@@ -1902,10 +1924,11 @@
         ]
       },
       {
-        "title": "把待比较的两条路径放到同一个纯命题里",
-        "why": "固定起点 x，给每个终点 y 安排一个比较类型 C(y)。在 C(x) 取 d，沿 p:x=y 传输 d 得 p 的编码。若解码能把起点处的 d 送回自反，路径归纳就说明解码编码得到原路径。C(y) 是命题时，p 和 q 的编码必然相等，解码即得 p=q。",
+        "title": "为什么比较编码就能比较路径",
+        "why": "从 u:c x 出发，沿 p:x=y 传输便得到 p 的编码。decodeAlong 对 p 归纳，用 h 证明解码后得到原路径。现在取同端点的 p、q。由 k y，两个编码在 c y 中相等。对这条等式应用 dec y，再在两端分别倒用和正用 decodeAlong，便得到 p=q。",
         "commands": [
-          "guideCodeSet := La:U.Lx:a.Lc:a->U.Ldec:Py:a,c y->x=y.Lu:c x.Lh:dec x u=refl x.Lk:Py:a,isProp(c y).Ly:a.Lp:x=y.Lq:x=y.(inveq (ind_eq x (Lt:a.Ls:x=t.dec t (trans c s u)=s) h y p))*(ap (dec y) (k y (trans c p u) (trans c q u)))*(ind_eq x (Lt:a.Ls:x=t.dec t (trans c s u)=s) h y q)"
+          "decodeAlong := La:U.Lx:a.Lc:a->U.Ldec:Py:a,c y->x=y.Lu:c x.Lh:dec x u=refl x.ind_eq x (Lt:a.Ls:x=t.dec t (trans c s u)=s) h",
+          "guideCodeSet := La:U.Lx:a.Lc:a->U.Ldec:Py:a,c y->x=y.Lu:c x.Lh:dec x u=refl x.Lk:Py:a,isProp(c y).Ly:a.Lp:x=y.Lq:x=y.(inveq (decodeAlong a x c dec u h y p))*(ap (dec y) (k y (trans c p u) (trans c q u)))*(decodeAlong a x c dec u h y q)"
         ]
       },
       {
@@ -2120,15 +2143,17 @@
         "title": "把和类型的集合性搬回整数",
         "why": "guideSumSet 先合并两列自然数，再加上只含 true 的一支。ua integerEquiv 从 Z 指向 integerParts，手里的集合性在终点，所以要沿反向路径传输。",
         "commands": [
-          "integerPartsSet := guideSumSet True (nat+nat) (guideSet True guideUnitPaths) (guideSumSet nat nat guideNatSet guideNatSet)",
+          "integerPartsSet := (Ls:isSet nat.guideSumSet True (nat+nat) (guideSet True guideUnitPaths) (guideSumSet nat nat s s)) guideNatSet",
           "guideZSet := trans (Lt:U.isSet t) (inveq (ua integerEquiv)) integerPartsSet"
         ]
       },
       {
         "title": "把整数处的往返律延伸到每个圆周点",
-        "why": "对固定 x，记 R(x) 为“对每个 c:code_S1 x，编码解码后的 c 等于 c”。沿 loop 比较两份 R(base) 的证明时，用函数外延在整数 n 处求值。结果都是两个固定整数间的路径，它们已由整数集合性保证相等。",
+        "why": "若 b base 是纯命题，沿 loop 传输 h:b base 后仍得到 b base 的元素，因而它和 h 相等。guideCircleExtend 用这条等式把 h 推广到每个圆周点。这里 b x 是编码解码的往返律。在整数 n 处，两份往返证明都是相同端点之间的路径，guideZSet 说明它们相等。再用函数外延，得到 guideFiberProp。",
         "commands": [
-          "guideFiberRound := ind_S1 guideFiberLaw guideBaseRound (fnext (Ln:Z.guideZSet (guideEncode base (guideDecode base n)) n ((trans guideFiberLaw loop guideBaseRound) n) (guideBaseRound n)))"
+          "guideCircleExtend := Lb:S1->U.Ls:isProp (b base).Lh:b base.ind_S1 b h (s (trans b loop h) h)",
+          "guideFiberProp := Lp:guideFiberLaw base.Lq:guideFiberLaw base.fnext (Ln:Z.guideZSet (guideEncode base (guideDecode base n)) n (p n) (q n))",
+          "guideFiberRound := guideCircleExtend guideFiberLaw guideFiberProp guideBaseRound"
         ]
       },
       {
@@ -2374,10 +2399,11 @@
         ]
       },
       {
-        "title": "把待比较的两条路径放到同一个纯命题里",
-        "why": "固定起点 x，给每个终点 y 安排一个比较类型 C(y)。在 C(x) 取 d，沿 p:x=y 传输 d 得 p 的编码。若解码能把起点处的 d 送回自反，路径归纳就说明解码编码得到原路径。C(y) 是命题时，p 和 q 的编码必然相等，解码即得 p=q。",
+        "title": "为什么比较编码就能比较路径",
+        "why": "从 u:c x 出发，沿 p:x=y 传输便得到 p 的编码。decodeAlong 对 p 归纳，用 h 证明解码后得到原路径。现在取同端点的 p、q。由 k y，两个编码在 c y 中相等。对这条等式应用 dec y，再在两端分别倒用和正用 decodeAlong，便得到 p=q。",
         "commands": [
-          "guideCodeSet := La:U.Lx:a.Lc:a->U.Ldec:Py:a,c y->x=y.Lu:c x.Lh:dec x u=refl x.Lk:Py:a,isProp(c y).Ly:a.Lp:x=y.Lq:x=y.(inveq (ind_eq x (Lt:a.Ls:x=t.dec t (trans c s u)=s) h y p))*(ap (dec y) (k y (trans c p u) (trans c q u)))*(ind_eq x (Lt:a.Ls:x=t.dec t (trans c s u)=s) h y q)"
+          "decodeAlong := La:U.Lx:a.Lc:a->U.Ldec:Py:a,c y->x=y.Lu:c x.Lh:dec x u=refl x.ind_eq x (Lt:a.Ls:x=t.dec t (trans c s u)=s) h",
+          "guideCodeSet := La:U.Lx:a.Lc:a->U.Ldec:Py:a,c y->x=y.Lu:c x.Lh:dec x u=refl x.Lk:Py:a,isProp(c y).Ly:a.Lp:x=y.Lq:x=y.(inveq (decodeAlong a x c dec u h y p))*(ap (dec y) (k y (trans c p u) (trans c q u)))*(decodeAlong a x c dec u h y q)"
         ]
       },
       {
@@ -2546,16 +2572,18 @@
         "title": "把和类型的集合性搬回整数",
         "why": "guideSumSet 先合并两列自然数，再加上只含 true 的一支。ua integerEquiv 从 Z 指向 integerParts，手里的集合性在终点，所以要沿反向路径传输。",
         "commands": [
-          "integerPartsSet := guideSumSet True (nat+nat) (guideSet True guideUnitPaths) (guideSumSet nat nat guideNatSet guideNatSet)",
+          "integerPartsSet := (Ls:isSet nat.guideSumSet True (nat+nat) (guideSet True guideUnitPaths) (guideSumSet nat nat s s)) guideNatSet",
           "guideZSet := trans (Lt:U.isSet t) (inveq (ua integerEquiv)) integerPartsSet"
         ]
       },
       {
         "title": "把整数处的往返律延伸到每个圆周点",
-        "why": "对固定 x，记 R(x) 为“对每个 c:code_S1 x，编码解码后的 c 等于 c”。沿 loop 比较两份 R(base) 的证明时，用函数外延在整数 n 处求值。结果都是两个固定整数间的路径，它们已由整数集合性保证相等。",
+        "why": "若 b base 是纯命题，沿 loop 传输 h:b base 后仍得到 b base 的元素，因而它和 h 相等。guideCircleExtend 用这条等式把 h 推广到每个圆周点。这里 b x 是编码解码的往返律。在整数 n 处，两份往返证明都是相同端点之间的路径，guideZSet 说明它们相等。再用函数外延，得到 guideFiberProp。",
         "commands": [
           "guideFiberLaw := Lx:S1.Pc:code_S1 x,guideEncode x (guideDecode x c)=c",
-          "guideFiberRound := ind_S1 guideFiberLaw guideBaseRound (fnext (Ln:Z.guideZSet (guideEncode base (guideDecode base n)) n ((trans guideFiberLaw loop guideBaseRound) n) (guideBaseRound n)))"
+          "guideCircleExtend := Lb:S1->U.Ls:isProp (b base).Lh:b base.ind_S1 b h (s (trans b loop h) h)",
+          "guideFiberProp := Lp:guideFiberLaw base.Lq:guideFiberLaw base.fnext (Ln:Z.guideZSet (guideEncode base (guideDecode base n)) n (p n) (q n))",
+          "guideFiberRound := guideCircleExtend guideFiberLaw guideFiberProp guideBaseRound"
         ]
       },
       {
@@ -2780,17 +2808,19 @@
           "guideIdData := prd1 (eqvrefl S1)",
           "guideInvPath := guideBiProp S1 S1 guideCId (trans (guideInvData S1 S1) guideMapLoop guideIdData) guideIdData",
           "guideEquivLoop := guideSigma (S1->S1) (guideInvData S1 S1) guideCId guideCId guideMapLoop guideIdData guideIdData guideInvPath",
-          "guideEquivLoopApart := Lp:guideEquivLoop=refl(eqvrefl S1).guideMapLoopApart ((inveq (guideSigmaFirst (S1->S1) (guideInvData S1 S1) guideCId guideCId guideMapLoop guideIdData guideIdData guideInvPath))*(ap (Lq:(eqvrefl S1)=(eqvrefl S1).ap (Le:S1~=S1.pr0 e) q) p))"
+          "guideProjectApart := La:U.Lb:U.Lf:a->b.Lx:a.Lp:x=x.Lq:f x=f x.Lh:ap f p=q.Lk:not(q=rfl).Lt:p=refl x.k ((inveq h)*(ap (Lu:x=x.ap f u) t))",
+          "guideEquivLoopApart := guideProjectApart (S1~=S1) (S1->S1) (Le:S1~=S1.pr0 e) (eqvrefl S1) guideEquivLoop guideMapLoop (guideSigmaFirst (S1->S1) (guideInvData S1 S1) guideCId guideCId guideMapLoop guideIdData guideIdData guideInvPath) guideMapLoopApart"
         ]
       },
       {
         "title": "用单价性得到宇宙中的非平凡二维环",
-        "why": "ua 把圆周自等价移到宇宙中的路径 S1=S1。它有左逆 id2eqv，左逆律让我们从像路径恢复原路径，因此非平凡自环不会在 ua 下消失。最后沿 ua(恒等等价)=refl S1 移动基点，让这条环的两端都恰是 refl S1。",
+        "why": "ua 把圆周自等价移到宇宙中的路径 S1=S1。它有左逆 id2eqv，左逆律让我们从像路径恢复原路径，因此非平凡自环不会在 ua 下消失。最后沿 ua(恒等等价)=refl S1 移动基点，让这条环的两端都恰是 refl S1。 guideReadApart 先对等式两边用同一个还原函数 g，再把两个 g(f x) 形式的端点各自换回原值。",
         "commands": [
           "guideUaBack := Le:S1~=S1.Ld:S1~=S1.Lq:(ua e)=(ua d).(inveq (id2eqv_ua e))*(ap (Lr:S1=S1.id2eqv r) q)*(id2eqv_ua d)",
           "guideUaBackLaw := Le:S1~=S1.Ld:S1~=S1.Lp:e=d.ind_eq e (Lt:S1~=S1.Ls:e=t.guideUaBack e t (ap (Lk:S1~=S1.ua k) s)=s) ((ap (Lv:e=(id2eqv (ua e)).v*(id2eqv_ua e)) (rightrfl (inveq (id2eqv_ua e))))*(leftinveq (id2eqv_ua e))) d p",
           "guideUniverseLoop := ap (Le:S1~=S1.ua e) guideEquivLoop",
-          "guideUniverseApart := Lh:guideUniverseLoop=refl(ua(eqvrefl S1)).guideEquivLoopApart ((inveq (guideUaBackLaw (eqvrefl S1) (eqvrefl S1) guideEquivLoop))*(ap (guideUaBack (eqvrefl S1) (eqvrefl S1)) h)*(guideUaBackLaw (eqvrefl S1) (eqvrefl S1) rfl))",
+          "guideReadApart := La:U.Lb:U1.Lf:a->b.Lg:b->a.Lh:Px:a,g(f x)=x.Lx:a.Ly:a.Lk:not(x=y).Lt:f x=f y.k ((inveq (h x))*(ap g t)*(h y))",
+          "guideUniverseApart := Lh:guideUniverseLoop=refl(ua(eqvrefl S1)).guideReadApart ((eqvrefl S1)=(eqvrefl S1)) ((ua(eqvrefl S1))=(ua(eqvrefl S1))) (Lp:(eqvrefl S1)=(eqvrefl S1).ap (Le:S1~=S1.ua e) p) (guideUaBack (eqvrefl S1) (eqvrefl S1)) (guideUaBackLaw (eqvrefl S1) (eqvrefl S1)) guideEquivLoop rfl guideEquivLoopApart h",
           "guideLoopWitness := Lt:S1=S1.Sq:t=t,not(q=refl t)",
           "guideTwo := trans guideLoopWitness (ua_id2eqv (refl S1)) (pair (Lr:(ua(eqvrefl S1))=(ua(eqvrefl S1)).not(r=refl(ua(eqvrefl S1)))) guideUniverseLoop guideUniverseApart)"
         ]
@@ -2880,8 +2910,7 @@
       "ttsuccZ",
       "ttisSet"
     ],
-    "requires": [],
-    "note": "这份推导含有多层依赖。若单行验算超时，将工作台的检查时间改为 60 秒再试。"
+    "requires": []
   },
   "1303": {
     "insight": "m、n 的端点本身都是路径。先允许方块的四边变化，比较“先改横边、后改竖边”与相反次序。四边最后全取 refl x，这两种次序就分别成了 m*n 与 n*m。",
@@ -3020,17 +3049,19 @@
           "guideIdData := prd1 (eqvrefl S1)",
           "guideInvPath := guideBiProp S1 S1 guideCId (trans (guideInvData S1 S1) guideMapLoop guideIdData) guideIdData",
           "guideEquivLoop := guideSigma (S1->S1) (guideInvData S1 S1) guideCId guideCId guideMapLoop guideIdData guideIdData guideInvPath",
-          "guideEquivLoopApart := Lp:guideEquivLoop=refl(eqvrefl S1).guideMapLoopApart ((inveq (guideSigmaFirst (S1->S1) (guideInvData S1 S1) guideCId guideCId guideMapLoop guideIdData guideIdData guideInvPath))*(ap (Lq:(eqvrefl S1)=(eqvrefl S1).ap (Le:S1~=S1.pr0 e) q) p))"
+          "guideProjectApart := La:U.Lb:U.Lf:a->b.Lx:a.Lp:x=x.Lq:f x=f x.Lh:ap f p=q.Lk:not(q=rfl).Lt:p=refl x.k ((inveq h)*(ap (Lu:x=x.ap f u) t))",
+          "guideEquivLoopApart := guideProjectApart (S1~=S1) (S1->S1) (Le:S1~=S1.pr0 e) (eqvrefl S1) guideEquivLoop guideMapLoop (guideSigmaFirst (S1->S1) (guideInvData S1 S1) guideCId guideCId guideMapLoop guideIdData guideIdData guideInvPath) guideMapLoopApart"
         ]
       },
       {
         "title": "用单价性得到宇宙中的非平凡二维环",
-        "why": "ua 把圆周自等价移到宇宙中的路径 S1=S1。它有左逆 id2eqv，左逆律让我们从像路径恢复原路径，因此非平凡自环不会在 ua 下消失。最后沿 ua(恒等等价)=refl S1 移动基点，让这条环的两端都恰是 refl S1。",
+        "why": "ua 把圆周自等价移到宇宙中的路径 S1=S1。它有左逆 id2eqv，左逆律让我们从像路径恢复原路径，因此非平凡自环不会在 ua 下消失。最后沿 ua(恒等等价)=refl S1 移动基点，让这条环的两端都恰是 refl S1。 guideReadApart 先对等式两边用同一个还原函数 g，再把两个 g(f x) 形式的端点各自换回原值。",
         "commands": [
           "guideUaBack := Le:S1~=S1.Ld:S1~=S1.Lq:(ua e)=(ua d).(inveq (id2eqv_ua e))*(ap (Lr:S1=S1.id2eqv r) q)*(id2eqv_ua d)",
           "guideUaBackLaw := Le:S1~=S1.Ld:S1~=S1.Lp:e=d.ind_eq e (Lt:S1~=S1.Ls:e=t.guideUaBack e t (ap (Lk:S1~=S1.ua k) s)=s) ((ap (Lv:e=(id2eqv (ua e)).v*(id2eqv_ua e)) (rightrfl (inveq (id2eqv_ua e))))*(leftinveq (id2eqv_ua e))) d p",
           "guideUniverseLoop := ap (Le:S1~=S1.ua e) guideEquivLoop",
-          "guideUniverseApart := Lh:guideUniverseLoop=refl(ua(eqvrefl S1)).guideEquivLoopApart ((inveq (guideUaBackLaw (eqvrefl S1) (eqvrefl S1) guideEquivLoop))*(ap (guideUaBack (eqvrefl S1) (eqvrefl S1)) h)*(guideUaBackLaw (eqvrefl S1) (eqvrefl S1) rfl))",
+          "guideReadApart := La:U.Lb:U1.Lf:a->b.Lg:b->a.Lh:Px:a,g(f x)=x.Lx:a.Ly:a.Lk:not(x=y).Lt:f x=f y.k ((inveq (h x))*(ap g t)*(h y))",
+          "guideUniverseApart := Lh:guideUniverseLoop=refl(ua(eqvrefl S1)).guideReadApart ((eqvrefl S1)=(eqvrefl S1)) ((ua(eqvrefl S1))=(ua(eqvrefl S1))) (Lp:(eqvrefl S1)=(eqvrefl S1).ap (Le:S1~=S1.ua e) p) (guideUaBack (eqvrefl S1) (eqvrefl S1)) (guideUaBackLaw (eqvrefl S1) (eqvrefl S1)) guideEquivLoop rfl guideEquivLoopApart h",
           "guideLoopWitness := Lt:S1=S1.Sq:t=t,not(q=refl t)",
           "guideTwo := trans guideLoopWitness (ua_id2eqv (refl S1)) (pair (Lr:(ua(eqvrefl S1))=(ua(eqvrefl S1)).not(r=refl(ua(eqvrefl S1)))) guideUniverseLoop guideUniverseApart)"
         ]
@@ -3253,10 +3284,11 @@
         ]
       },
       {
-        "title": "把待比较的两条路径放到同一个纯命题里",
-        "why": "固定起点 x，给每个终点 y 安排一个比较类型 C(y)。在 C(x) 取 d，沿 p:x=y 传输 d 得 p 的编码。若解码能把起点处的 d 送回自反，路径归纳就说明解码编码得到原路径。C(y) 是命题时，p 和 q 的编码必然相等，解码即得 p=q。",
+        "title": "为什么比较编码就能比较路径",
+        "why": "从 u:c x 出发，沿 p:x=y 传输便得到 p 的编码。decodeAlong 对 p 归纳，用 h 证明解码后得到原路径。现在取同端点的 p、q。由 k y，两个编码在 c y 中相等。对这条等式应用 dec y，再在两端分别倒用和正用 decodeAlong，便得到 p=q。",
         "commands": [
-          "guideCodeSet := La:U.Lx:a.Lc:a->U.Ldec:Py:a,c y->x=y.Lu:c x.Lh:dec x u=refl x.Lk:Py:a,isProp(c y).Ly:a.Lp:x=y.Lq:x=y.(inveq (ind_eq x (Lt:a.Ls:x=t.dec t (trans c s u)=s) h y p))*(ap (dec y) (k y (trans c p u) (trans c q u)))*(ind_eq x (Lt:a.Ls:x=t.dec t (trans c s u)=s) h y q)"
+          "decodeAlong := La:U.Lx:a.Lc:a->U.Ldec:Py:a,c y->x=y.Lu:c x.Lh:dec x u=refl x.ind_eq x (Lt:a.Ls:x=t.dec t (trans c s u)=s) h",
+          "guideCodeSet := La:U.Lx:a.Lc:a->U.Ldec:Py:a,c y->x=y.Lu:c x.Lh:dec x u=refl x.Lk:Py:a,isProp(c y).Ly:a.Lp:x=y.Lq:x=y.(inveq (decodeAlong a x c dec u h y p))*(ap (dec y) (k y (trans c p u) (trans c q u)))*(decodeAlong a x c dec u h y q)"
         ]
       },
       {
@@ -3414,15 +3446,17 @@
         "title": "把和类型的集合性搬回整数",
         "why": "guideSumSet 先合并两列自然数，再加上只含 true 的一支。ua integerEquiv 从 Z 指向 integerParts，手里的集合性在终点，所以要沿反向路径传输。",
         "commands": [
-          "integerPartsSet := guideSumSet True (nat+nat) (guideSet True guideUnitPaths) (guideSumSet nat nat guideNatSet guideNatSet)",
+          "integerPartsSet := (Ls:isSet nat.guideSumSet True (nat+nat) (guideSet True guideUnitPaths) (guideSumSet nat nat s s)) guideNatSet",
           "guideZSet := trans (Lt:U.isSet t) (inveq (ua integerEquiv)) integerPartsSet"
         ]
       },
       {
         "title": "把整数处的往返律延伸到每个圆周点",
-        "why": "对固定 x，记 R(x) 为“对每个 c:code_S1 x，编码解码后的 c 等于 c”。沿 loop 比较两份 R(base) 的证明时，用函数外延在整数 n 处求值。结果都是两个固定整数间的路径，它们已由整数集合性保证相等。",
+        "why": "若 b base 是纯命题，沿 loop 传输 h:b base 后仍得到 b base 的元素，因而它和 h 相等。guideCircleExtend 用这条等式把 h 推广到每个圆周点。这里 b x 是编码解码的往返律。在整数 n 处，两份往返证明都是相同端点之间的路径，guideZSet 说明它们相等。再用函数外延，得到 guideFiberProp。",
         "commands": [
-          "guideFiberRound := ind_S1 guideFiberLaw guideBaseRound (fnext (Ln:Z.guideZSet (guideEncode base (guideDecode base n)) n ((trans guideFiberLaw loop guideBaseRound) n) (guideBaseRound n)))"
+          "guideCircleExtend := Lb:S1->U.Ls:isProp (b base).Lh:b base.ind_S1 b h (s (trans b loop h) h)",
+          "guideFiberProp := Lp:guideFiberLaw base.Lq:guideFiberLaw base.fnext (Ln:Z.guideZSet (guideEncode base (guideDecode base n)) n (p n) (q n))",
+          "guideFiberRound := guideCircleExtend guideFiberLaw guideFiberProp guideBaseRound"
         ]
       },
       {
@@ -3455,9 +3489,9 @@
       },
       {
         "title": "从基点的环空间推广到任意点",
-        "why": "已知 guideLoopSet 证明 base=base 是集合。把 x ↦ isSet(x=x) 交给圆周归纳。沿 loop 传输后得到另一份集合性证明，guideSetProp 说明这两份证明相等。",
+        "why": "把 guideCircleExtend 的类型族换成 x ↦ isSet(x=x)。guideSetProp (base=base) 说明基点处的集合性是纯命题，guideLoopSet 给出它的一个证明。",
         "commands": [
-          "guideCircleSet := ind_S1 (Lx:S1.isSet(x=x)) guideLoopSet (guideSetProp (base=base) (trans (Lx:S1.isSet(x=x)) loop guideLoopSet) guideLoopSet)"
+          "guideCircleSet := guideCircleExtend (Lx:S1.isSet(x=x)) (guideSetProp (base=base)) guideLoopSet"
         ]
       },
       {
@@ -3511,7 +3545,6 @@
     "requires": [
       1438
     ],
-    "note": "这份推导含有多层依赖。若单行验算超时，将工作台的检查时间改为 60 秒再试。",
     "budget": 60000
   },
   "1314": {
@@ -3728,13 +3761,15 @@
       },
       {
         "title": "把路径的往返等式交给归纳器",
-        "why": "两端都用自反作比较。沿边 p 传输起点的自反，guideTransportId 算出 (p⁻¹*refl)*q，其中 q 是往返后的边。已知 h:q=p，guideEdgeReturns 反用 h，再消去 p⁻¹ 与 p，恰好得到终点的自反。",
+        "why": "susViaPush 从悬挂出发，pushViaSus 从推出出发。两端都用自反作比较。沿边 p 传输起点的自反，guideTransportId 算出 (p⁻¹*refl)*q，其中 q 是往返后的边。已知 q=p，guideEdgeReturns 将 q 换回 p，消去 p⁻¹ 与 p，恰好得到终点的自反。两次归纳分别用经线和粘合边上的这个等式。",
         "commands": [
           "guideEdgeReturns := La:U.Lx:a.Ly:a.Lp:x=y.Lq:x=y.Lh:q=p.guideLoopCoherence a x y p q (inveq h)",
-          "guideRoundMerid := La:U.Lx:a.(guideTransportId (Sus a) (Lz:Sus a.guideToSus a (guideToPush a z)) (North a) (South a) (merid x) rfl)*(guideEdgeReturns (Sus a) (North a) (South a) (merid x) (ap (Lz:Sus a.guideToSus a (guideToPush a z)) (merid x)) (meridianRoundTrip a x))",
-          "guideRoundGlue := La:U.Lx:a.(guideTransportId (guidePush a) (Lz:guidePush a.guideToPush a (guideToSus a z)) (guideL a true) (guideR a true) (guideGlue a x) rfl)*(guideEdgeReturns (guidePush a) (guideL a true) (guideR a true) (guideGlue a x) (ap (Lz:guidePush a.guideToPush a (guideToSus a z)) (guideGlue a x)) (glueRoundTrip a x))",
-          "guideRoundSus := La:U.ind_Sus (Lz:Sus a.z=guideToSus a (guideToPush a z)) rfl rfl (guideRoundMerid a)",
-          "guideRoundPush := La:U.ind_Pushout (Lz:guidePush a.z=guideToPush a (guideToSus a z)) (Lt:True.ap (guideL a) (guideUnit t)) (Lt:True.ap (guideR a) (guideUnit t)) (guideRoundGlue a)"
+          "susViaPush := La:U.Lz:Sus a.guideToSus a (guideToPush a z)",
+          "guideRoundMerid := La:U.Lx:a.(guideTransportId (Sus a) (susViaPush a) (North a) (South a) (merid x) rfl)*(guideEdgeReturns (Sus a) (North a) (South a) (merid x) (ap (susViaPush a) (merid x)) (meridianRoundTrip a x))",
+          "pushViaSus := La:U.Lz:guidePush a.guideToPush a (guideToSus a z)",
+          "guideRoundGlue := La:U.Lx:a.(guideTransportId (guidePush a) (pushViaSus a) (guideL a true) (guideR a true) (guideGlue a x) rfl)*(guideEdgeReturns (guidePush a) (guideL a true) (guideR a true) (guideGlue a x) (ap (pushViaSus a) (guideGlue a x)) (glueRoundTrip a x))",
+          "guideRoundSus := La:U.ind_Sus (Lz:Sus a.z=susViaPush a z) rfl rfl (guideRoundMerid a)",
+          "guideRoundPush := La:U.ind_Pushout (Lz:guidePush a.z=pushViaSus a z) (Lt:True.ap (guideL a) (guideUnit t)) (Lt:True.ap (guideR a) (guideUnit t)) (guideRoundGlue a)"
         ]
       },
       {
@@ -3993,17 +4028,19 @@
           "guideIdData := prd1 (eqvrefl S1)",
           "guideInvPath := guideBiProp S1 S1 guideCId (trans (guideInvData S1 S1) guideMapLoop guideIdData) guideIdData",
           "guideEquivLoop := guideSigma (S1->S1) (guideInvData S1 S1) guideCId guideCId guideMapLoop guideIdData guideIdData guideInvPath",
-          "guideEquivLoopApart := Lp:guideEquivLoop=refl(eqvrefl S1).guideMapLoopApart ((inveq (guideSigmaFirst (S1->S1) (guideInvData S1 S1) guideCId guideCId guideMapLoop guideIdData guideIdData guideInvPath))*(ap (Lq:(eqvrefl S1)=(eqvrefl S1).ap (Le:S1~=S1.pr0 e) q) p))"
+          "guideProjectApart := La:U.Lb:U.Lf:a->b.Lx:a.Lp:x=x.Lq:f x=f x.Lh:ap f p=q.Lk:not(q=rfl).Lt:p=refl x.k ((inveq h)*(ap (Lu:x=x.ap f u) t))",
+          "guideEquivLoopApart := guideProjectApart (S1~=S1) (S1->S1) (Le:S1~=S1.pr0 e) (eqvrefl S1) guideEquivLoop guideMapLoop (guideSigmaFirst (S1->S1) (guideInvData S1 S1) guideCId guideCId guideMapLoop guideIdData guideIdData guideInvPath) guideMapLoopApart"
         ]
       },
       {
         "title": "用单价性得到宇宙中的非平凡二维环",
-        "why": "把 guideEquivLoop 送进 ua，得到以 ua (eqvrefl S1) 为基点的环。guideUaBack 用 id2eqv 恢复原路径，guideUaBackLaw 证明这个恢复不会丢失信息。最后沿 ua_id2eqv (refl S1) 同时搬运环及其非自反证明，才得到以 refl S1 为基点的见证 guideTwo。",
+        "why": "把 guideEquivLoop 送进 ua，得到以 ua (eqvrefl S1) 为基点的环。guideUaBack 用 id2eqv 恢复原路径，guideUaBackLaw 证明这个恢复不会丢失信息。最后沿 ua_id2eqv (refl S1) 同时搬运环及其非自反证明，才得到以 refl S1 为基点的见证 guideTwo。 guideReadApart 先对等式两边用同一个还原函数 g，再把两个 g(f x) 形式的端点各自换回原值。",
         "commands": [
           "guideUaBack := Le:S1~=S1.Ld:S1~=S1.Lq:(ua e)=(ua d).(inveq (id2eqv_ua e))*(ap (Lr:S1=S1.id2eqv r) q)*(id2eqv_ua d)",
           "guideUaBackLaw := Le:S1~=S1.Ld:S1~=S1.Lp:e=d.ind_eq e (Lt:S1~=S1.Ls:e=t.guideUaBack e t (ap (Lk:S1~=S1.ua k) s)=s) ((ap (Lv:e=(id2eqv (ua e)).v*(id2eqv_ua e)) (rightrfl (inveq (id2eqv_ua e))))*(leftinveq (id2eqv_ua e))) d p",
           "guideUniverseLoop := ap (Le:S1~=S1.ua e) guideEquivLoop",
-          "guideUniverseApart := Lh:guideUniverseLoop=refl(ua(eqvrefl S1)).guideEquivLoopApart ((inveq (guideUaBackLaw (eqvrefl S1) (eqvrefl S1) guideEquivLoop))*(ap (guideUaBack (eqvrefl S1) (eqvrefl S1)) h)*(guideUaBackLaw (eqvrefl S1) (eqvrefl S1) rfl))",
+          "guideReadApart := La:U.Lb:U1.Lf:a->b.Lg:b->a.Lh:Px:a,g(f x)=x.Lx:a.Ly:a.Lk:not(x=y).Lt:f x=f y.k ((inveq (h x))*(ap g t)*(h y))",
+          "guideUniverseApart := Lh:guideUniverseLoop=refl(ua(eqvrefl S1)).guideReadApart ((eqvrefl S1)=(eqvrefl S1)) ((ua(eqvrefl S1))=(ua(eqvrefl S1))) (Lp:(eqvrefl S1)=(eqvrefl S1).ap (Le:S1~=S1.ua e) p) (guideUaBack (eqvrefl S1) (eqvrefl S1)) (guideUaBackLaw (eqvrefl S1) (eqvrefl S1)) guideEquivLoop rfl guideEquivLoopApart h",
           "guideLoopWitness := Lt:S1=S1.Sq:t=t,not(q=refl t)",
           "guideTwo := trans guideLoopWitness (ua_id2eqv (refl S1)) (pair (Lr:(ua(eqvrefl S1))=(ua(eqvrefl S1)).not(r=refl(ua(eqvrefl S1)))) guideUniverseLoop guideUniverseApart)"
         ]
@@ -4061,8 +4098,7 @@
       "ttcompeq",
       "ttsuccZ"
     ],
-    "requires": [],
-    "note": "这份推导含有多层依赖。若单行验算超时，将工作台的检查时间改为 60 秒再试。"
+    "requires": []
   },
   "1364": {
     "insight": "给定截断后的点 z 和反驳函数 h，只需把 h 延伸到 z 上。目标是 False，空消去能保证截断路径的相容性。",
@@ -4143,8 +4179,7 @@
         "title": "任何收缩都会使生成环等于自反",
         "why": "若每两点都相等，路径类型也会是命题。特别是在 base 处，refl base 与 loop 必须相等，和整数覆盖算出的结果冲突。",
         "commands": [
-          "guideNoProp := Lh:isProp S1.guideDetect (guideSet S1 h base base (refl base) loop)",
-          "guideNoContr := Lc:isContr S1.guideNoProp (Lx:S1.Ly:S1.(inveq (prd1 c x))*(prd1 c y))"
+          "guideNoProp := Lh:isProp S1.guideDetect (guideSet S1 h base base (refl base) loop)"
         ]
       },
       {
@@ -4174,7 +4209,6 @@
       "ttindeq",
       "ttua",
       "ttcode_S1",
-      "ttisContr",
       "ttisProp",
       "ttProd",
       "tteqprop1",
@@ -4874,7 +4908,6 @@
       "ttap",
       "ttinveq",
       "ttindeq",
-      "ttfnext",
       "ttProd",
       "tteqprop1",
       "ttpr",
@@ -5335,9 +5368,9 @@
     "requires": []
   },
   "1432": {
-    "insight": "True→True 的任意函数与恒等函数逐点相等，因为 True 中任意两点相等。把它提升成函数相等后，还要比较这两个函数各自附带的逆与往返律；这部分由“固定函数的逆数据是命题”给出。",
+    "insight": "先看 True 中的路径。任意两点之间只有一条路径，因而同一个往返条件的两份证明逐点相等。再依次比较逆函数、逆数据和正向函数。",
     "hints": [
-      "True→True 的任意函数与恒等函数逐点相等，因为 True 中任意两点相等。把它提升成函数相等后，还要比较这两个函数各自附带的逆与往返律；这部分由“固定函数的逆数据是命题”给出。"
+      "固定 x:True，先把 x 消去成 true。再对从 true 到 y 的路径 p 归纳，看看 p 与经 true 连接两点的路径有什么关系。"
     ],
     "sections": [
       {
@@ -5355,10 +5388,32 @@
         ]
       },
       {
-        "title": "用投影还原数对",
-        "why": "guideEta 把 w 连到由两个投影重建的数对。对 w 使用 ind_Prod 后，两个投影按定义算出原来的分量，在这个分支填自反即可。",
+        "title": "经 true 连接两个点",
+        "why": "guideUnit x 从 x 走向 true，guideUnit y 也从 y 走向 true。把第二段倒过来，再接到第一段后面。",
         "commands": [
-          "guideEta := La:U.Lb:a->U.ind_Prod b (Lw:(Sx:a,b x).w=pair b (pr0 w) (prd1 w)) (Lx:a.Lu:b x.rfl)"
+          "guideUnitPaths := Lx:True.Ly:True.(guideUnit x)*(inveq (guideUnit y))"
+        ]
+      },
+      {
+        "title": "中心元素给出返回函数",
+        "why": "a→True 用常函数。True→a 则总返回题目给的 x。a 上的往返等式是 h z x；True 上的往返等式用 True 的消去。",
+        "commands": [
+          "guideHas := La:U.Lp:isProp a.Lx:a.guideEqv a True (Ly:a.true) (Lt:True.x) (Ly:a.p y x) guideUnit"
+        ]
+      },
+      {
+        "title": "每个类型与自身等价",
+        "why": "不知道 a 里有什么值也能构造 a 与自身的等价。恒等函数接到什么就返回什么。",
+        "commands": [
+          "guideIdEquiv := La:U.guideEqv a a (Lx:a.x) (Lx:a.x) (Lx:a.rfl) (Lx:a.rfl)"
+        ]
+      },
+      {
+        "title": "比较 True 中的两条路径",
+        "why": "先把 x 消去成 true。对 p:true=y 作路径归纳后，y 也是 true，guideUnitPaths true true 算成自反路径。于是任意 p 和 q 都等于同一条路径。对一族这样的等式用函数外延，就能比较两份往返律。",
+        "commands": [
+          "unitPath := ind_True (Lx:True.Py:True,Pp:x=y,p=guideUnitPaths x y) (ind_eq true (Ly:True.Lp:true=y.p=guideUnitPaths true y) rfl)",
+          "unitLaw := Lf:True->True.Lp:Px:True,x=f x.Lq:Px:True,x=f x.fnext (Lx:True.(unitPath x (f x) (p x))*(inveq (unitPath x (f x) (q x))))"
         ]
       },
       {
@@ -5369,70 +5424,29 @@
         ]
       },
       {
-        "title": "以恒等等价为起点对等价作归纳",
-        "why": "要对任意 e:A≃B 证明 C(B,e)，用 ua e 取出 A=B 的路径，对这条路径归纳。从恒等等价的答案得到 C(B,id2eqv(ua e))，再沿 id2eqv_ua e 把答案搬到 C(B,e)。",
+        "title": "先比较函数，再比较附带的证据",
+        "why": "任意两个 True 到 True 的函数 f 和 g 逐点相等。用 guideSigma 沿这条函数路径移动附带的证据。只要移动到 g 后的证据类型是纯命题，两个数对就相等。",
         "commands": [
-          "guideEquivInd := La:U.Lc:Pb:U,(a~=b)->U.Lh:c a (eqvrefl a).Lb:U.Le:a~=b.trans (c b) (id2eqv_ua e) (ind_eq a (Lt:U.Lp:a=t.c t (id2eqv p)) h b (ua e))"
+          "unitArrows := Lf:True->True.Lg:True->True.fnext (Lx:True.guideUnitPaths (f x) (g x))",
+          "unitPairs := Lb:(True->True)->U.Lk:Pf:True->True,isProp (b f).ind_Prod b (Lw:Sf:True->True,b f.Pz:Sf:True->True,b f,w=z) (Lf:True->True.Lu:b f.ind_Prod b (Lz:Sf:True->True,b f.pair b f u=z) (Lg:True->True.Lv:b g.guideSigma (True->True) b f g (unitArrows f g) u v (k g (trans b (unitArrows f g) u) v)))"
         ]
       },
       {
-        "title": "把左右逆的条件分开",
-        "why": "guideInvData a b f 是两份数据的积。每一份都要给出一个逆向函数及逐点等式。正向函数是恒等时，两份数据都变成一个自映射 g 和路径族 x=g x。",
-        "commands": [
-          "guideInvData := La:U.Lb:U.Lf:a->b.(Sg:b->a,Px:a,x=g(f x))X(Sh:b->a,Py:b,y=f(h y))",
-          "guideEndoLaw := La:U.Lg:a->a.Px:a,x=g x"
-        ]
-      },
-      {
-        "title": "给恒等函数的逆数据找中心",
-        "why": "中心由恒等函数和逐点自反组成。若已给 p:id=g，对 p 归纳就能把中心连到 (g,happly p)。输入原本是逐点路径 h 时，先取 p=fnext h，再用 happly_fnext 修正第二分量。",
-        "commands": [
-          "guideIdBase := La:U.pair (guideEndoLaw a) (Lx:a.x) (happly (refl (Lx:a.x)))",
-          "guideIdHom := La:U.Lg:a->a.Lp:(Lx:a.x)=g.ind_eq (Lx:a.x) (Lt:a->a.Lr:(Lx:a.x)=t.guideIdBase a=pair (guideEndoLaw a) t (Lz:a.happly r z)) rfl g p",
-          "guideIdContract := La:U.ind_Prod (guideEndoLaw a) (Lw:(Sg:a->a,guideEndoLaw a g).guideIdBase a=w) (Lg:a->a.Lh:guideEndoLaw a g.(guideIdHom a g (fnext h))*(ap (Lt:guideEndoLaw a g.pair (guideEndoLaw a) g t) (happly_fnext h)))"
-        ]
-      },
-      {
-        "title": "先比较恒等函数的两份逆数据",
-        "why": "每个分量都能经刚才的中心连到另一个分量。guideProdProp 把两个分量的命题性合成整对的命题性。",
+        "title": "把左右两份逆数据放在一起",
+        "why": "左逆要求 x=g(f x)，右逆要求 x=f(g x)。对两边分别用 unitPairs 和 unitLaw。比较整对数据时，先改左分量，再改右分量。",
         "commands": [
           "guideProdProp := La:U.Lb:U.Lh:isProp a.Lk:isProp b.ind_Prod (Lx:a.b) (Lw:a X b.Pq:a X b,w=q) (Lx:a.Ly:b.ind_Prod (Lx:a.b) (Lq:a X b.(x,y)=q) (Lu:a.Lv:b.(ap (Lt:a.(t,y)) (h x u))*(ap (Lt:b.(u,t)) (k y v))))",
-          "guideBiId := La:U.(Lh:isProp(Sg:a->a,guideEndoLaw a g).guideProdProp (Sg:a->a,guideEndoLaw a g) (Sg:a->a,guideEndoLaw a g) h h) (Lu:(Sg:a->a,guideEndoLaw a g).Lv:(Sg:a->a,guideEndoLaw a g).(inveq (guideIdContract a u))*(guideIdContract a v))"
+          "unitLeft := Lf:True->True.Lg:True->True.Px:True,x=g(f x)",
+          "unitRight := Lf:True->True.Lg:True->True.Px:True,x=f(g x)",
+          "unitData := Lf:True->True.(Sg:True->True,unitLeft f g) X (Sg:True->True,unitRight f g)",
+          "unitUnique := Lf:True->True.guideProdProp (Sg:True->True,unitLeft f g) (Sg:True->True,unitRight f g) (unitPairs (unitLeft f) (Lg:True->True.unitLaw (Lx:True.g(f x)))) (unitPairs (unitRight f) (Lg:True->True.unitLaw (Lx:True.f(g x))))"
         ]
       },
       {
-        "title": "从恒等函数推广到给定函数",
-        "why": "给定 f 的一份逆数据 u，就有等价 (f,u)。用 guideEquivInd 将恒等等价处的结论搬到这里，再把 u 和 v 代入，即得两份逆数据相等。",
+        "title": "恒等等价给出一个元素",
+        "why": "再用一次 unitPairs，这次比较正向函数和附带的整份逆数据。于是 True 的自等价构成纯命题。它已有元素 guideIdEquiv True，代入前面证过的 guideHas。",
         "commands": [
-          "guideBiProp := La:U.Lb:U.Lf:a->b.Lu:guideInvData a b f.Lv:guideInvData a b f.guideEquivInd a (Lt:U.Le:a~=t.isProp (guideInvData a t (pr0 e))) (guideBiId a) b (pair (guideInvData a b) f u) u v"
-        ]
-      },
-      {
-        "title": "两个等价的正向函数相等，就能比较整个等价",
-        "why": "把 e、d 写成正向函数与逆数据组成的依赖数对。第一分量的路径 p 把 e 的逆数据运到 d 的正向函数上；此时两份逆数据属于同一个类型，可以用逆数据的命题性比较。",
-        "commands": [
-          "guideEqFromFun := La:U.Lb:U.Le:a~=b.Ld:a~=b.Lp:(pr0 e)=(pr0 d).(guideEta (a->b) (guideInvData a b) e)*(guideSigma (a->b) (guideInvData a b) (pr0 e) (pr0 d) p (prd1 e) (prd1 d) (guideBiProp a b (pr0 d) (trans (guideInvData a b) p (prd1 e)) (prd1 d)))*(inveq (guideEta (a->b) (guideInvData a b) d))"
-        ]
-      },
-      {
-        "title": "经 true 连接两个点",
-        "why": "guideUnit x 从 x 走向 true，guideUnit y 也从 y 走向 true。把第二段倒过来，再接到第一段后面。",
-        "commands": [
-          "guideUnitPaths := Lx:True.Ly:True.(guideUnit x)*(inveq (guideUnit y))"
-        ]
-      },
-      {
-        "title": "先比较正向函数，再比较整个等价",
-        "why": "从 e 的函数在 x 处的值连到 x，只需 guideUnitPaths。函数外延给出两个正向函数相同，guideEqFromFun 再补上逆数据的比较。",
-        "commands": [
-          "unitEquivId := Le:True~=True.guideEqFromFun True True e (eqvrefl True) (fnext (Lx:True.guideUnitPaths (pr0 e x) x))"
-        ]
-      },
-      {
-        "title": "单位类型的自等价也等价于单位类型",
-        "why": "正向只返回 true，反向选恒等等价。两个往返分别由 unitEquivId 和 guideUnit 给出。",
-        "commands": [
-          "(guideEqv (True~=True) True (Le:True~=True.true) (Lt:True.eqvrefl True) unitEquivId guideUnit) : (True~=True~=True)"
+          "guideHas (True~=True) (unitPairs unitData unitUnique) (guideIdEquiv True) : (True~=True~=True)"
         ]
       }
     ],
@@ -5452,7 +5466,6 @@
       "ttpr",
       "ttinveq",
       "ttindeq",
-      "ttua",
       "ttfnext",
       "ttisProp",
       "ttProd",
@@ -6075,10 +6088,11 @@
         ]
       },
       {
-        "title": "两个等价的正向函数相等，就能比较整个等价",
-        "why": "把 e、d 写成正向函数与逆数据组成的依赖数对。第一分量的路径 p 把 e 的逆数据运到 d 的正向函数上；此时两份逆数据属于同一个类型，可以用逆数据的命题性比较。",
+        "title": "正向函数相等，逆数据怎样比较",
+        "why": "沿 p 把 e 的逆数据传到 pr0 d 上。此时两份逆数据才属于同一类型，invDataAlong 用 guideBiProp 证明它们相等。把这份比较和 p 交给 guideSigma，得到两个显式数对之间的路径。两端用 guideEta 换回 e 与 d。",
         "commands": [
-          "guideEqFromFun := La:U.Lb:U.Le:a~=b.Ld:a~=b.Lp:(pr0 e)=(pr0 d).(guideEta (a->b) (guideInvData a b) e)*(guideSigma (a->b) (guideInvData a b) (pr0 e) (pr0 d) p (prd1 e) (prd1 d) (guideBiProp a b (pr0 d) (trans (guideInvData a b) p (prd1 e)) (prd1 d)))*(inveq (guideEta (a->b) (guideInvData a b) d))"
+          "invDataAlong := La:U.Lb:U.Le:a~=b.Ld:a~=b.Lp:(pr0 e)=(pr0 d).guideBiProp a b (pr0 d) (trans (guideInvData a b) p (prd1 e)) (prd1 d)",
+          "guideEqFromFun := La:U.Lb:U.Le:a~=b.Ld:a~=b.Lp:(pr0 e)=(pr0 d).(guideEta (a->b) (guideInvData a b) e)*(guideSigma (a->b) (guideInvData a b) (pr0 e) (pr0 d) p (prd1 e) (prd1 d) (invDataAlong a b e d p))*(inveq (guideEta (a->b) (guideInvData a b) d))"
         ]
       },
       {
@@ -6241,11 +6255,13 @@
       },
       {
         "title": "对所有类型共同定义的选择必须尊重类型等式",
-        "why": "令 d 对每个 A 都把 ¬¬A 变为 A。对 p:A=B 作路径归纳，先选择再传输与先传输再选择得到相同的值。取 p 为布尔翻转的类型路径，v 取 guideAbsurdQ1169，即把否定函数作用于 0b。",
+        "why": "记 v=guideAbsurdQ1169，它把否定函数作用在 0b 上。对 p:A=B 归纳，guideChoiceNat 说明先选择再传输，等于先传输再选择。现在让 A、B 都取 Bool。沿任意环 p 传输 v 后仍得到 ¬¬Bool 的证据，dneInputLoop 用否定的命题性把它换回 v。因此 dneOutputLoop 说明选出的值也不变。最后才取 p=ua guideFlipEq，用 guideFlipTr 算出同一结果是反值。",
         "commands": [
           "guideChoiceNat := Ld:Pa:U,not(not a)->a.La:U.Lb:U.Lp:a=b.Lv:not(not a).ind_eq a (Lt:U.Lr:a=t,trans (Ls:U.s) r (d a v)=d t (trans (Ls:U.not(not s)) r v)) rfl b p",
           "guideAbsurdQ1169 := Lf:not Bool.f 0b",
-          "guideFlipChoice := Ld:Pa:U,not(not a)->a.(inveq (guideFlipTr (d Bool guideAbsurdQ1169)))*(guideChoiceNat d Bool Bool (ua guideFlipEq) guideAbsurdQ1169)*(ap (d Bool) (guideNegProp (not Bool) (trans (Ls:U.not(not s)) (ua guideFlipEq) guideAbsurdQ1169) guideAbsurdQ1169))"
+          "dneInputLoop := Lp:Bool=Bool.guideNegProp (not Bool) (trans (Ls:U.not(not s)) p guideAbsurdQ1169) guideAbsurdQ1169",
+          "dneOutputLoop := Ld:Pa:U,not(not a)->a.Lp:Bool=Bool.(guideChoiceNat d Bool Bool p guideAbsurdQ1169)*(ap (d Bool) (dneInputLoop p))",
+          "guideFlipChoice := Ld:Pa:U,not(not a)->a.(inveq (guideFlipTr (d Bool guideAbsurdQ1169)))*(dneOutputLoop d (ua guideFlipEq))"
         ]
       },
       {
@@ -6503,23 +6519,25 @@
       },
       {
         "title": "两条经线传来的比较都要等于 m₀⁻¹",
-        "why": "沿 m 传输北极的自反，先得到 (m⁻¹*refl)*ap (往返) m。沿 m₀ 时右端是自反，消去两个右单位即可。沿 m₁ 时先去掉中间的自反，再用 guideCancelLeft 抵消 m₁⁻¹ 和 m₁，剩下的正好是 m₀⁻¹。",
+        "why": "沿 m 传输北极的自反，meridianReturn 先得到 (m⁻¹*refl)*ap (往返) m。把往返像记作 r，meridianImage 将末段换成 r。取 m₀ 时 r 自反，消去两个右单位即可。取 m₁ 时 r=m₁*m₀⁻¹，先去掉中间的自反，再用 guideCancelLeft 抵消 m₁⁻¹ 和 m₁，两支都留下 m₀⁻¹。",
         "commands": [
           "meridianReturn := Lp:(North Bool)=(South Bool).guideTransportId (Sus Bool) (Lz:Sus Bool.guideFromCircle (guideToCircle z)) (North Bool) (South Bool) p rfl",
-          "guideReturn0 := (meridianReturn guideMer0)*(ap (Lr:(North Bool)=(North Bool).((inveq guideMer0)*rfl)*r) guideCompMer0)*(rightrfl ((inveq guideMer0)*rfl))*(rightrfl (inveq guideMer0))",
-          "guideReturn1 := (meridianReturn guideMer1)*(ap (Lr:(North Bool)=(North Bool).((inveq guideMer1)*rfl)*r) guideCompMer1)*(ap (Lr:(South Bool)=(North Bool).r*(guideMer1*(inveq guideMer0))) (rightrfl (inveq guideMer1)))*(guideCancelLeft (Sus Bool) (North Bool) (South Bool) guideMer1 (North Bool) (inveq guideMer0))",
+          "meridianImage := Lm:(North Bool)=(South Bool).Lr:(North Bool)=(North Bool).Lh:ap (Lz:Sus Bool.guideFromCircle (guideToCircle z)) m=r.(meridianReturn m)*(ap (Lt:(North Bool)=(North Bool).((inveq m)*rfl)*t) h)",
+          "guideReturn0 := (meridianImage guideMer0 (refl (North Bool)) guideCompMer0)*(rightrfl ((inveq guideMer0)*rfl))*(rightrfl (inveq guideMer0))",
+          "guideReturn1 := (meridianImage guideMer1 (guideMer1*(inveq guideMer0)) guideCompMer1)*(ap (Lr:(South Bool)=(North Bool).r*(guideMer1*(inveq guideMer0))) (rightrfl (inveq guideMer1)))*(guideCancelLeft (Sus Bool) (North Bool) (South Bool) guideMer1 (North Bool) (inveq guideMer0))",
           "guideMerRound := ind_Sus (Lz:Sus Bool.z=guideFromCircle(guideToCircle z)) rfl (inveq guideMer0) (ind_Bool (Lb:Bool.trans (Lz:Sus Bool.z=guideFromCircle(guideToCircle z)) (merid b) rfl=inveq guideMer0) guideReturn0 guideReturn1)"
         ]
       },
       {
         "title": "映射一条去程和一条反向回程",
-        "why": "guideMapDiv 把 f 作用在 p*q⁻¹ 上的结果写成 ap f p * (ap f q)⁻¹。若两段的像已分别算成 m 和 n，guideMapDivBranch 继续把结果换成 m*n⁻¹。这里取 m=loop、n=refl base，末尾只剩一个右单位。",
+        "why": "guideMapDiv 把 p*q⁻¹ 的像写成 ap f p * (ap f q)⁻¹。guideMapDivBranch 再代入两段已知的像。令 p=m₁、q=m₀，得到 loop 接自反，去掉右单位就是 circleMeridianImage。guideCompCir 先用 ap_loop 把 loop 送到这一圈经线，再用刚算出的结果返回。",
         "commands": [
           "guideApJoin := La:U.Lb:U.Lf:a->b.Lx:a.Ly:a.Lp:x=y.ind_eq x (Lt:a.Ls:x=t.Pz:a,Pq:t=z,ap f (s*q)=(ap f s)*(ap f q)) (Lz:a.Lq:x=z.rfl) y p",
           "guideApInv := La:U.Lb:U.Lf:a->b.Lx:a.Ly:a.Lp:x=y.ind_eq x (Lt:a.Lq:x=t.ap f (inveq q)=inveq(ap f q)) rfl y p",
           "guideMapDiv := La:U.Lb:U.Lf:a->b.Lw:a.Ly:a.Lq:w=y.Lx:a.Lp:x=y.(guideApJoin a b f x y p w (inveq q))*(ap (Lr:(f y)=(f w).(ap f p)*r) (guideApInv a b f w y q))",
           "guideMapDivBranch := La:U.Lb:U.Lf:a->b.Lx:a.Lw:a.Ly:a.Lp:x=y.Lq:w=y.Lm:(f x)=(f y).Ln:(f w)=(f y).Lu:(ap f p)=m.Lv:(ap f q)=n.(guideMapDiv a b f w y q x p)*(ap (Ls:(f x)=(f y).s*(inveq (ap f q))) u)*(ap (Ls:(f w)=(f y).m*(inveq s)) v)",
-          "guideCompCir := (guideFollowEdge S1 (Sus Bool) S1 guideFromCircle guideToCircle base base loop (guideMer1*(inveq guideMer0)) (ap_loop (guideMer1*(inveq guideMer0))))*(guideMapDivBranch (Sus Bool) S1 guideToCircle (North Bool) (North Bool) (South Bool) guideMer1 guideMer0 loop (refl base) guideOut1 guideOut0)*(rightrfl loop)"
+          "circleMeridianImage := (guideMapDivBranch (Sus Bool) S1 guideToCircle (North Bool) (North Bool) (South Bool) guideMer1 guideMer0 loop (refl base) guideOut1 guideOut0)*(rightrfl loop)",
+          "guideCompCir := (guideFollowEdge S1 (Sus Bool) S1 guideFromCircle guideToCircle base base loop (guideMer1*(inveq guideMer0)) (ap_loop (guideMer1*(inveq guideMer0))))*circleMeridianImage"
         ]
       },
       {
@@ -7231,28 +7249,22 @@
     "requires": []
   },
   "1500": {
-    "insight": "假设有收缩中心 c。由 c 连到任意 x 和 y 的两条路能够经 c 拼成 x=y，所以圆周就成了命题。",
+    "insight": "若圆周能收缩到某个中心，就能从每个 x 经过这个中心回到 base。前面已证明无法一致地选择这样的回程。",
     "hints": [
       "若有中心 c，从 x 到 c 的路径要沿哪个方向走？"
     ],
     "sections": [
       {
-        "title": "从 h 选一条在对角线上能抵消的路径",
-        "why": "直接选 h x y 会在 y=x 时留下 h x x，尚不知道它等于自反路径。在前面接上 h x x 的逆，新的标准路径在 y=x 时就有左逆律可用。对 p 作路径归纳，便能把 p 连到这条标准路径。",
+        "title": "命题的任意两条路径相等",
+        "why": "固定起点 x 后，把从 x 到 y 的每条路径 p 归约到同一条标准路径 (h x x)⁻¹ * h x y。对 p 做路径归纳；y=x 且 p=refl 时，标准路径中的两段抵消。",
         "commands": [
-          "guidePropPath := La:U.Lh:isProp a.Lx:a.Ly:a.Lp:x=y.ind_eq x (Lz:a.Lr:x=z.r=(inveq (h x x))*(h x z)) (inveq (leftinveq (h x x))) y p"
-        ]
-      },
-      {
-        "title": "经由同一条标准路径比较 p 和 q",
-        "why": "guidePropPath 把 p 和 q 分别连到同一个终点。把第二条等式反向再拼接，得到 p=q。这就证明了纯命题一定是集合。",
-        "commands": [
+          "guidePropPath := La:U.Lh:isProp a.Lx:a.Ly:a.Lp:x=y.ind_eq x (Lz:a.Lr:x=z.r=(inveq (h x x))*(h x z)) (inveq (leftinveq (h x x))) y p",
           "guideSet := La:U.Lh:isProp a.Lx:a.Ly:a.Lp:x=y.Lq:x=y.(guidePropPath a h x y p)*(inveq (guidePropPath a h x y q))"
         ]
       },
       {
-        "title": "让两条环作用在同一个整数上",
-        "why": "guideWinding 把环送到整数覆盖中，读取 0Z 经过传输以后的值。自反环给 0Z，guideLoopValue 说明生成环给正一。若两环相等，就会把零处的 true 传到正一处的 False。",
+        "title": "用整数覆盖检测是否绕了一圈",
+        "why": "把基点的环送到一个整数：先沿环传输覆盖中的 0，再看结果。自反环得到 0，loop 得到后继 1。让零处的纤维是 True，而正整数处是 False，就能排除 0=1。",
         "commands": [
           "guideWinding := Lp:base=base.pr0 (id2eqv (ap code_S1 p)) 0Z",
           "guideLoopValue := ap (Lf:Z->Z.f 0Z) code_S1_loop",
@@ -7260,24 +7272,24 @@
         ]
       },
       {
-        "title": "命题性会推出环的唯一性",
-        "why": "若 h 给出圆周的命题性，guideSet S1 h 就能比较同端点的任意两条路径。取自反环和生成环，便与绕数计算冲突。",
+        "title": "任何收缩都会使生成环等于自反",
+        "why": "若每两点都相等，路径类型也会是命题。特别是在 base 处，refl base 与 loop 必须相等，和整数覆盖算出的结果冲突。",
         "commands": [
           "guideNoProp := Lh:isProp S1.guideDetect (guideSet S1 h base base (refl base) loop)"
         ]
       },
       {
-        "title": "收缩会迫使圆周成为命题",
-        "why": "若有收缩 c，先倒走从中心到 x 的路径，再接上从中心到 y 的路径。把所得的命题性送入 guideNoProp，得到矛盾。",
+        "title": "用同一个生成环检测",
+        "why": "对每个 x 一致地选择 h x:x=base，会产生任意 x 到 y 的路径 h x*(h y)⁻¹。这样的选择会抹掉圆周非零的绕数。",
         "commands": [
-          "guideNoContr := Lc:isContr S1.guideNoProp (Lx:S1.Ly:S1.(inveq (prd1 c x))*(prd1 c y))"
+          "guideNoContraction := (Lh:Px:S1,x=base.guideNoProp (Lx:S1.Ly:S1.(h x)*(inveq (h y)))) : (not (Px:S1,x=base))"
         ]
       },
       {
-        "title": "排除圆周上的收缩",
-        "why": "输入任意一份收缩数据都会得到 False，这正是 not (isContr S1)。",
+        "title": "从收缩中心走回基点",
+        "why": "假设 c 给出收缩。倒走 prd1 c x 到达中心，再沿 prd1 c base 到达基点。这为每个 x 给出一条回程，与 guideNoContraction 矛盾。",
         "commands": [
-          "(guideNoContr) : (not (isContr(S1)))"
+          "guideNoContr := Lc:isContr S1.guideNoContraction (Lx:S1.(inveq (prd1 c x))*(prd1 c base))"
         ]
       }
     ],
@@ -7536,28 +7548,22 @@
     "requires": []
   },
   "1507": {
-    "insight": "若所有点都由中心发出的路径连接，圆周便是命题，生成环因而只能等于自反。用整数覆盖检验可知这不成立。",
+    "insight": "本题和 1500 都要求排除圆周的收缩。guideNoContr 已经接收任意收缩数据并给出矛盾。",
     "hints": [
-      "若有中心 c，从 x 到 c 的路径要沿哪个方向走？"
+      "核对目标中的中心是否固定。isContr S1 允许自行选中心，两题都没有指定它必须是 base。"
     ],
     "sections": [
       {
-        "title": "从 h 选一条在对角线上能抵消的路径",
-        "why": "直接选 h x y 会在 y=x 时留下 h x x，尚不知道它等于自反路径。在前面接上 h x x 的逆，新的标准路径在 y=x 时就有左逆律可用。对 p 作路径归纳，便能把 p 连到这条标准路径。",
+        "title": "命题的任意两条路径相等",
+        "why": "固定起点 x 后，把从 x 到 y 的每条路径 p 归约到同一条标准路径 (h x x)⁻¹ * h x y。对 p 做路径归纳；y=x 且 p=refl 时，标准路径中的两段抵消。",
         "commands": [
-          "guidePropPath := La:U.Lh:isProp a.Lx:a.Ly:a.Lp:x=y.ind_eq x (Lz:a.Lr:x=z.r=(inveq (h x x))*(h x z)) (inveq (leftinveq (h x x))) y p"
-        ]
-      },
-      {
-        "title": "经由同一条标准路径比较 p 和 q",
-        "why": "guidePropPath 把 p 和 q 分别连到同一个终点。把第二条等式反向再拼接，得到 p=q。这就证明了纯命题一定是集合。",
-        "commands": [
+          "guidePropPath := La:U.Lh:isProp a.Lx:a.Ly:a.Lp:x=y.ind_eq x (Lz:a.Lr:x=z.r=(inveq (h x x))*(h x z)) (inveq (leftinveq (h x x))) y p",
           "guideSet := La:U.Lh:isProp a.Lx:a.Ly:a.Lp:x=y.Lq:x=y.(guidePropPath a h x y p)*(inveq (guidePropPath a h x y q))"
         ]
       },
       {
-        "title": "让两条环作用在同一个整数上",
-        "why": "guideWinding 把环送到整数覆盖中，读取 0Z 经过传输以后的值。自反环给 0Z，guideLoopValue 说明生成环给正一。若两环相等，就会把零处的 true 传到正一处的 False。",
+        "title": "用整数覆盖检测是否绕了一圈",
+        "why": "把基点的环送到一个整数：先沿环传输覆盖中的 0，再看结果。自反环得到 0，loop 得到后继 1。让零处的纤维是 True，而正整数处是 False，就能排除 0=1。",
         "commands": [
           "guideWinding := Lp:base=base.pr0 (id2eqv (ap code_S1 p)) 0Z",
           "guideLoopValue := ap (Lf:Z->Z.f 0Z) code_S1_loop",
@@ -7565,24 +7571,31 @@
         ]
       },
       {
-        "title": "命题性会推出环的唯一性",
-        "why": "若 h 给出圆周的命题性，guideSet S1 h 就能比较同端点的任意两条路径。取自反环和生成环，便与绕数计算冲突。",
+        "title": "任何收缩都会使生成环等于自反",
+        "why": "若每两点都相等，路径类型也会是命题。特别是在 base 处，refl base 与 loop 必须相等，和整数覆盖算出的结果冲突。",
         "commands": [
           "guideNoProp := Lh:isProp S1.guideDetect (guideSet S1 h base base (refl base) loop)"
         ]
       },
       {
-        "title": "收缩会迫使圆周成为命题",
-        "why": "若有收缩 c，先倒走从中心到 x 的路径，再接上从中心到 y 的路径。把所得的命题性送入 guideNoProp，得到矛盾。",
+        "title": "用同一个生成环检测",
+        "why": "对每个 x 一致地选择 h x:x=base，会产生任意 x 到 y 的路径 h x*(h y)⁻¹。这样的选择会抹掉圆周非零的绕数。",
         "commands": [
-          "guideNoContr := Lc:isContr S1.guideNoProp (Lx:S1.Ly:S1.(inveq (prd1 c x))*(prd1 c y))"
+          "guideNoContraction := (Lh:Px:S1,x=base.guideNoProp (Lx:S1.Ly:S1.(h x)*(inveq (h y)))) : (not (Px:S1,x=base))"
         ]
       },
       {
-        "title": "复用已证的圆周不可缩性",
-        "why": "这次目标仍是 not (isContr S1)。笔记里的 guideNoContr 已经接收一份收缩数据并返回矛盾。",
+        "title": "从收缩中心走回基点",
+        "why": "假设 c 给出收缩。倒走 prd1 c x 到达中心，再沿 prd1 c base 到达基点。这为每个 x 给出一条回程，与 guideNoContraction 矛盾。",
         "commands": [
-          "(guideNoContr) : (not (isContr(S1)))"
+          "guideNoContr := Lc:isContr S1.guideNoContraction (Lx:S1.(inveq (prd1 c x))*(prd1 c base))"
+        ]
+      },
+      {
+        "title": "同一条证明可以再验一次",
+        "why": "这两道题的目标完全相同。若笔记中已有 guideNoContr，直接提交即可。下面这一行只用来核对它的类型。",
+        "commands": [
+          "guideNoContr : not (isContr S1)"
         ]
       }
     ],
@@ -8256,7 +8269,7 @@
   "1524": {
     "insight": "只记录 f base 会丢掉沿 loop 的行为。把 ap f loop 作为第二分量，才可从这两项重建整个函数。证明往返时，数对方向用环计算律，函数方向要在整个圆周上做归纳。",
     "hints": [
-      "只记录 f base 会丢掉沿 loop 的行为。把 ap f loop 作为第二分量，才可从这两项重建整个函数。证明往返时，数对方向用环计算律，函数方向要在整个圆周上做归纳。"
+      "若两个函数在 base 处取值相同，它们把 loop 送到的两条环还可能有什么区别？"
     ],
     "sections": [
       {
@@ -8283,10 +8296,11 @@
         ]
       },
       {
-        "title": "比较原函数与按基点、生成环重建的函数",
-        "why": "设 g=rec_S1 (f base) (ap f loop)。用圆周归纳证 f x=g x；基点取自反。沿 loop 传输这个自反后，得到 ap f loop 的逆接上 ap g loop。后者由 ap_loop 等于 ap f loop，故可抵消。最后用函数外延合并各个 x 的比较。",
+        "title": "基点上的比较绕一圈后还成立吗",
+        "why": "记重建的函数为 g。两者在 base 处取值相同。沿 loop 传输这条自反路径，要倒走 ap f loop 再走 ap g loop。ap_loop 说明这两条环相同，readBuildLoop 便能消去往返。把它交给圆周归纳，再用函数外延合并逐点的比较。",
         "commands": [
-          "guideReadBuild := La:U.Lf:S1->a.fnext (ind_S1 (Lx:S1.f x=guideBuildMap a (guideReadMap a f) x) rfl ((transeq f (guideBuildMap a (guideReadMap a f)) loop rfl)*(guideLoopCoherence a (f base) (f base) (ap f loop) (ap (guideBuildMap a (guideReadMap a f)) loop) (inveq (ap_loop (ap f loop))))))"
+          "readBuildLoop := La:U.Lf:S1->a.(transeq f (guideBuildMap a (guideReadMap a f)) loop rfl)*(guideLoopCoherence a (f base) (f base) (ap f loop) (ap (guideBuildMap a (guideReadMap a f)) loop) (inveq (ap_loop (ap f loop))))",
+          "guideReadBuild := La:U.Lf:S1->a.fnext (ind_S1 (Lx:S1.f x=guideBuildMap a (guideReadMap a f) x) rfl (readBuildLoop a f))"
         ]
       },
       {
@@ -8332,10 +8346,11 @@
     ],
     "sections": [
       {
-        "title": "把待比较的两条路径放到同一个纯命题里",
-        "why": "固定起点 x，给每个终点 y 安排一个比较类型 C(y)。在 C(x) 取 d，沿 p:x=y 传输 d 得 p 的编码。若解码能把起点处的 d 送回自反，路径归纳就说明解码编码得到原路径。C(y) 是命题时，p 和 q 的编码必然相等，解码即得 p=q。",
+        "title": "为什么比较编码就能比较路径",
+        "why": "从 u:c x 出发，沿 p:x=y 传输便得到 p 的编码。decodeAlong 对 p 归纳，用 h 证明解码后得到原路径。现在取同端点的 p、q。由 k y，两个编码在 c y 中相等。对这条等式应用 dec y，再在两端分别倒用和正用 decodeAlong，便得到 p=q。",
         "commands": [
-          "guideCodeSet := La:U.Lx:a.Lc:a->U.Ldec:Py:a,c y->x=y.Lu:c x.Lh:dec x u=refl x.Lk:Py:a,isProp(c y).Ly:a.Lp:x=y.Lq:x=y.(inveq (ind_eq x (Lt:a.Ls:x=t.dec t (trans c s u)=s) h y p))*(ap (dec y) (k y (trans c p u) (trans c q u)))*(ind_eq x (Lt:a.Ls:x=t.dec t (trans c s u)=s) h y q)"
+          "decodeAlong := La:U.Lx:a.Lc:a->U.Ldec:Py:a,c y->x=y.Lu:c x.Lh:dec x u=refl x.ind_eq x (Lt:a.Ls:x=t.dec t (trans c s u)=s) h",
+          "guideCodeSet := La:U.Lx:a.Lc:a->U.Ldec:Py:a,c y->x=y.Lu:c x.Lh:dec x u=refl x.Lk:Py:a,isProp(c y).Ly:a.Lp:x=y.Lq:x=y.(inveq (decodeAlong a x c dec u h y p))*(ap (dec y) (k y (trans c p u) (trans c q u)))*(decodeAlong a x c dec u h y q)"
         ]
       },
       {
@@ -8427,10 +8442,11 @@
     ],
     "sections": [
       {
-        "title": "把待比较的两条路径放到同一个纯命题里",
-        "why": "固定起点 x，给每个终点 y 安排一个比较类型 C(y)。在 C(x) 取 d，沿 p:x=y 传输 d 得 p 的编码。若解码能把起点处的 d 送回自反，路径归纳就说明解码编码得到原路径。C(y) 是命题时，p 和 q 的编码必然相等，解码即得 p=q。",
+        "title": "为什么比较编码就能比较路径",
+        "why": "从 u:c x 出发，沿 p:x=y 传输便得到 p 的编码。decodeAlong 对 p 归纳，用 h 证明解码后得到原路径。现在取同端点的 p、q。由 k y，两个编码在 c y 中相等。对这条等式应用 dec y，再在两端分别倒用和正用 decodeAlong，便得到 p=q。",
         "commands": [
-          "guideCodeSet := La:U.Lx:a.Lc:a->U.Ldec:Py:a,c y->x=y.Lu:c x.Lh:dec x u=refl x.Lk:Py:a,isProp(c y).Ly:a.Lp:x=y.Lq:x=y.(inveq (ind_eq x (Lt:a.Ls:x=t.dec t (trans c s u)=s) h y p))*(ap (dec y) (k y (trans c p u) (trans c q u)))*(ind_eq x (Lt:a.Ls:x=t.dec t (trans c s u)=s) h y q)"
+          "decodeAlong := La:U.Lx:a.Lc:a->U.Ldec:Py:a,c y->x=y.Lu:c x.Lh:dec x u=refl x.ind_eq x (Lt:a.Ls:x=t.dec t (trans c s u)=s) h",
+          "guideCodeSet := La:U.Lx:a.Lc:a->U.Ldec:Py:a,c y->x=y.Lu:c x.Lh:dec x u=refl x.Lk:Py:a,isProp(c y).Ly:a.Lp:x=y.Lq:x=y.(inveq (decodeAlong a x c dec u h y p))*(ap (dec y) (k y (trans c p u) (trans c q u)))*(decodeAlong a x c dec u h y q)"
         ]
       },
       {
@@ -8526,14 +8542,15 @@
   "1533": {
     "insight": "中心取 (x,refl x)。对另一个点 (y,p) 只需要随 p 做路径归纳，让终点返回 x，路径返回 refl；此时整对数据也回到了中心。",
     "hints": [
-      "中心取 (x,refl x)。对另一个点 (y,p) 只需要随 p 做路径归纳，让终点返回 x，路径返回 refl；此时整对数据也回到了中心。"
+      "固定 x。对 p:x=y 做路径归纳时，数对 (y,p) 的两项会一起变成什么？"
     ],
     "sections": [
       {
-        "title": "以零长度路径作中心",
-        "why": "中心取 (x,refl x)。对另一个点 (y,p) 只需要随 p 做路径归纳，让终点返回 x，路径返回 refl；此时整对数据也回到了中心。",
+        "title": "固定起点，让终点随路径移动",
+        "why": "basedPairPath 比较 (x,refl x) 和 (z,p)。对 p:x=z 归纳时，终点 z 一起回到 x，整对数据也就回到中心。要把这条路径用于任意 w，先用 ind_Prod 把 w 拆成 z 和 p。",
         "commands": [
-          "guideBasedTotal := (La:U.Lx:a.pair (Lc:(Sy:a,x=y).Pw:(Sy:a,x=y),c=w) (pair (Ly:a.x=y) x rfl) (ind_Prod (Ly:a.x=y) (Lw:(Sy:a,x=y).(pair (Ly:a.x=y) x rfl)=w) (Ly:a.Lp:x=y.ind_eq x (Lz:a.Lh:x=z.(pair (Ly:a.x=y) x rfl)=pair (Ly:a.x=y) z h) rfl y p))) : (Pa:U,Px:a,isContr(Sx0:a,x=x0))"
+          "basedPairPath := La:U.Lx:a.ind_eq x (Lz:a.Lp:x=z.pair (Ly:a.x=y) x rfl=pair (Ly:a.x=y) z p) rfl",
+          "guideBasedTotal := (La:U.Lx:a.pair (Lc:(Sy:a,x=y).Pw:(Sy:a,x=y),c=w) (pair (Ly:a.x=y) x rfl) (ind_Prod (Ly:a.x=y) (Lw:(Sy:a,x=y).(pair (Ly:a.x=y) x rfl)=w) (basedPairPath a x))) : (Pa:U,Px:a,isContr(Sx0:a,x=x0))"
         ]
       }
     ],
@@ -9098,9 +9115,10 @@
       },
       {
         "title": "按列表的构造子分别选择等价",
-        "why": "在 nil 分支，guideFirstEqEmpty 比较 none 和 nil 各自的自环。遇到 cons x l，guideFound 排除最早项缺失，guideNoCons 排除非空表等于 nil。把这两份反驳交给 guideEmptyEq 就得到所需等价。",
+        "why": "空表用 guideFirstEqEmpty 比较 none 和 nil 处的环。对 cons x l，guideFound 排除首项缺失，guideNoCons 排除它等于 nil。firstEqCons 把这两条反证交给 guideEmptyEq。因此只要看到表头 x 就能确定非空分支，无须用表尾的归纳假设 h。",
         "commands": [
-          "(La:U.ind_List (Ll:List a.(firstList a l=none)~=(l=nil)) (guideFirstEqEmpty a) (Lx:a.Ll:List a.Lh:(firstList a l=none)~=(l=nil).guideEmptyEq (firstList a (cons x l)=none) (cons x l=nil) (guideFound a x (firstList a l)) (guideNoCons a x l))) : (Pa:U,Pl:List a,(firstList a l = none) ~= (l = nil))"
+          "firstEqCons := La:U.Lx:a.Ll:List a.guideEmptyEq (firstList a (cons x l)=none) (cons x l=nil) (guideFound a x (firstList a l)) (guideNoCons a x l)",
+          "(La:U.ind_List (Ll:List a.(firstList a l=none)~=(l=nil)) (guideFirstEqEmpty a) (Lx:a.Ll:List a.Lh:(firstList a l=none)~=(l=nil).firstEqCons a x l)) : (Pa:U,Pl:List a,(firstList a l=none)~=(l=nil))"
         ]
       }
     ],
@@ -10354,9 +10372,9 @@
     "requires": []
   },
   "1658": {
-    "insight": "取 f=negZ。negZ 会把零留在原地，把正一与负一交换。对正负分支归纳出 negZ(succZ x)=predZ(negZ x)，它恰好是要求的第一项；第二项直接化简。",
+    "insight": "把数轴沿零点翻转，向前走一步就变成向后走一步。用 guideFlipZ 记这个函数，零点固定，pos n 和 neg n 互换。",
     "hints": [
-      "取 f=negZ。negZ 会把零留在原地，把正一与负一交换。对正负分支归纳出 negZ(succZ x)=predZ(negZ x)，它恰好是要求的第一项；第二项直接化简。"
+      "先定义 guideFlipZ，保留零并交换 pos n 和 neg n。检查后继时，特别算一遍从负一到零的情形。"
     ],
     "sections": [
       {
@@ -10370,13 +10388,12 @@
         "title": "取负怎样交换后继与前驱",
         "why": "从 0Z 走到正一，取负后就从 0Z 走到负一；从负一走到零时也同样成立。正负下标中跨过零的分支必须各算一次，其余分支展开构造子即可。",
         "commands": [
-          "guideNegSuccQ1658 := ind_Z (Lz:Z.guideFlipZ(succZ z)=predZ(guideFlipZ z)) rfl (Ln:nat.rfl) (ind_nat (Ln:nat.guideFlipZ(succZ (neg n))=predZ(guideFlipZ(neg n))) rfl (Ln:nat.Lh:guideFlipZ(succZ (neg n))=predZ(guideFlipZ(neg n)).rfl))",
-          "guideNegPredQ1658 := ind_Z (Lz:Z.guideFlipZ(predZ z)=succZ(guideFlipZ z)) rfl (ind_nat (Ln:nat.guideFlipZ(predZ (pos n))=succZ(guideFlipZ(pos n))) rfl (Ln:nat.Lh:guideFlipZ(predZ (pos n))=succZ(guideFlipZ(pos n)).rfl)) (Ln:nat.rfl)"
+          "guideNegSuccQ1658 := ind_Z (Lz:Z.guideFlipZ(succZ z)=predZ(guideFlipZ z)) rfl (Ln:nat.rfl) (ind_nat (Ln:nat.guideFlipZ(succZ (neg n))=predZ(guideFlipZ(neg n))) rfl (Ln:nat.Lh:guideFlipZ(succZ (neg n))=predZ(guideFlipZ(neg n)).rfl))"
         ]
       },
       {
         "title": "令后继在取负后倒走一步",
-        "why": "取 f=negZ。negZ 会把零留在原地，把正一与负一交换。对正负分支归纳出 negZ(succZ x)=predZ(negZ x)，它恰好是要求的第一项；第二项直接化简。",
+        "why": "对零和正数，第一条等式两边算出的值相同。负数要把 neg 0 单独拿出来，它的后继是零，翻转后从 pos 0 取前驱也得到零。余下的 neg (succ n) 两边都算成 pos n。第二条等式由 guideFlipZ 的零分支直接给出。",
         "commands": [
           "(pair (Lf:Z->Z.Px:Z,(f(succZ x)=predZ(f x))X(f 0Z=0Z)) guideFlipZ (Lx:Z.(guideNegSuccQ1658 x,rfl))) : (Sf:Z->Z,Px:Z,f(succZ x) = predZ(f x) X (f 0Z = 0Z))"
         ]
@@ -10474,52 +10491,10 @@
         ]
       },
       {
-        "title": "把左加数的后继提到和的外面",
-        "why": "加法按第二个参数递归。沿 y 归纳，证明在第一个参数上多取一次 succ 也能提到整个和的外面。",
-        "commands": [
-          "guideSuccAdd := Lx:nat.ind_nat (Ly:nat,add(succ x) y=succ(add x y)) rfl (Ly:nat.Lp:add(succ x) y=succ(add x y).ap succ p)"
-        ]
-      },
-      {
-        "title": "交换两个加数",
-        "why": "add 对右参数递归。先归纳出 add 0 n=n 及 add (succ m) n=succ(add m n)，才能交换两个任意加数。",
-        "commands": [
-          "add_exc := Ly:nat.Lx:nat.ind_nat (Lt:nat.add y t=add t y) (inveq (guideZeroAdd y)) (Lt:nat.Lh:add y t=add t y.(ap succ h)*(inveq (guideSuccAdd t y))) x"
-        ]
-      },
-      {
-        "title": "零乘任意自然数都得零",
-        "why": "mul n 0 可以直接计算。mul 0 n 必须对 n 归纳；后继分支多加的数是零。",
-        "commands": [
-          "mul_0 := ind_nat (Ln:nat.mul 0 n=0) rfl (Lk:nat.Lh:mul 0 k=0.h)"
-        ]
-      },
-      {
         "title": "把加法的括号移到左边",
         "why": "对 z 归纳。在 z 的后继分支，左右各多一个 succ，把归纳等式送进 succ 即可。",
         "commands": [
           "add_ass := Lx:nat.Ly:nat.ind_nat (Lz:nat.add x (add y z)=add (add x y) z) rfl (Lz:nat.Lh:add x (add y z)=add (add x y) z.ap succ h)"
-        ]
-      },
-      {
-        "title": "保留首项，交换后两个加数",
-        "why": "先用 add_ass 把 b 和 c 括在一起，借 add_exc 交换它们，再把括号移回去。这样交换的是 (a+b)+c 末尾的两个加数。",
-        "commands": [
-          "guideAddSwap := La:nat.Lb:nat.Lc:nat.(inveq (add_ass a b c))*(ap (Lt:nat.add a t) (add_exc b c))*(add_ass a c b)"
-        ]
-      },
-      {
-        "title": "左因子加一，积增加一个右因子",
-        "why": "mul 按第二个乘数计算，第一项中的 succ 要另外搬出来。对 y 归纳，再用加法结合与交换整理新增的两个加数。",
-        "commands": [
-          "mul_succ := Lx:nat.ind_nat (Ly:nat.mul (succ x) y=add (mul x y) y) rfl (Ly:nat.Lh:mul (succ x) y=add (mul x y) y.ap succ ((ap (Lt:nat.add t x) h)*(guideAddSwap (mul x y) y x)))"
-        ]
-      },
-      {
-        "title": "交换两个乘数",
-        "why": "交换两个乘数时，左边的递归步与右边递归的方向不同。用 mul_succ 把右边不在递归位置的后继搬出来，两边才都能利用归纳假设。",
-        "commands": [
-          "mul_exc := Lx:nat.Ly:nat.ind_nat (Lt:nat.mul t y=mul y t) (mul_0 y) (Lt:nat.Lh:mul t y=mul y t.(mul_succ t y)*(ap (Lu:nat.add u y) h)) x"
         ]
       },
       {
@@ -10600,52 +10575,10 @@
         ]
       },
       {
-        "title": "把左加数的后继提到和的外面",
-        "why": "加法按第二个参数递归。沿 y 归纳，证明在第一个参数上多取一次 succ 也能提到整个和的外面。",
-        "commands": [
-          "guideSuccAdd := Lx:nat.ind_nat (Ly:nat,add(succ x) y=succ(add x y)) rfl (Ly:nat.Lp:add(succ x) y=succ(add x y).ap succ p)"
-        ]
-      },
-      {
-        "title": "交换两个加数",
-        "why": "add 对右参数递归。先归纳出 add 0 n=n 及 add (succ m) n=succ(add m n)，才能交换两个任意加数。",
-        "commands": [
-          "add_exc := Ly:nat.Lx:nat.ind_nat (Lt:nat.add y t=add t y) (inveq (guideZeroAdd y)) (Lt:nat.Lh:add y t=add t y.(ap succ h)*(inveq (guideSuccAdd t y))) x"
-        ]
-      },
-      {
-        "title": "零乘任意自然数都得零",
-        "why": "mul n 0 可以直接计算。mul 0 n 必须对 n 归纳；后继分支多加的数是零。",
-        "commands": [
-          "mul_0 := ind_nat (Ln:nat.mul 0 n=0) rfl (Lk:nat.Lh:mul 0 k=0.h)"
-        ]
-      },
-      {
         "title": "把加法的括号移到左边",
         "why": "对 z 归纳。在 z 的后继分支，左右各多一个 succ，把归纳等式送进 succ 即可。",
         "commands": [
           "add_ass := Lx:nat.Ly:nat.ind_nat (Lz:nat.add x (add y z)=add (add x y) z) rfl (Lz:nat.Lh:add x (add y z)=add (add x y) z.ap succ h)"
-        ]
-      },
-      {
-        "title": "保留首项，交换后两个加数",
-        "why": "先用 add_ass 把 b 和 c 括在一起，借 add_exc 交换它们，再把括号移回去。这样交换的是 (a+b)+c 末尾的两个加数。",
-        "commands": [
-          "guideAddSwap := La:nat.Lb:nat.Lc:nat.(inveq (add_ass a b c))*(ap (Lt:nat.add a t) (add_exc b c))*(add_ass a c b)"
-        ]
-      },
-      {
-        "title": "左因子加一，积增加一个右因子",
-        "why": "mul 按第二个乘数计算，第一项中的 succ 要另外搬出来。对 y 归纳，再用加法结合与交换整理新增的两个加数。",
-        "commands": [
-          "mul_succ := Lx:nat.ind_nat (Ly:nat.mul (succ x) y=add (mul x y) y) rfl (Ly:nat.Lh:mul (succ x) y=add (mul x y) y.ap succ ((ap (Lt:nat.add t x) h)*(guideAddSwap (mul x y) y x)))"
-        ]
-      },
-      {
-        "title": "交换两个乘数",
-        "why": "交换两个乘数时，左边的递归步与右边递归的方向不同。用 mul_succ 把右边不在递归位置的后继搬出来，两边才都能利用归纳假设。",
-        "commands": [
-          "mul_exc := Lx:nat.Ly:nat.ind_nat (Lt:nat.mul t y=mul y t) (mul_0 y) (Lt:nat.Lh:mul t y=mul y t.(mul_succ t y)*(ap (Lu:nat.add u y) h)) x"
         ]
       },
       {
@@ -11100,8 +11033,7 @@
       "ttcompeq",
       "ttindeq"
     ],
-    "requires": [],
-    "note": "这份推导会展开多层算术引理。若工作台显示验算超时，将单行检查时间改为 60 秒后再检查。"
+    "requires": []
   },
   "1678": {
     "insight": "计算组合数不必先造整除。用 Pascal 递推：零行只在第 0 项取 1；下一行第 0 项取 1，第 k+1 项取上一行相邻两项之和。",
@@ -11323,9 +11255,10 @@
       },
       {
         "title": "在比较表里排除相等",
-        "why": "先用两次 mul_succ 得到 guideFiveTwo。把假设倒过来接上它，得到 7=n×5+10。用 guideNatEncQ1446 把等式放进比较表，两边同时减去七个后继后，右边至少还剩三个，code_nat 直接算成 False。",
+        "why": "fiveSteps 把五个后继写成一个函数。把假设 p 倒过来接上 guideFiveTwo n，得到 7=(n×5+5)+5。右边的两次加五恰好是两次 fiveSteps。用 guideNatEncQ1446 比较两边，去掉七个后继后，左边为零，右边还剩三个后继，比较结果直接算成 False。",
         "commands": [
-          "guideFiveLarge := Ln:nat.Lp:mul (succ (succ n)) 5=7.guideNatEncQ1446 7 (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (mul n 5))))))))))) ((inveq p)*(guideFiveTwo n))"
+          "fiveSteps := Ln:nat.succ (succ (succ (succ (succ n))))",
+          "guideFiveLarge := Ln:nat.Lp:mul (succ (succ n)) 5=7.guideNatEncQ1446 7 (fiveSteps (fiveSteps (mul n 5))) ((inveq p)*(guideFiveTwo n))"
         ]
       },
       {
@@ -11358,7 +11291,6 @@
     ],
     "requires": [
       1438
-    ],
-    "note": "若比较乘法引理时显示超时，把单行检查时间调到 60 秒再检查。"
+    ]
   }
 }

@@ -27,7 +27,7 @@ const quote = (wallet,gate) => account(wallet,tools,tasks).shortcutPrices[gate.i
 const buy = (wallet,gate,mode='survival') => buyToll(wallet,mode,gate.id,tools,tasks);
 const walletFor = (gate,{balance=gate.cost,spent=0,passes=0,entries=[]}={}) => {
     const proofLines=gate.after?.length?gate.after:gate.afterAny?.slice(0,1)||[];
-    const prerequisites=proofLines.map(line=>byLine.get(line).hash);
+    const prerequisites=[...proofLines,...(gate.requirements??[]).map(r=>r.lines[0])].map(line=>byLine.get(line).hash);
     if(!prerequisites.length&&gate.instead)prerequisites.push(tools.get(gate.instead).hash);
     if(gate.requires)prerequisites.push(tools.get(gate.requires).hash);
     return [[...new Set([...prerequisites,...entries])],balance,spent,passes,0,[],15];
@@ -44,9 +44,9 @@ assert(tolls.every(gate=>!gate.shortcut));
 for(const line of [411,495,506,1216,1241,1258,1472])assert(byShortcutLine.has(line),String(line));
 
 const recursion=byShortcutLine.get(1472);
-assert.deepEqual(shortcuts.filter(gate=>gate.guidePurchase),[recursion]);
+assert.deepEqual(shortcuts.filter(gate=>gate.guidePurchase),[byShortcutLine.get(272),byShortcutLine.get(401),byShortcutLine.get(495),byShortcutLine.get(536),recursion]);
 assert.deepEqual(recursion.grants,['ttrecS1']);
-assert.deepEqual(recursion.after,[1471]);
+assert.deepEqual(recursion.after,[1423,1471]);
 assert.equal(recursion.cost,2990);
 assert(!tolls.some(gate=>gate.sourceLine===1472||gate.grants.includes('ttrecS1')));
 rejectUnchanged([[byLine.get(1139).id],2990,0,0],recursion,/前置/);
@@ -55,21 +55,21 @@ assert(unlocksAfter(byLine.get(1425),new Set([1425])).includes('ttrecS1'));
 assert(!unlocksAfter(byLine.get(1139),new Set([1139])).includes('ttrecS1'));
 
 const real=tolls.find(gate=>gate.sourceLine===2811);
-const realTools=['dR','dR<='];
+const realTools=['dR'];
 assert.deepEqual(real.grants,realTools);
 assert.deepEqual(real.lines,[]);
 assert.equal(real.cost,1e6);
-for(const line of [2802,2806,2808,2810,2813]){
-    const paid=[[byLine.get(line).hash],1e6,0,0,0,[],15];
-    assert(buy(paid,real),String(line));
+for(const path of [[2802],[2804,2803,2806]]){
+    const paid=[path.map(n=>byLine.get(n).hash),1e6,0,0,0,[],15];
+    assert(buy(paid,real),String(path));
     const restored=reload(paid);
     assert.deepEqual(restored.slice(1,4),[0,1e6,1]);
     assert(restored[0].includes(prices.get(2811).id));
     assert(canEnter(restored,'survival',real,tasks));
     assert(!buy(restored,real));
 }
-for(const line of [2790,2812,2814])rejectUnchanged([[byLine.get(line).id],1e6,0,0],real,/前置/);
-const free=[2810,2812,2813,2814];
+for(const line of [2790,2806,2808,2810,2812,2813,2814])rejectUnchanged([[byLine.get(line).id],1e6,0,0],real,/前置/);
+const free=[2802,2803,2806,2807,2808,2809,2810,2812,2813,2814];
 for(const last of free){
     const progress=new Set(free.filter(line=>line!==last));
     for(const line of progress)assert(!unlocksAfter(byLine.get(line),progress).some(id=>realTools.includes(id)));
@@ -147,7 +147,8 @@ for(const gate of allTolls){
     if(!ready(gate,[],gate.requires?[gate.requires]:[])){
         rejectUnchanged([[...needs],gate.cost,0,0],gate,/前置/);
     }
-    for(const lines of options){
+    for(const option of options)for(const path of gate.approaches??[[]]){
+        const lines=[...option,...path,...(gate.requirements??[]).map(r=>r.lines[0])];
         const flags=lines.length?lines.map(line=>byLine.get(line).hash):[tools.get(gate.instead).hash];
         const wallet=[[...flags,...needs],gate.cost,0,0];
         assert(buy(wallet,gate),gate.id);
@@ -163,6 +164,13 @@ assert(!buy(alreadyOpened,ordinary));
 assert.deepEqual(alreadyOpened.slice(1,4),[ordinary.cost,0,0]);
 
 const coverEntrance=tolls.find(gate=>gate.sourceLine===1269);
+const code=byShortcutLine.get(1275);
+rejectUnchanged([['ttS1','ttI'],code.cost,0,0],code,/前置/);
+for(const receipt of [coverEntrance.id,coverEntrance.hash,byLine.get(1152).hash]){
+    const paid=[['ttS1',receipt],code.cost,0,0];
+    assert(buy(paid,code));
+    assert.equal(paid[1],0);
+}
 const twoLoops=byLine.get(1152);
 assert.equal(coverEntrance.bypass,twoLoops.sourceLine);
 assert(!canEnter(walletFor(coverEntrance),'survival',coverEntrance,tasks));

@@ -200,14 +200,22 @@ try{
   assert(await rows.last().evaluate(row=>row.matches('.error.timed-out')));
   assert.match(await summary.textContent(),/1 行超时/);
   assert(await retryButton.isVisible());
-  await frame.locator('#timeSelect').selectOption('60');
+  assert.equal((await rpc('status')).retryBudget,10000);
+  const request=page.evaluate(()=>new Promise(resolve=>window.addEventListener('message',function listen(e){
+    if(e.data?.action!=='editTimeout')return;
+    window.removeEventListener('message',listen);resolve(true);
+  })));
+  await rows.last().getByRole('button',{name:'修改超时'}).click();
+  assert(await request);
+  await assert.rejects(rpc('setTypeTimeout',{ms:-1}),/有效/);
+  await rpc('setTypeTimeout',{ms:60000});
   await retry();
   assert.deepEqual(await sent(),[validFin]);
   assert.deepEqual(await statuses(),['ok','ok','ok']);
   assert.match(await summary.textContent(),/本轮复核 1 行.*全部通过/);
   assert(await retryButton.isHidden());
-  assert.equal(await frame.locator('#timeSelect').inputValue(),'60');
-  assert.doesNotMatch(await frame.locator('#timeout label').textContent(),/有推断超时/);
+  assert.equal((await rpc('status')).retryBudget,60000);
+  assert.equal(await frame.getByRole('button',{name:'修改超时'}).count(),0);
 
   // Removing a suffix in the organizer leaves no later rows to replay.
   await restore(['true : True','true : False','missing := ?p : False','missing : False']);

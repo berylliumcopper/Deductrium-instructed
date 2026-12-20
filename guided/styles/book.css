@@ -406,7 +406,7 @@ html[data-theme=dark] .question-row .qname{color:var(--ink)}
 .unlock-items{min-width:0;overflow-wrap:anywhere}
 .unlock-item{display:inline-block;max-width:100%;vertical-align:baseline}
 .unlock-item code{font:500 1.04em/1.4 Consolas,monospace;color:inherit}
-.contents-label,.condition-label{color:inherit;white-space:nowrap}
+.contents-label,.condition-label{color:inherit;white-space:normal}
 .unlock-condition .proof-state,.unlock-condition small{color:inherit}
 .condition-body{min-width:0;overflow-wrap:anywhere}
 .condition-body>*+*{margin-block-start:3px}
@@ -432,3 +432,13 @@ html[data-theme=dark] .question-row .qname{color:var(--ink)}
 .question-list>.prose{margin:13px 0 5px;min-width:0}
 .question-list>.prose h2{margin-top:0}
 .question-list>.prose pre{white-space:pre-wrap;overflow-wrap:anywhere}
+
+.mode-setting,.cheat-setting,.type-time-setting{margin-top:1rem;display:flex;align-items:center;gap:1em}
+.type-time-setting{flex-wrap:wrap;gap:.4em 1em}
+.type-time-setting select{font:inherit;padding:.25em}
+.type-time-setting select:focus{outline:2px solid var(--accent,currentColor);outline-offset:2px}
+.feedback .edit-timeout{margin-left:.6em}
+#time-help,#mode-description,#cheat-description,#cheat-note:not(:empty){font-size:.9rem;color:var(--soft);margin:.45rem 0}
+#cheat-warning,#proof-progress{max-width:min(92vw,30rem);line-height:1.7}
+#cheat-warning .export-actions{flex-wrap:wrap;justify-content:flex-end;gap:8px}
+#cheat-backup{margin-right:auto}

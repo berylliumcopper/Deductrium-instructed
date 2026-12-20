@@ -29,13 +29,14 @@ try {
         addEventListener('message',receive);
         document.querySelector('iframe').contentWindow.postMessage({source:'guided-book',requestId,action,...data},location.origin);
     }),{action,data});
-    const blank=await rpc('snapshot'),rows=loc('#inhabit-list>.wrapper'),row=i=>rows.nth(i);
+    let blank=await rpc('snapshot');
+    const rows=loc('#inhabit-list>.wrapper'),row=i=>rows.nth(i);
     const source=i=>row(i).locator('.type-source'),buffer=loc('#type-editor-text');
     const settle=()=>frame.waitForFunction(()=>!document.querySelector('#inhabit-list .pending'));
-    const reset=async(lines,mode='survival')=>{
+    const reset=async lines=>{
         const state=structuredClone(blank);
         state.current.global[0].push('type');
-        Object.assign(state.current,{mode,layer:'tt',id:'ttrue',tt:JSON.stringify(lines)});
+        Object.assign(state.current,{layer:'tt',id:'ttrue',tt:JSON.stringify(lines)});
         await rpc('restore',{state});await settle();
     };
     const edit=async(i,text)=>{
@@ -85,7 +86,11 @@ try {
     await reset(['foo:=true','(','foo:=true']);
     await edit(0,'foo:=False');assert.equal(await feedback(2),duplicate);
 
-    await reset(['foo:=true','True'],'creative');
+    await frame.goto('http://localhost/workbench.html?creative');
+    await loc('#panel-1.show').waitFor();
+    blank=await rpc('snapshot');
+    assert.equal(blank.current.mode,'creative');
+    await reset(['foo:=true','True']);
     await row(1).locator('[data-action=prove]').click();
     const tactic=loc('#tactic-input'),step=async(command,key='Enter')=>{await tactic.fill(command);await tactic.press(key)};
     await step('exact foo','Escape');assert.deepEqual((await rpc('draft')).ttDraft.steps,[]);
@@ -100,7 +105,7 @@ try {
 
     // A deferred restore must not acknowledge a transcript, lose its last
     // step, or discard a different active proof while its context is unknown.
-    await reset(['foo:=True','True'],'creative');
+    await reset(['foo:=True','True']);
     await row(1).locator('[data-action=prove]').click();
     await tactic.fill('exact true');
     await rpc('layer',{layer:'fs'});
@@ -121,7 +126,7 @@ try {
     await rpc('resumeDraft',{draft:savedProof});await step('qed');
     assert.equal(await rows.count(),3);assert.match(await feedback(2),/已检查/);
 
-    await reset(['True'],'creative');
+    await reset(['True']);
     await expand(0,'True ->\nTrue');
     await rpc('layer',{layer:'fs'});await loc('#action-input').click();
     await rpc('layer',{layer:'tt'});assert.equal(await buffer.inputValue(),'True ->\nTrue');

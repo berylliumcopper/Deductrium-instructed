@@ -16,7 +16,13 @@
       <select id="coverage" aria-label="筛选解法"><option value="">全部题目</option><option value="steps">有逐行解法</option><option value="tactics">有证明助手示范</option><option value="partial">已验证部分引理</option><option value="idea">目前只有思路</option><option value="explore">探索题</option></select>
       <p id="count" role="status"></p><label class="theme-control">外观 <select data-theme-select aria-label="显示主题"><option value="auto">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label><nav id="index" aria-label="题目"></nav>
     </aside>
-    <article tabindex="-1" id="solution"><p>正在打开题库…</p></article>
+    <div class="reader">
+      <nav id="citation-bar" aria-label="引用导航" hidden>
+        <button type="button" id="citation-back">返回引用处</button>
+        <span id="citation-location"></span>
+      </nav>
+      <article tabindex="-1" id="solution"><p>正在打开题库…</p></article>
+    </div>
   </main>
   <script type="module" src="app/guide.mjs"></script>
 </body></html>

@@ -18,11 +18,11 @@ export const chapterIntros = {
   cardinal:['怎样比较两个类型的大小','有 n 个开关，每个开关有两种状态。一份设置既能写成一串开关状态，也能看成给每个位置指定状态的函数。两种表示可以互相还原，这就给了我们一种不必逐项数数的比较方法。位置有无限多个时，这个办法还管用吗？']
 };
 export const kindLabel={p:'命题',d:'规则',t:'类型','t:=':'定义'};
-const routeRevision=4;
+const routeRevision=6;
 // When the active exercise moved, follow it only if the reader was on its old page.
 const previousSection=new Map(Object.entries({
   'logic-macro':[84],'logic-meta':[208,219],'first-scope':[374],
-  'sets-infinite':[1719],'tt-elimination':[907],
+  'sets-infinite':[1719],'arith-rec':[719,720],'tt-elimination':[907],
   'tt-equality':[968,977,964,965,1110,1112,1113,1116,1117,1124,1132,1134],
   'tt-levels':[1438,1500,1507,1510,1515,1512],
   'tt-univalence':[1423],'tt-circle':[1154,1155,1367,1459,1523]
@@ -30,27 +30,34 @@ const previousSection=new Map(Object.entries({
 // Each alternative replaces one condition, never the rest of a multi-part entrance.
 const alternatives=new Map([
   [2810,{tool:'dR'}],[402,{lines:[403]}],[443,{tool:'aSep'}],[505,{tool:'d{..}'}],[707,{tool:'add-mul'}],
-  [941,{lines:[1154],tool:'tteqv'}],[1655,{tool:'ttnat2Z'}]
+  [120,{lines:[117],tool:'andor'}],[117,{tool:'iff'}],
+  [811,{lines:[803,805]}],[1154,{tool:'tteqv'}],[1134,{tool:'ttZ'}],[1072,{lines:[1075],tool:'ttW'}],[1669,{tool:'ttList'}]
 ]);
+// Only preserve entrances whose key moved to another exercise. An imported
+// partial history need not contain the tools or proofs used to reach it.
+const previousEntrances=[
+  ['logic-rewrite',[139,208]],['first-scope',[82]],['sets-infinite',[559]],
+  ['arith-order',[728]],['arith-experiment',[728]],['tt-winding',[1154,1655]]
+];
 // Section IDs are save keys. The route follows the visible chapter and section order.
 // The third column records a former entrance only when it differs, for migrating old saves.
 const sectionEntrances=[
   ['pro-first',[]], ['logic-macro',[37]], ['logic-neg',[82]],
-  ['logic-connect',[117],[250]], ['logic-meta',[82],[139]], ['logic-rewrite',[139,208],[208]],
-  ['first-scope',[82]], ['first-sub',[335]], ['first-eq',[363]], ['first-quant',[335],[393]],
+  ['logic-connect',[120],[250]], ['logic-meta',[82],[139]], ['logic-rewrite',[117],[208]],
+  ['first-scope',[37]], ['first-sub',[335]], ['first-eq',[363]], ['first-quant',[335],[393]],
   ['sets-ext',[402],[393]], ['sets-build',[443]], ['sets-pairs',[505],[515]],
-  ['sets-int',[567],[564]], ['sets-omega',[663],[515]], ['sets-infinite',[559],[609]], ['sets-experiment',[443]],
-  ['arith-rec',[402],[393]], ['arith-ind',[707]], ['arith-order',[728]], ['arith-prime',[733],[739]],
-  ['arith-signed',[581,575],[575,707]], ['arith-experiment',[728]],
+  ['sets-int',[567],[564]], ['sets-omega',[663],[515]], ['sets-infinite',[532],[609]], ['sets-experiment',[443]],
+  ['arith-rec',[402],[393]], ['arith-ind',[707]], ['arith-order',[707]], ['arith-prime',[733],[739]],
+  ['arith-signed',[581,575],[575,707]], ['arith-experiment',[707]],
   ['arith-fractions',[763]], ['arith-cuts',[2810]], ['arith-limits',[2810]],
   ['tt-values',[37]], ['tt-functions',[811]], ['tt-connectives',[907],[826]],
   ['tt-elimination',[875],[826]], ['tt-equality',[857],[826]],
   ['tt-nat',[1008],[826]], ['tt-even',[1039],[1030]], ['tt-algebra',[1026],[1059]],
-  ['tt-int',[1134],[1668]], ['tt-list',[1023],[1030,918]], ['tt-tree',[1059],[1588]],
-  ['tt-transport',[1134],[862]], ['tt-equivalence',[941],[1136]], ['tt-levels',[1161]],
-  ['tt-univalence',[1161],[1435]], ['tt-circle',[1132],[1136]], ['tt-winding',[1154,1655],[1154,1219]],
+  ['tt-int',[1134],[1668]], ['tt-list',[1669],[1030,918]], ['tt-tree',[1072],[1588]],
+  ['tt-transport',[1134],[862]], ['tt-equivalence',[1154],[1136]], ['tt-levels',[1161]],
+  ['tt-univalence',[1161],[1435]], ['tt-circle',[1132],[1136]], ['tt-winding',[1154,1134],[1154,1219]],
   ['tt-trunc',[1435]], ['tt-interval',[968],[1136]], ['tt-higher',[977],[1154,1385]],
-  ['tt-finite',[1008,918],[1030,1161]], ['tt-infinite',[1030,1161]]
+  ['tt-finite',[1008,918],[1030,1161]], ['tt-infinite',[1161]]
 ];
 export function newBook(){
   return {section:null,question:null,layer:'fs',bookmarks:[],markedQuestions:[],recentQuestions:[],passed:[],historical:[],legacyTools:[],
@@ -97,7 +104,8 @@ export function buildLibrary(catalog,sections,fsLesson,ttLesson){
     const opened=new Set(book.opened);
     const active=byId.get(book.question);
     for(const q of byId.values()){
-      if(savedRevision>=3&&q.sourceLine!==219)continue;
+      const movedIn=q.sourceLine===719||q.sourceLine===720?5:q.sourceLine===219?4:3;
+      if(savedRevision>=movedIn)continue;
       const old=previousSection.get(q.sourceLine);
       if(!old||old===q.section)continue;
       if(completed.has(q.id)||q===active||book.recentQuestions.includes(q.id)||book.drafts[q.id])opened.add(q.section);
@@ -105,6 +113,12 @@ export function buildLibrary(catalog,sections,fsLesson,ttLesson){
     }
     for(const [id,,oldLines] of sectionEntrances){
       if(!(savedRevision>=2)&&oldLines&&proofIds(oldLines).every(q=>completed.has(q)))opened.add(id);
+    }
+    for(const [id,line] of [['tt-list',1023],['tt-tree',1059],['tt-equivalence',941]]){
+      if(completed.has(byLine.get(line).id))opened.add(id);
+    }
+    for(const [id,lines] of previousEntrances){
+      if(lines.every(n=>completed.has(byLine.get(n).id)||n===1655&&book.legacyTools.includes('ttnat2Z')))opened.add(id);
     }
     book.opened=[...opened];
     book.routeRevision=routeRevision;

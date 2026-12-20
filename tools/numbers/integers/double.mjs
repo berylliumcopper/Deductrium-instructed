@@ -56,7 +56,7 @@ export function double(p){
                 return [p.trans(p.sym(p.use('<d+1',nat(a,a))),sums,rearrange),p.use('bOddGap',a,nat(b,three()))];
             });
         });
-    p.lemma('bOddInteger','从整数取出一对自然数','展开 Z 的像集定义，取表示 n 的数对。上一表适用于任意两个自然数，所以不需要先判断 n 的正负。',
+    p.lemma('bOddInteger','从整数取出一对自然数','展开 Z 的像集定义，取表示 n 的数对。用 bReadZ 读出两个坐标，再代入 bOddPairForAllAB。它适用于任意两个自然数，无需先判断 n 的正负。',
         ['n@Z'],'~n+n=+7',n=>{
             const member=p.rw(p.ax('dZ'),n);
             const exists=p.to(p.ax('d{|@}','n','x','NXN','Z(x)'),member);

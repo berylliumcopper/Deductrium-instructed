@@ -1,3 +1,4 @@
+import {meetsGroups} from './conditions.mjs';
 import {nativeRewards, nativeRewardGroups, nativeTolls} from '../data/economy-map.mjs';
 import {courseTolls, shortcutRoutes} from './course-tolls.mjs';
 import {recordCurrencyAchievements} from './achievements.mjs';
@@ -108,11 +109,27 @@ const questionAt = (tasks,line) => tasks && [...tasks.values()].find(q=>q.source
 const ownsTool = (entries,rewards) => tool=>hasProofTool(tool,id=>owns(entries,rewards?.get(id))||entries.includes(id));
 const ownsGrants = (gate,owns) => gate.grants.length>0 && gate.grants.every(owns);
 
-export function gateReady({after=[],afterAny=[],instead},passed,owns) {
-    if(!after.length&&!afterAny.length&&!instead)return true;
-    return (after.length>0&&after.every(line=>passed.has(line)))
-        || afterAny.some(line=>passed.has(line))
-        || Boolean(instead&&owns(instead));
+// The native 216 gate checks the specific mct receipt. The automatic
+// prover can run the same operation but does not supply that receipt.
+export function hasGateTool(gate,owns){
+    return !gate.requires||(gate.sourceLine===216?owns(gate.requires):hasProofTool(gate.requires,owns));
+}
+
+export function gateProgress({after=[],afterAny=[],instead,insteadToll,approaches,approachKey,proofKey,keyLines},passed,owns=()=>false){
+    const covered=proofKey&&owns(proofKey);
+    const pending=after.filter(line=>!passed.has(line)&&!(covered&&keyLines.includes(line)));
+    const alternative=afterAny.some(line=>passed.has(line))||Boolean(instead&&owns(instead))||
+        Boolean(insteadToll&&[nativeToll(insteadToll).id,nativeToll(insteadToll).hash,waiver(nativeToll(insteadToll))].some(owns));
+    const ready=alternative||(after.length?!pending.length:!afterAny.length&&!instead&&!insteadToll);
+    const paths=approaches?.map(path=>path.filter(n=>!passed.has(n)));
+    const reached=!paths||paths.some(path=>!path.length)||Boolean(approachKey&&owns(approachKey));
+    return {pending,ready,paths,reached};
+}
+export function gateReady(gate,passed,owns=()=>false) {
+    const {requirements=[]}=gate;
+    if(!meetsGroups(requirements,passed,flag=>owns(flag.id)))return false;
+    const {ready,reached}=gateProgress(gate,passed,owns);
+    return ready&&reached;
 }
 
 function shortcutPrice(entries,gate,integerQuestion) {
@@ -140,7 +157,8 @@ export function recognizeLegacyAccess(entries, tasks, rewards) {
     for (const gate of tolls) {
         if (paidFor(entries,gate) || entries.includes(waiver(gate))) continue;
         const mergedLesson=gate.hintFor?.some(line=>owns(entries,prices.get(priorHintGates.get(line))));
-        if (mergedLesson || gate.legacyEntrances?.some(line=>owns(entries,prices.get(line))) ||
+        if (mergedLesson || gate.approachKey&&gate.grants.some(id=>owns(entries,rewards.get(id))) ||
+            gate.legacyEntrances?.some(line=>owns(entries,prices.get(line))) ||
             [...gate.lines,...(gate.legacyProofs||[])].some(line=>passedLines.has(line)) ||
             gate.grants.length && gate.grants.every(tool=>owns(entries,rewards.get(tool))&&!entries.includes(issued(tool)))) {
             record(entries,waiver(gate));
@@ -186,12 +204,20 @@ function recordPayment(global, amount, trackAchievements=true) {
 export function buyToll(global, mode, id, rewards, tasks) {
     const gate = allTolls.find(gate => gate.id === id);
     if (!gate) throw new Error('找不到这道收费门。');
-    if (canEnter(global,mode,gate,tasks)) return false;
     const entries=global[0];
     const hasTool=ownsTool(entries,rewards);
+    if (canEnter(global,mode,gate,tasks)) {
+        // The bridge grants all items even on a free claim. A receipt for
+        // opening L alone must not unlock the reward beyond K.
+        if(mode!=='creative'&&gate.sourceLine===198&&!hasTool('mcpt')){
+            const passed=new Set(entries.map(key=>tasks?.get(key)?.sourceLine));
+            if(!gateReady({...gate,approaches:null},passed,hasTool))throw new Error('已付过这笔费用。请先完成逆否和分类讨论的前置练习。');
+        }
+        return false;
+    }
     if (!gate.lines.length&&!gate.hint&&ownsGrants(gate,hasTool)) return false;
     const passedLines = new Set(entries.map(key=>tasks?.get(key)?.sourceLine).filter(Boolean));
-    if (gate.requires && !hasTool(gate.requires)) {
+    if (!hasGateTool(gate,id=>owns(entries,rewards?.get(id))||entries.includes(id))) {
         throw new Error('请先取得 '+gate.requires+'，再开通「'+gate.title+'」。');
     }
     if (!gateReady(gate,passedLines,hasTool)) {

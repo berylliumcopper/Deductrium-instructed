@@ -21,7 +21,7 @@ const sectionAt=new Map(Object.entries(groupSpecs).flatMap(([id,groups])=>groups
 // Some sections move from a one-line calculation to a major theorem.
 // Use the income and tools appropriate to that part of the section.
 const localComparisons=new Map([
-    [37,[38,40,51,57]],                 // first substitutions, when the wallet may contain only 1 µg
+    [38,[51]],                 // another single substitution, paid on its own (1 µg)
     [551,[572,573]],                    // substitute four coordinates in the equality criterion
     [642,[649,653,657]],                // native 5 mg set-construction hint, before the large prizes
     [712,[724,725,729,732,737,739]],    // routine arithmetic with successor or zero

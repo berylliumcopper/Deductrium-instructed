@@ -30,7 +30,7 @@ function withIntegers(p,facts,fn){
     return take();
 }
 
-export function sums(p){
+export function sums(p,{additionOnly=false}={}){
     const plus=(left,right)=>p.use('.=r+',left,right);
     const times=(left,right)=>p.use('.=r*',left,right);
     const pair=(left,right)=>p.use('.=r()',left,right);
@@ -88,7 +88,11 @@ export function sums(p){
             return p.and(same,grouped);
         }));
     const first=rep('$a','$b','$x'),second=rep('$c','$b','$y'),third=rep('$e','$b','$z');
-    const result='($x<=$y<>$z+$x<=$z+$y)&(($x+$y)+$z=$x+($y+$z))';
+    // Both arguments use a common denominator. Before rational order is
+    // available, project only the integer associativity law and never compare.
+    const common=additionOnly?'bAssocCommon':'bSumCommon';
+    const triple=additionOnly?'bAssocThree':'bSumThree';
+    const result=additionOnly?'($x+$y)+$z=$x+($y+$z)':'($x<=$y<>$z+$x<=$z+$y)&(($x+$y)+$z=$x+($y+$z))';
     const baseOf=(sign,term)=>p.left(p.to(p.spec(p.ax('bDen'),term),p.left(sign)));
     p.lemma('bSumGrow','把一个分数改写到指定的正分母上',
         '若目标分母 d=bc，把 a/b 的分子乘以 c。交叉相乘时只需验证 a(bc)=b(ac)，分母 d 的正性由前提给出。',
@@ -122,20 +126,24 @@ export function sums(p){
             const reverse=p.assume('$a<=$c',order=>p.use('bZscale',left,right,base,order,nonneg));
             return chain(p.use('bOrdCompare',one,two),p.iff(forward,reverse));
         });
-    p.lemma('bSumCommon','在同一正分母下验证平移和结合律',
-        '设三数的分子是 a、c、e。平移后比较 e+a 与 e+c，等价于比较 a 与 c。两种加法次序则分别给出 (a+c)+e 和 a+(c+e)。',
+    p.lemma(common,additionOnly?'在同一分母下验证结合律':'在同一正分母下验证平移和结合律',
+        additionOnly?'把三数写成同分母的分数。两边的分母都不变，分子相等正是整数加法结合律。':'设三数的分子是 a、c、e。平移后比较 e+a 与 e+c，等价于比较 a 与 c。两种加法次序则分别给出 (a+c)+e 和 a+(c+e)。',
         [first,second,third],result,(one,two,three)=>{
             const add=(left,right)=>p.use('bSumLike',left,right);
             const compare=(left,right)=>p.use('bSumCompare',left,right);
             const laws=p.use('bSumZ',...[one,two,three].map(entry=>p.left(p.left(entry))));
+            const combine=()=>{
+                const lhs=p.right(add(add(one,two),three)),rhs=p.right(add(one,add(two,three)));
+                const equal=p.rw(pair(p.right(laws),p.refl('$b')),lhs,1);
+                return p.trans(p.sym(equal),rhs);
+            };
+            if(additionOnly)return combine();
             const shifted=compare(add(three,one),add(three,two));
             const order=chain(compare(one,two),p.left(laws),p.use('.<>s',shifted));
-            const lhs=p.right(add(add(one,two),three)),rhs=p.right(add(one,add(two,three)));
-            const equal=p.rw(pair(p.right(laws),p.refl('$b')),lhs,1);
-            return p.and(order,p.trans(p.sym(equal),rhs));
+            return p.and(order,combine());
         });
-    p.lemma('bSumThree','给三个有理数选同一个正分母',
-        '原分母为 b、d、f 时，取 (bd)f 为公分母。三个分子依次乘 df、bf、bd。三个分母都为正，所以通分后的比较方向不变。',
+    p.lemma(triple,'给三个有理数选同一个正分母',
+        additionOnly?'用 (bd)f 作公分母，三个分子依次乘 df、bf、bd。这样就能直接用上一表。':'原分母为 b、d、f 时，取 (bd)f 为公分母。三个分子依次乘 df、bf、bd。三个分母都为正，所以通分后的比较方向不变。',
         [first,rep('$c','$d','$y'),rep('$e','$f','$z')],result,(one,two,three)=>{
             const signs=[one,two,three].map(entry=>p.right(p.left(entry)));
             const [base,mid,last]=signs.map((sign,index)=>baseOf(sign,['$b','$d','$f'][index]));
@@ -143,17 +151,17 @@ export function sums(p){
             const grow=(entry,factor,eq)=>p.use('bSumGrow',entry,factor,target,eq);
             const align=p.trans(p.sym(group(mid,base,last)),times(comm(mid,base),p.refl('$f')));
             const both=mul(base,mid);
-            return p.use('bSumCommon',grow(one,mul(mid,last),p.sym(group(base,mid,last))),
+            return p.use(common,grow(one,mul(mid,last),p.sym(group(base,mid,last))),
                 grow(two,mul(base,last),align),grow(three,both,comm(last,both)));
         });
-    p.lemma('bSumQ','把任意三个有理数换成正分母代表',
+    p.lemma(additionOnly?'bRatAssoc':'bSumQ',additionOnly?'有理数加法结合律':'把任意三个有理数换成正分母代表',
         '为每个有理数取一个代表。若原代表是 u/v，改用 uv/v²，就不必区分 v 的正负。用这三个代表通分，所得结论只涉及原来的有理数。',
-        rationals(3),shift+'&('+assoc+')',(...facts)=>representatives(p,facts,(...entries)=>{
+        rationals(3),additionOnly?assoc:shift+'&('+assoc+')',(...facts)=>representatives(p,facts,(...entries)=>{
             const normalize=entry=>{
                 const square=p.use('bOrdSquare',entry.num,entry.valid);
                 return p.and(p.left(square),p.trans(p.right(square),entry.eq));
             };
-            return p.use('bSumThree',...entries.map(normalize));
+            return p.use(triple,...entries.map(normalize));
         }));
     p.lemma('bQaddShift','有理数不等式两边同加一数',
         '三数通分后，两端的分子增加同一个整数。这个整数可以为负，比较方向仍不变。',

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
+import {mfChoice} from '../../guided/solutions/passages/choice.mjs';
 
 const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_PACKAGE||'playwright');
 const root=new URL('../../guided/',import.meta.url);
@@ -93,11 +94,42 @@ try{
     assert.deepEqual(graph.missing,[],'每个引理名都应指向先前可见的定义');
     assert.deepEqual(await page.locator('#index a').evaluateAll(links=>links.map(a=>Number(a.hash.slice(3)))),graph.order);
     assert.equal(await page.locator('#index .step-number').count(),0);
+    await page.locator('#find').fill('全局选择函数');
+    await page.locator('#index a[href="#q-657"]').click();
+    const mf=page.locator('#solution .reading').filter({hasText:'mf pick x z'});
+    await mf.locator('summary').click();
+    for(const [i,commands] of [mfChoice.commands,mfChoice.continuation].entries()){
+        await mf.locator('.copy').nth(i).click();
+        assert.equal(await page.evaluate(()=>window.copiedProof),commands.join('\n'));
+        assert.equal(await mf.locator('.copy-result').nth(i).textContent(),'已复制');
+    }
+    assert.equal(await page.locator('.proof-part').getByText(/mf pick x z/).count(),0);
+    await page.locator('#find').fill('');
+    // A route can combine choices, shared groups and a separately gated
+    // purchase. Compare question links, not just the prose around them.
+    const checkAccess=async(line,label,proof,paid)=>{
+        await page.goto('http://guide.test/guide.html#q-'+line);
+        await page.locator('.return[href="index.html#q-'+line+'"]').waitFor();
+        const item=page.locator('.course-gates > details > ul > li').filter({hasText:label});
+        const rows=selector=>item.locator(selector).evaluateAll(nodes=>nodes.map(row=>
+            [...row.querySelectorAll('a')].map(link=>Number(link.hash.slice(3)))));
+        assert.deepEqual(await rows('.proof-access>ul>li'),proof);
+        assert.deepEqual(await rows('.purchase-access>ul>li'),paid);
+        return item;
+    };
+    const prop=await checkAccess(116,/^命题逻辑定理包/,[[326],[371],[418,678],[682,684],[686],[687,689]],[]);
+    assert.match(await prop.textContent(),/101 µg/);
+    const quantifiers=await checkAccess(420,/^一阶逻辑定理包/,
+        [[363],[385,402],[390,391],[390,392],[392,393],[392,397],[397,398]],[[],[385,402],[363]]);
+    assert.match(await quantifiers.textContent(),/先取得一阶逻辑量词与公理/);
+    const automatic=await checkAccess(674,/^命题逻辑自动推理/,[],
+        [[229,237,242,243,287,288,289,290],[120,153,137,139,141,143,145,147,149,151,153,120,177,179,181,183,185,187,189,191,193]]);
+    assert.equal(await automatic.locator('.purchase-access ol>li').count(),3);
     await page.goto('http://guide.test/guide.html#q-559');
     await page.locator('.return[href="index.html#q-559"]').waitFor();
     const studentSources=await page.evaluate(()=>{
         const titles=new Map([...document.querySelectorAll('#index a')].map(a=>[a.hash,a.textContent]));
-        const links=[...document.querySelectorAll('.course-gates a,.notebook .sources > li > a,.keep-notes li > a')]
+        const links=[...document.querySelectorAll('.course-gates a,.source-group > :is(h3,summary) a,.keep-notes li > a')]
             .filter(a=>/^#q-\d+$/.test(a.hash));
         return links.map(a=>({text:a.textContent,title:titles.get(a.hash),hash:a.hash}));
     });
@@ -189,15 +221,17 @@ try{
     await page.goto('http://guide.test/guide.html#q-777');
     const sevenPlan=page.locator('.proof-conclusion');
     await sevenPlan.getByRole('button',{name:'按素数定义验算七'}).waitFor();
-    assert((await sevenPlan.innerText()).includes('乘积为七的因子对'));
+    assert((await sevenPlan.innerText()).includes('交换两个因子，只做一次分类'));
     assert.equal(await page.locator('.proof-part li[data-command]').count(),0);
     await sevenPlan.getByRole('button',{name:'按素数定义验算七'}).click();
     await page.locator('.proof-part').last().locator('li[data-command="0"]').waitFor();
     await page.goto('http://guide.test/guide.html#q-780');
-    const sources=page.locator('.notebook .name-links a');
+    const sources=page.locator('.notebook .lemma-proof>summary code.lemma-name');
     assert.deepEqual((await sources.allTextContents()).sort(),['book775L43','book779L2','bookInput779']);
     assert.equal(await page.locator('.proof-part').count(),2,'调用前两题，只需两张新表');
-    await page.locator('.notebook .name-links').getByRole('link',{name:'bookInput779',exact:true}).click();
+    const adjacent=page.locator('.notebook .reference-origin[href="#q-779/def/bookInput779"]');
+    assert.match(await adjacent.locator('xpath=ancestor::li[1]').textContent(),/不整除 y\+1.*第 11 表 · 第 4 条命令/s);
+    await adjacent.click();
     const recorded=page.locator('.cited-definition .step-code');
     await recorded.waitFor();
     assert.equal(await recorded.textContent(),'m bookInput779');
@@ -219,9 +253,18 @@ try{
     await destination.waitFor();
     assert(await destination.evaluate(el=>document.activeElement===el),'引理链接应当定位到实际调用的命令');
     await page.goto('http://guide.test/guide.html#q-1570');
-    const fin=page.locator('.notebook .name-links').getByRole('link',{name:'Fin',exact:true});
-    await fin.click();
+    const fin=page.locator('.notebook .reference-entry').filter({has:page.locator('a[href="#q-1569/def/Fin"]')});
+    assert.match(await fin.textContent(),/有限类型.*nat→U.*第 1 段 · 第 1 行/);
+    await fin.locator('.reference-origin').click();
     assert.match(await page.locator('.cited-definition .step-code').textContent(),/^Fin\s*:=/);
+    await page.goto('http://guide.test/guide.html#q-1359');
+    await page.locator('.hopf-ending summary').click();
+    await page.locator('.hopf-ending a[href="#q-1356"]').click();
+    await page.locator('.hopf-ending:has(pre) summary').click();
+    const fallback=(await page.locator('.hopf-ending pre').allTextContents()).flatMap(s=>s.split('\n'));
+    assert.equal(fallback.length,17);
+    assert.match(fallback[0],/^hzRetractSet :=/);
+    assert.match(fallback.at(-1),/^hzHopfWitness :=/);
     await page.goto('http://guide.test/guide.html#q-1350');
     await page.locator('.return[href="index.html#q-1350"]').waitFor();
     assert.doesNotMatch(await page.locator('#solution .location').textContent(),/附录/);
@@ -335,6 +378,7 @@ try{
     assert.match(await fact.innerText(),/给定正误差.*由表 .*p2 提供/);
     assert.equal(await fact.locator('a').getAttribute('href'),'#q-2830/def/bQarchForAllX');
     assert.match(await gap.locator('[data-command="6"] .step-meaning').innerText(),/局部条件/);
+    await page.locator('.source-group > summary').first().click();
     const numberUse=page.locator('#solution .notebook a[href*="/def/"]').first();
     const ref=await numberUse.getAttribute('href');
     await numberUse.click();

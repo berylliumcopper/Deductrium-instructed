@@ -41,9 +41,12 @@ export function closeWorksheets(q,src) {
     lookup[last]=src.at(-1);
     const count=n=>['零','一','两','三','四','五','六','七','八','九','十','十一','十二'][n]||String(n);
     function closeText(name,n,order,idx){
-     const d=lookup[name+'Direct'],{title,why}=lookup[name];
-     if(d&&!idx)return [title,why+'这里先保留全称式，到用这条规则时再代入。'];
+     const d=lookup[name+'Direct'],{title}=lookup[name];
      const names=[...order].join('、');
+     // The draft also specializes the theorem. The closed worksheet ends
+     // at the universal statement, before any specialization takes place.
+     if(d&&!idx&&order&&n)return [title,'把 '+name+'Given 的局部条件移到箭头左边，对 '+names+' 作全称概括。'+
+         (n>1?'再把合取拆成'+count(n)+'个依次使用的条件。':'')+'以后引用时按这个顺序代入。'];
      const act=n>1?'把最后一项合取拆成'+count(n)+'个依次使用的条件，':n?'把最后一个前提写到箭头左边，':'';
      if(!n&&!order)return ['应用已经证明的引理', '逐一给出上一表引用的全称命题，得到「'+title+'」的无条件形式。'];
      return order?['概括「'+title+'」中的变量',act+'对 '+names+' 作全称概括。以后按这个顺序代入'+(n?'，再逐项给出所需的前提。':'。')]:['把「'+title+'」写成蕴涵',act+'以后用 mp 代入。'];

@@ -89,10 +89,11 @@
         ]
       },
       {
-        "title": "把待比较的两条路径放到同一个纯命题里",
-        "why": "固定起点 x，给每个终点 y 安排一个比较类型 C(y)。在 C(x) 取 d，沿 p:x=y 传输 d 得 p 的编码。若解码能把起点处的 d 送回自反，路径归纳就说明解码编码得到原路径。C(y) 是命题时，p 和 q 的编码必然相等，解码即得 p=q。",
+        "title": "为什么比较编码就能比较路径",
+        "why": "从 u:c x 出发，沿 p:x=y 传输便得到 p 的编码。decodeAlong 对 p 归纳，用 h 证明解码后得到原路径。现在取同端点的 p、q。由 k y，两个编码在 c y 中相等。对这条等式应用 dec y，再在两端分别倒用和正用 decodeAlong，便得到 p=q。",
         "commands": [
-          "guideCodeSet := La:U.Lx:a.Lc:a->U.Ldec:Py:a,c y->x=y.Lu:c x.Lh:dec x u=refl x.Lk:Py:a,isProp(c y).Ly:a.Lp:x=y.Lq:x=y.(inveq (ind_eq x (Lt:a.Ls:x=t.dec t (trans c s u)=s) h y p))*(ap (dec y) (k y (trans c p u) (trans c q u)))*(ind_eq x (Lt:a.Ls:x=t.dec t (trans c s u)=s) h y q)"
+          "decodeAlong := La:U.Lx:a.Lc:a->U.Ldec:Py:a,c y->x=y.Lu:c x.Lh:dec x u=refl x.ind_eq x (Lt:a.Ls:x=t.dec t (trans c s u)=s) h",
+          "guideCodeSet := La:U.Lx:a.Lc:a->U.Ldec:Py:a,c y->x=y.Lu:c x.Lh:dec x u=refl x.Lk:Py:a,isProp(c y).Ly:a.Lp:x=y.Lq:x=y.(inveq (decodeAlong a x c dec u h y p))*(ap (dec y) (k y (trans c p u) (trans c q u)))*(decodeAlong a x c dec u h y q)"
         ]
       },
       {
@@ -241,10 +242,11 @@
         ]
       },
       {
-        "title": "把待比较的两条路径放到同一个纯命题里",
-        "why": "固定起点 x，给每个终点 y 安排一个比较类型 C(y)。在 C(x) 取 d，沿 p:x=y 传输 d 得 p 的编码。若解码能把起点处的 d 送回自反，路径归纳就说明解码编码得到原路径。C(y) 是命题时，p 和 q 的编码必然相等，解码即得 p=q。",
+        "title": "为什么比较编码就能比较路径",
+        "why": "从 u:c x 出发，沿 p:x=y 传输便得到 p 的编码。decodeAlong 对 p 归纳，用 h 证明解码后得到原路径。现在取同端点的 p、q。由 k y，两个编码在 c y 中相等。对这条等式应用 dec y，再在两端分别倒用和正用 decodeAlong，便得到 p=q。",
         "commands": [
-          "guideCodeSet := La:U.Lx:a.Lc:a->U.Ldec:Py:a,c y->x=y.Lu:c x.Lh:dec x u=refl x.Lk:Py:a,isProp(c y).Ly:a.Lp:x=y.Lq:x=y.(inveq (ind_eq x (Lt:a.Ls:x=t.dec t (trans c s u)=s) h y p))*(ap (dec y) (k y (trans c p u) (trans c q u)))*(ind_eq x (Lt:a.Ls:x=t.dec t (trans c s u)=s) h y q)"
+          "decodeAlong := La:U.Lx:a.Lc:a->U.Ldec:Py:a,c y->x=y.Lu:c x.Lh:dec x u=refl x.ind_eq x (Lt:a.Ls:x=t.dec t (trans c s u)=s) h",
+          "guideCodeSet := La:U.Lx:a.Lc:a->U.Ldec:Py:a,c y->x=y.Lu:c x.Lh:dec x u=refl x.Lk:Py:a,isProp(c y).Ly:a.Lp:x=y.Lq:x=y.(inveq (decodeAlong a x c dec u h y p))*(ap (dec y) (k y (trans c p u) (trans c q u)))*(decodeAlong a x c dec u h y q)"
         ]
       },
       {
@@ -416,10 +418,7 @@
       "ttrecS1",
       "ttransC",
       "ttisSet",
-      "ttapd2",
-      "ttransleft",
-      "ttransright",
-      "ttransleftright"
+      "ttapd2"
     ],
     "sections": [
       {
@@ -440,10 +439,9 @@
         ]
       },
       {
-        "title": "把依赖数对拆成两个投影，再原样拼回",
-        "why": "若 w 就是 pair b x u，两次投影直接算回 x 和 u。要让这条事实对任意 w 成立，使用数对的消去规则。比较两个依赖数对时先给第一分量的路径，再把第二分量沿这条路搬到同一纤维比较。",
+        "title": "比较两个依赖数对",
+        "why": "先给第一分量之间的路径 p，再沿 p 传输第二分量。对 p 作路径归纳后，两个第一分量相同，只需把第二分量的等式送进配对函数。",
         "commands": [
-          "guideEta := La:U.Lb:a->U.ind_Prod b (Lw:(Sx:a,b x).w=pair b (pr0 w) (prd1 w)) (Lx:a.Lu:b x.rfl)",
           "guideSigma := La:U.Lb:a->U.Lx:a.Ly:a.Lp:x=y.ind_eq x (Lt:a.Ls:x=t.Pu:b x,Pv:b t,(trans b s u=v)->(pair b x u=pair b t v)) (Lu:b x.Lv:b x.Lq:u=v.ap (Lw:b x.pair b x w) q) y p"
         ]
       },
@@ -497,7 +495,8 @@
           "guideIdData := prd1 (eqvrefl S1)",
           "guideInvPath := guideBiProp S1 S1 guideCId (trans (guideInvData S1 S1) guideMapLoop guideIdData) guideIdData",
           "guideEquivLoop := guideSigma (S1->S1) (guideInvData S1 S1) guideCId guideCId guideMapLoop guideIdData guideIdData guideInvPath",
-          "guideEquivLoopApart := Lp:guideEquivLoop=refl(eqvrefl S1).guideMapLoopApart ((inveq (guideSigmaFirst (S1->S1) (guideInvData S1 S1) guideCId guideCId guideMapLoop guideIdData guideIdData guideInvPath))*(ap (Lq:(eqvrefl S1)=(eqvrefl S1).ap (Le:S1~=S1.pr0 e) q) p))"
+          "guideProjectApart := La:U.Lb:U.Lf:a->b.Lx:a.Lp:x=x.Lq:f x=f x.Lh:ap f p=q.Lk:not(q=rfl).Lt:p=refl x.k ((inveq h)*(ap (Lu:x=x.ap f u) t))",
+          "guideEquivLoopApart := guideProjectApart (S1~=S1) (S1->S1) (Le:S1~=S1.pr0 e) (eqvrefl S1) guideEquivLoop guideMapLoop (guideSigmaFirst (S1->S1) (guideInvData S1 S1) guideCId guideCId guideMapLoop guideIdData guideIdData guideInvPath) guideMapLoopApart"
         ]
       },
       {
@@ -563,10 +562,11 @@
         ]
       },
       {
-        "title": "以零长度路径作中心",
-        "why": "中心取 (x,refl x)。对另一个点 (y,p) 只需要随 p 做路径归纳，让终点返回 x，路径返回 refl；此时整对数据也回到了中心。",
+        "title": "固定起点，让终点随路径移动",
+        "why": "basedPairPath 比较 (x,refl x) 和 (z,p)。对 p:x=z 归纳时，终点 z 一起回到 x，整对数据也就回到中心。要把这条路径用于任意 w，先用 ind_Prod 把 w 拆成 z 和 p。",
         "commands": [
-          "guideBasedTotal := (La:U.Lx:a.pair (Lc:(Sy:a,x=y).Pw:(Sy:a,x=y),c=w) (pair (Ly:a.x=y) x rfl) (ind_Prod (Ly:a.x=y) (Lw:(Sy:a,x=y).(pair (Ly:a.x=y) x rfl)=w) (Ly:a.Lp:x=y.ind_eq x (Lz:a.Lh:x=z.(pair (Ly:a.x=y) x rfl)=pair (Ly:a.x=y) z h) rfl y p))) : (Pa:U,Px:a,isContr(Sx0:a,x=x0))"
+          "basedPairPath := La:U.Lx:a.ind_eq x (Lz:a.Lp:x=z.pair (Ly:a.x=y) x rfl=pair (Ly:a.x=y) z p) rfl",
+          "guideBasedTotal := (La:U.Lx:a.pair (Lc:(Sy:a,x=y).Pw:(Sy:a,x=y),c=w) (pair (Ly:a.x=y) x rfl) (ind_Prod (Ly:a.x=y) (Lw:(Sy:a,x=y).(pair (Ly:a.x=y) x rfl)=w) (basedPairPath a x))) : (Pa:U,Px:a,isContr(Sx0:a,x=x0))"
         ]
       },
       {

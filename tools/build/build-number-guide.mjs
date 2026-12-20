@@ -1,4 +1,5 @@
 import {shortenNumbers} from '../numbers/shorter-proofs.mjs';
+import {withWorksheetReadings} from '../numbers/worksheet-readings.mjs';
 // Generate individual worksheets with the student engine. No imported saves.
 import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
@@ -45,14 +46,13 @@ const extensions=new Map([rationalExercises,powers,additive,distribution,signed,
 
 // At these two checkpoints the operation on fractions is addition only.
 function beforeMultiplication(p,line){
-    const keep=new Set(('bQpairAdd bOrdNonneg bOrdBaseMul bOrdSquare bOrdCompare bSumZ bSumGrow bSumLike '+
-        'bSumCompare bSumCommon bSumThree bSumQ bQaddShift '+(line===2794?
-        'bQin bQclosedAdd bQadd bOrdRep bOrdPairTotal bQtotal bOrdPairAnti bQanti bQaddAssoc '+
-        'bDenseTwo bDenseDouble bDenseHalf bDiffEq bZpairSub bQpairSub bDiffTurn bDiffRestoreZ bDiffMirror bDiffSwapZ bDiffZ':'')).split(' '));
+    const keep=new Set(('bQpairAdd bOrdNonneg bOrdBaseMul bOrdSquare bSumZ bSumGrow bSumLike '+(line===2794?
+        'bQin bQclosedAdd bQadd bOrdRep bDenOne bQzero bZzeroAdd bQzeroAdd bQaddComm bAssocCommon bAssocThree bRatAssoc '+
+        'bDenseTwo bDenseDouble bDenseHalf bDiffEq bZpairSub bQpairSub bDiffTurn bDiffRestoreZ bDiffMirror bDiffSwapZ bDiffZ':'bOrdCompare bSumCompare bSumCommon bSumThree bSumQ bQaddShift')).split(' '));
     const register=p.lemma;
     p.lemma=(name,...args)=>keep.has(name)?register.call(p,name,...args):undefined;
     try{
-        operations(p);order(p);sums(p);
+        operations(p);order(p);sums(p,{additionOnly:line===2794});
         if(line===2794){density(p);differences(p);}
     }finally{p.lemma=register;}
 }
@@ -152,7 +152,7 @@ export async function numberGuide(line){
     const raw=await closeWorksheets(q,relevant(p));
     const compact=shortenNumbers(line,raw);
     for(const part of compact)delete part.oldRows;
-    return compact;
+    return withWorksheetReadings(compact);
 }
 export async function updateNumbers(output,selected){
     for(const line of solvers.keys()){
@@ -161,7 +161,7 @@ export async function updateNumbers(output,selected){
         // Independent lemmas can be recorded in either order. Preserve the
         // order students replayed if the worksheets themselves are unchanged.
         const previous=output[line];
-        if(extensions.has(line)&&previous?.length===parts.length){
+        if(previous?.length===parts.length){
             const byCommands=new Map(parts.map(s=>[JSON.stringify(s.commands),s]));
             const order=previous.map(s=>byCommands.get(JSON.stringify(s.commands)));
             if(byCommands.size===parts.length&&new Set(order).size===parts.length&&order.every(Boolean)){
@@ -193,8 +193,28 @@ export function numberLabels(book){
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
     const before=JSON.parse(await readFile(file,'utf8')),output={...before};
     const selected=process.argv.slice(2).filter(n=>/^\d+$/.test(n)).map(Number);
+    if(process.argv.includes('--reading-records')){
+        // Preserve local proof edits and worksheet order during parallel editing.
+        const records={};
+        for(const line of solvers.keys()){
+            if(selected.length&&!selected.includes(line))continue;
+            const parts=withWorksheetReadings(before[line]);
+            if(parts.some((part,i)=>part!==before[line][i]))records[line]=parts;
+        }
+        await mkdir(new URL('../../tmp/',import.meta.url),{recursive:true});
+        await writeFile(new URL('../../tmp/s9num.json',import.meta.url),JSON.stringify(records)+'\n');
+        console.log('tmp/s9num.json',Object.keys(records).join(' '));
+        process.exit(0);
+    }
     await updateNumbers(output,selected.length?new Set(selected):null);
     if(process.argv.includes('--verify'))deepStrictEqual(output,before);
+    else if(process.argv.includes('--records')){
+        // Parallel chapter edits must never rewrite the shared walkthroughs.
+        const records=Object.fromEntries([...solvers.keys()].filter(line=>!selected.length||selected.includes(line))
+            .map(line=>[line,output[line]]));
+        await mkdir(new URL('../../tmp/',import.meta.url),{recursive:true});
+        await writeFile(new URL('../../tmp/num-new-records.json',import.meta.url),JSON.stringify(records)+'\n');
+    }
     else if(!process.argv.includes('--stage')){
         await writeFile(file,JSON.stringify(output)+'\n');
         await writeFile(new URL('../../guided/solutions/number-labels.mjs',import.meta.url),numberLabels(output));

@@ -44,7 +44,8 @@ const root=path.resolve(__dirname,'../..');
         const {requiredProofTools}=await import('../../guided/course/proof-unlocks.mjs');
         const {LegacyCodec}=await import('../../guided/engine/legacy-codec.js');
         const {ruleManager}=await import('./check-rule-manager.mjs');
-        const coin=rewardFor(data.find(q=>q.id==='aa'));
+        const firstPaid=data.find(q=>q.sourceLine===38);
+        const coin=rewardFor(firstPaid);
         const macroToll=tollFor(data.find(q=>q.id==='.i'));
         assert.equal(coin.amount,1);assert.equal(macroToll.cost,1);
         const originalRoundTrip=async(code,inspect,exposeGame=false)=>{
@@ -70,9 +71,15 @@ const root=path.resolve(__dirname,'../..');
             for(const command of commands){await input.fill(command);await table.locator('#classic-execute').click();}
         };
         const identity=(A='a')=>['d a1 '+A+' '+A+'>'+A,'d a1 '+A+' '+A,'d a2 '+A+' '+A+'>'+A+' '+A,'d mp 2 0','d mp 3 1'];
+        async function proveForFee(){
+            await rpc('select',{id:firstPaid.id});
+            await run('clear',...identity('b'));
+            assert(await rpc('check',{id:firstPaid.id}));
+        }
         if(process.argv.includes('--library-maintenance')){
             await rpc('select',{id:'aa'});
             await run(...identity());assert(await rpc('check',{id:'aa'}));
+            await proveForFee();
             await rpc('purchase',{gateId:macroToll.id});
             await run('clear',...identity('$0'),'m RenameMe','RenameMe B');
             const written=await rpc('snapshot');
@@ -162,7 +169,7 @@ const root=path.resolve(__dirname,'../..');
             });
             await run(identity().join('\n'));
             assert.equal(await rpc('check',{id:'aa'}),true,await table.locator('#hint').innerText());
-            assert.equal((await rpc('status')).amount,1);
+            assert.equal((await rpc('status')).amount,0);
             const tabs=frame.locator('#classic-sheets [role=tab]');
             await frame.getByRole('button',{name:'复制表',exact:true}).click();
             assert.equal(await tabs.count(),2);
@@ -242,6 +249,7 @@ const root=path.resolve(__dirname,'../..');
             await rpc('select',{id:'aa'});
             await run(...identity());
             assert(await rpc('check',{id:'aa'}));
+            await proveForFee();
             await rpc('purchase',{gateId:macroToll.id});
             await rpc('select',{id:'.i'});
             await run('clear',...identity('$0'),'m IdentityLemma','IdentityLemma B');
@@ -286,17 +294,20 @@ const root=path.resolve(__dirname,'../..');
         alreadyCollected.current.global[1]=40;
         await rpc('restore',{state:alreadyCollected});
         assert.equal(await rpc('check',{id:'aa'}),true);
+        await proveForFee();
         assert.equal((await rpc('status')).amount,40,'a collected native reward cannot pay for a second time');
         await rpc('restore',{state:workspace});
         assert.equal(await rpc('check',{id:'aa'}),true,JSON.stringify(JSON.parse(workspace.current.fs).at(-1))+' '+await table.locator('#hint').textContent());
+        assert.equal((await rpc('status')).amount,0);
+        await proveForFee();
         let earning=await rpc('status');
         assert(earning.achievements.includes('我推出我')&&earning.achievements.includes('吃素啦'));
         assert.equal(earning.amount,1);assert.equal(earning.spent,0);
         assert(earning.claimedRewards.includes(coin.id));
-        assert.equal(await rpc('check',{id:'aa'}),true);
+        assert.equal(await rpc('check',{id:firstPaid.id}),true);
         assert.equal((await rpc('status')).amount,1);
         const earned=await rpc('snapshot');
-        assert(!earned.current.global[0].includes('macro'),'first proof earns the fee, not the recording tool');
+        assert(!earned.current.global[0].includes('macro'),'b>b earns the fee for recording');
         const encoded=await originalRoundTrip(await rpc('export'),async original=>{
             assert.equal(await original.locator('.achievement .achieved[data-tr="我推出我"]').count(),1);
             const types=await original.evaluate(async({coin,gate})=>{
@@ -360,11 +371,14 @@ const root=path.resolve(__dirname,'../..');
         assert.equal(allGates.amount,0);assert.equal(allGates.spent,23);
         assert(JSON.parse((await rpc('snapshot')).current.fs)[5].includes('a3'));
         for(const id of other)assert(allGates.paidTolls.includes(id),'payment vanished after leaving lab '+id);
-        const creative=structuredClone(workspace);
-        creative.current.mode='creative';
-        await rpc('restore',{state:creative});
+        const benchURL=frame.url();
+        await frame.goto(benchURL+'?creative');
+        await frame.locator('#panel-1.show').waitFor();
+        assert.equal((await rpc('status')).mode,'creative');
         await rpc('select',{id:'.i'});
         assert.equal((await rpc('status')).spent,0);
+        await frame.goto(benchURL);
+        await frame.locator('#panel-1.show').waitFor();
         // The paired workspaces for replaying later proofs own their required
         // tools before selection, just as they would in a progressed save.
         const prepared=structuredClone(paid);

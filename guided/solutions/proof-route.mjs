@@ -55,8 +55,13 @@ export function planGuideRoute({library,catalog=[...library.byId.values()],rewar
         candidates.push(requirements(question,record));
     }
     const provides=(ids,tool)=>ids.some(id=>grantable.has(id)&&hasProofTool(tool,key=>key===id));
-    const feesFor=(entrances,missing)=>new Set([...entrances,...tolls.filter(gate=>
-        missing.some(tool=>provides(gate.grants,tool)))]);
+    function feesFor(entrances,missing){
+        // Required passages come first. Where several tools can perform a
+        // step, buy the smaller prerequisite before its full extension.
+        const options=tolls.filter(g=>missing.some(t=>provides(g.grants,t)));
+        options.sort((a,b)=>a.cost-b.cost);
+        return new Set([...entrances,...options]);
+    }
     function prepare(candidate){
         const {question,prerequisites,required,entrances}=candidate;
         const section=library.sectionMap.get(question.section);
@@ -75,11 +80,15 @@ export function planGuideRoute({library,catalog=[...library.byId.values()],rewar
                 if(canEnter(trial,mode,gate,tasks)||trial[1]<gate.cost)continue;
                 if(gate.requires&&missingTools([gate.requires],trial[0]).length)continue;
                 if(!gateReady(gate,done,id=>owns(id,trial[0])))continue;
+                const after=gate.after?.every(n=>done.has(n))?[...gate.after]:
+                    (gate.afterAny||[]).filter(n=>done.has(n)).slice(0,1);
+                // Cite the first completed alternative, never both paths.
+                const approach=gate.approaches?.find(path=>path.every(n=>done.has(n)));
                 const balanceBefore=trial[1];
                 if(!buyToll(trial,mode,gate.id,native,tasks))continue;
                 const grants=grant(gate.grants,trial);
                 purchases.push({id:gate.id,title:gate.title,cost:gate.cost,requires:gate.requires,
-                    after:(gate.after||[]).filter(n=>done.has(n)),grants,balanceBefore,balanceAfter:trial[1]});
+                    after,...(approach?{approach}:{}),grants,balanceBefore,balanceAfter:trial[1]});
                 changed=true;
             }
         }while(changed);

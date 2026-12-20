@@ -60,12 +60,15 @@ try{
         await editor.locator('#solution h1').filter({hasText:q.title}).waitFor();
         assert((await editor.locator('.pack-note').innerText()).includes(pack.title));
         await start(q,false,5000);
-        assert.equal(await offer.evaluate(el=>el.previousElementSibling.dataset.questionId),q.id);
+        const anchor=await offer.evaluate(el=>el.previousElementSibling.dataset.questionId);
+        const first=library.byId.get(anchor);
+        assert(first&&pack.lines.includes(first.sourceLine),'包卡应跟在本节首个关联题之后');
         assert.equal(await offer.locator('.condition-label').textContent(),'解锁条件');
         const summary=await offer.locator('.unlock-items').textContent();
         assert(summary.includes(pack.rules.length+' 条'+(pack.id==='.zfc'?'简写':'定理')));
-        assert(await offer.locator('.pack-source').filter({hasText:q.title}).count());
-        assert.equal(await offer.locator('.pack-status').innerText(),'未解锁');
+        assert(await offer.locator('.pack-source, .proof-link').filter({hasText:q.title}).count());
+        assert.equal(await offer.locator('.pack-status').innerText(),pack.id==='.prop'?'可购买':'未解锁');
+        if(pack.route)assert.equal(await offer.locator('.gate-exercises .proof-choices').count(),pack.route.requirements.length);
         assert((await offer.locator('.condition-body').textContent()).includes(pack.id==='.prop'?'101 µg':'5 mg'));
         await open();
         assert((await card.locator('.condition-body').innerText()).includes(q.title));
@@ -95,7 +98,13 @@ try{
             assert((await card.textContent()).includes(alt.title));
             await close('pack-sheet');
         }
-        if(!pack.fee)continue;
+        if(!pack.fee){
+            await start(q,true,0);await open();
+            assert.equal(await card.getByRole('button',{name:'从已通过的练习取得'}).count(),0,'只过一题不可领整包');
+            assert(await card.locator('button.primary').isDisabled());
+            await close('pack-sheet');
+            continue;
+        }
 
         await start(q,true,4000);
         assert.match(await offer.innerText(),/还差 1 mg/);

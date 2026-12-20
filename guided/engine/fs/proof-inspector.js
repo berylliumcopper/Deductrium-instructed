@@ -1,3 +1,4 @@
+import { proofCell, proofColumns } from "./proof-cells.js";
 import {previewSystem} from './proof-scope.js';
 export {previewSystem};
 
@@ -82,14 +83,13 @@ export class ProofInspector {
             // Retained cells only need an update when the row gains its
             // first reference or loses its last one.
             if(i<retained && previous?.[i] && Boolean(previous[i].length)===Boolean(this.uses[i].length))continue;
-            const start=i*8;
-            for(let j=0;j<8;j++){
-                const cell=this.list.children[start+j];
+            for(let j=0;j<proofColumns;j++){
+                const cell=proofCell(this.list,i,j);
                 if(!cell)continue;
                 if(cell.dataset.proofRow!==String(i))cell.dataset.proofRow=String(i);
                 cell.classList.toggle('p-unused',j!==0&&!this.uses[i].length);
             }
-            const index=this.list.children[start];
+            const index=proofCell(this.list,i);
             index.tabIndex=0;
             index.setAttribute('role','button');
             index.setAttribute('aria-label','查看 p'+i+' 的证明步骤');
@@ -104,7 +104,7 @@ export class ProofInspector {
         if(index===null)return;
         const mark=(i,kind)=>{
             for(let j=0;j<3;j++){
-                const cell=this.list.children[i*8+j];
+                const cell=proofCell(this.list,i,j);
                 if(cell){cell.dataset.proofLink=kind;this.marked.push(cell)}
             }
         };
@@ -131,7 +131,7 @@ export class ProofInspector {
         this.panel.replaceChildren();this.stack=[];
         if(restoreFocus){
             if(this.scroller)this.scroller.scrollTop=this.scrollTop;
-            this.list.children[this.rootIndex*8]?.focus({preventScroll:true});
+            proofCell(this.list,this.rootIndex)?.focus({preventScroll:true});
         }
     }
     back() {

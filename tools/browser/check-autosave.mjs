@@ -122,6 +122,13 @@ try{
   await third.locator('[data-layer=fs]').click();await saved(third);
   await third.reload();await saved(third);
   assert(!await third.locator('#hint-sheet').isVisible());
+  // The first microgram comes from b>b. Keep the preceding draft intact
+  // and pay for the macro exercise out of this verified reward.
+  for(const cmd of ['clear','d a1 b b>b','d a1 b b','d a2 b b>b b','d mp 2 0','d mp 3 1'])await run(cmd);
+  await third.locator('#target .primary').click();
+  await third.locator('#target .feedback').filter({hasText:'证明已验证'}).waitFor();
+  await saved(third);
+  assert.equal(await third.locator('#wallet').textContent(),'推理素 1 µg');
   await write(third,'d a1 SearchDraft');
   const search=third.locator('#search'), results=third.locator('#search-dialog');
   await search.click();
@@ -232,6 +239,42 @@ try{
   assert.equal(await tabs.count(),once);
   assert((await stored()).engine.current.hsTable.classic.sheets.some(s=>s.input==='d a1 keep'));
   assert.deepEqual(errors,[]);
+  // The row limit is available before an error. A genuine timeout also
+  // provides a shortcut to the same setting, including on a phone.
+  await third.goto('http://127.0.0.1:'+server.address().port+'/index.html?creative#q-803');
+  await saved(third);
+  const limit=third.locator('#timeSelect'),closeSettings=third.locator('#save-dialog .close');
+  await third.locator('#open-save').click();
+  assert.equal(await limit.inputValue(),'10');
+  await closeSettings.click();
+  const types=third.frameLocator('#engine');
+  await third.locator('[data-layer=tt]').click();
+  await types.locator('#type-add').click();
+  const addedRow=types.locator('#inhabit-list .type-source').last();
+  await addedRow.fill('true : True');
+  await addedRow.evaluate(input=>{
+    const now=Date.now;
+    let time=now();
+    try{Date.now=()=>time+=11000;input.blur()}finally{Date.now=now}
+  });
+  await third.setViewportSize({width:360,height:800});
+  const shortcut=types.getByRole('button',{name:'修改超时'});
+  await shortcut.click({timeout:5000});
+  await third.locator('#timeSelect:focus').waitFor({timeout:5000});
+  assert(await limit.evaluate(el=>el===document.activeElement&&el.getBoundingClientRect().bottom<innerHeight));
+  await limit.selectOption('60');
+  await third.locator('#timeSelect:enabled').waitFor();
+  await closeSettings.click();
+  await types.locator('#retry').click();
+  await types.locator('#inhabit-list .wrapper.pending').waitFor({state:'hidden'});
+  assert.equal(await shortcut.count(),0);
+  assert.equal(await types.locator('#inhabit-list .wrapper.error').count(),0);
+  await saved(third);
+  await third.reload();await saved(third);
+  await third.locator('#open-save').click();
+  assert.equal(await limit.inputValue(),'60');
+  assert.deepEqual(errors,[]);
+  console.log('类型层时限设置、超时跳转、重试、窄屏与重载通过');
   console.log('空草稿、旧档空标签、手动新建表、未完成输入和重复切题通过');
   console.log('多页面、即时刷新、导入回滚、跨层草稿、攻略跳转、侧栏和收费题恢复通过');
 }finally{await browser?.close();server.close()}

@@ -25,10 +25,14 @@ export class Proof {
         const tools=new Set([...base,...requiredProofTools(q),...extra]);
         if(line>=2787)tools.add('dQ');
         if(line>=2790)tools.add('dQn');
-        if(line>=2794&&line!==2796){tools.add('dQop1');tools.add('dQ<=');}
+        if(line>=2794&&line!==2796)tools.add('dQop1');
+        if(line>2794&&line!==2796)tools.add('dQ<=');
         if(line>=2800&&line!==2802&&line!==2803)tools.add('dQ*');
         if(line>=2806)tools.add('dQ/');
         if(line>=2816)tools.add('dR');
+        // These goals have no order symbol. Their proofs still convert
+        // inclusion of the zero cut to nonnegativity before multiplying.
+        if([2843,2844,2845,2846,2848].includes(line))tools.add('dR<=');
         if(line>=2852)tools.add('dCauchy');
         if(line===2855)tools.add('dCauchy2R');
         this.tools=[...tools];

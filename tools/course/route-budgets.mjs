@@ -1,3 +1,4 @@
+import {preferredSources} from '../../guided/course/conditions.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
@@ -36,24 +37,15 @@ export const routes=[
 ];
 
 // These hints can be funded by the named proof before submitting the target.
-const highCostHintSources=new Map([[780,775],[649,1719],[653,649],[657,653],[2846,1719],[2855,1719]]);
+const highCostHintSources=new Map([[780,775],[649,1719],[653,649],[657,653],...[2819,2821,2830,2832,2834,2836,2839,2841,2843,2844,2845,2846,2848,2855].map(line=>[line,1719])]);
 
 const mainline=q=>!q.challenge&&q.revisitAfter===undefined;
 
 function mainProofSources(model){
   const byLine=new Map(model.questions.map(q=>[q.line,q]));
   const order=new Map(model.sections.flatMap(section=>section.order).map((line,i)=>[line,i]));
-  const ranked=model.proofUnlocks.filter(route=>route.lines.every(line=>byLine.has(line)&&!byLine.get(line).challenge))
-    .map(route=>({
-      route,
-      revisit:route.lines.some(line=>byLine.get(line).revisitAfter!==undefined),
-      position:Math.max(...route.lines.map(line=>order.get(line)??Infinity))
-    }));
-  // Prefer the mainline over a return, then the first route the reader can finish.
-  ranked.sort((a,b)=>Number(a.revisit)-Number(b.revisit)||a.position-b.position);
-  const sources=new Map();
-  for(const {route} of ranked)for(const tool of route.tools)if(!sources.has(tool))sources.set(tool,route);
-  return sources;
+  return preferredSources(model.proofUnlocks,order,line=>!byLine.has(line)||byLine.get(line).challenge,
+    line=>byLine.get(line).revisitAfter!==undefined);
 }
 
 // Close only over the requested goals, their required tools, named definitions and section gates.
@@ -69,7 +61,9 @@ export function simulate(model,targets,{practice=false,hints=false,openAll=false
     if(plannedTools.has(id))return;
     plannedTools.add(id);
     const source=sources.get(id);
-    if(source?.lines.every(line=>mainline(questions.get(line)))){source.lines.forEach(needQuestion);return}
+    // The supplied induction proof already uses bounded separation.
+    // Buying the symbol lets that proof run before the free award.
+    if(source?.lines.every(line=>mainline(questions.get(line))&&!questions.get(line).tools.includes(id))){source.lines.forEach(needQuestion);return}
     const fee=[...model.tolls,...shortcuts].find(g=>g.grants.includes(id));
     if(fee){needFee(fee);return}
     if(source){source.lines.forEach(needQuestion);return}
@@ -81,6 +75,8 @@ export function simulate(model,targets,{practice=false,hints=false,openAll=false
     if(g.after?.length)g.after.forEach(needQuestion);
     else if(g.afterAny?.length)needQuestion(g.afterAny[0]);
     else if(g.instead)needTool(g.instead);
+    for(const part of g.requirements||[])needQuestion(part.lines.find(n=>plan.has(n))??part.lines[0]);
+    if(g.approaches)(g.approaches.find(path=>path.every(n=>plan.has(n)))??g.approaches[0]).forEach(needQuestion);
     if(g.requires)needTool(g.requires);
   }
   function needQuestion(line){
@@ -109,12 +105,12 @@ export function simulate(model,targets,{practice=false,hints=false,openAll=false
   const start=q=>Math.max(positions.get(q.line),(positions.get(q.revisitAfter)??-1)+0.5);
   const order=readingOrder.sort((a,b)=>start(a)-start(b));
   const bridgeLines=new Set([...model.sections.flatMap(s=>s.prereqs),...order.flatMap(q=>q.inputs),
-    ...model.proofUnlocks.flatMap(u=>u.lines),...[...model.tolls,...shortcuts].flatMap(g=>[...(g.after||[]),...(g.afterAny||[])])]);
+    ...model.proofUnlocks.flatMap(u=>u.lines),...[...model.tolls,...shortcuts].flatMap(g=>[...(g.after||[]),...(g.afterAny||[]),...(g.approaches?.flat()||[]),...(g.requirements?.flatMap(r=>r.lines)||[])])]);
   const accessible=id=>(model.tools[id]||[id]).some(t=>owned.has(t));
   const covers=(items,set)=>items.every(n=>set.has(n));
   const entered=gate=>paid.has(gate.id??gate.sourceLine)||done.has(gate.bypass)||
     (!gate.lines.length&&gate.grants.length>0&&gate.grants.every(accessible));
-  const purchasable=gate=>!entered(gate)&&gateReady(gate,done,accessible)&&(!gate.requires||accessible(gate.requires));
+  const purchasable=gate=>!entered(gate)&&gateReady(gate,done,id=>accessible(id)||paid.has(id))&&(!gate.requires||accessible(gate.requires));
   function sectionOpen(section,passed,owns){
     return section.prereqs.every(line=>{
       const alternative=model.entranceAlternatives?.[line];
@@ -167,7 +163,10 @@ export function simulate(model,targets,{practice=false,hints=false,openAll=false
     const gates=[...shopping]
       .filter(purchasable)
       .sort((a,b)=>a.cost-b.cost||a.sourceLine-b.sourceLine);
-    const gate=gates[0],hint=open.find(q=>targetSet.has(q.line)&&q.hints.length);
+    // A target may already be readable while a funding proof still
+    // needs a tool. Do not spend its budget on the target first.
+    const gate=gates[0],hint=open.find(q=>targetSet.has(q.line)&&q.hints.length&&
+      (!practice||!highCostHintSources.has(q.line)||done.has(highCostHintSources.get(q.line))));
     const cost=hint?hint.hints.reduce((s,n)=>s+n,0):gate?.cost;
     assert(cost,'路线存在未解释的依赖 '+[...plan].filter(n=>!done.has(n)).join('、'));
     if(balance>=cost){
@@ -235,7 +234,7 @@ export function simulate(model,targets,{practice=false,hints=false,openAll=false
     planIncome+=sumCoins(coins);
     coins.forEach(coin=>planReceipts.add(coin.id));
   }
-  const planCost=[...shopping].reduce((sum,gate)=>sum+gate.cost,0)+(hints?targets.flatMap(n=>questions.get(n).hints).reduce((s,n)=>s+n,0):0);
+  const planCost=[...shopping].filter(g=>!plan.has(g.bypass)).reduce((sum,gate)=>sum+gate.cost,0)+(hints?targets.flatMap(n=>questions.get(n).hints).reduce((s,n)=>s+n,0):0);
   return {complete:complete(),plan:[...plan],done:[...done],extra,optionalIncome,earned,spent,balance,planIncome,planCost,
     shortfall:complete()?0:shortfall,blockedAt:complete()?null:blockedAt,shortages,ledger};
 }
@@ -263,7 +262,7 @@ export function sourcesIncludingUpgrades(model){
   const toolSources=[...mainProofSources(model)].filter(([tool,route])=>
     visibleTools([tool]).length&&route.lines.every(line=>!revisitLines.has(line)))
     .flatMap(([,route])=>route.lines);
-  const shopSources=model.tolls.filter(g=>!g.hint).flatMap(g=>g.after||[]);
+  const shopSources=model.tolls.filter(g=>!g.hint).flatMap(g=>[...g.after||[],...g.approaches?.[0]||[],...g.requirements?.map(r=>r.lines[0])||[]]);
   return [...new Set([...allSources(model),...toolSources,...shopSources])];
 }
 // Check both the dependency-only route and the route with ordinary exercises.
@@ -272,13 +271,13 @@ export function checkBudgets(model){
   const targets=allSources(model);
   for(const openAll of [false,true]){
     const strict=simulate(model,targets,{openAll});
-    const optional=[522,657,780,1719,...model.questions.filter(q=>q.revisitAfter!==undefined).map(q=>q.line)];
+    const optional=[657,780,1719,...model.questions.filter(q=>q.revisitAfter!==undefined).map(q=>q.line)];
     for(const line of optional)assert(!strict.plan.includes(line),'选做题变成必要条件 '+line);
     const funded=simulate(model,targets,{openAll,practice:true});
     assert(funded.complete,'普通练习未能补足路线差额');
     assert(funded.ledger.filter(e=>funded.extra.includes(e.proof)).every(regularFunding),'路线依赖未列明的大奖');
   }
-  assert(simulate(model,[45]).complete,'新手录制第一个推理宏需要额外刷题');
+  assert(simulate(model,[38,45]).complete,'新手录制第一个推理宏需要额外刷题');
   for(const [,goals] of routes){
     const funded=simulate(model,goals,{practice:true});
     assert(funded.complete,'已有选题仍无法到达 '+goals);

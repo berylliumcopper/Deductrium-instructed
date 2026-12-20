@@ -1,3 +1,4 @@
+import { proofCell, proofColumns } from "./proof-cells.js";
 import { TR } from "../lang.js";
 import { ASTMgr } from "./astmgr.js";
 import { ASTParser } from "./astparser.js";
@@ -311,7 +312,7 @@ export class FSCmd {
             const rows=system.propositions;
             for(let i=0;i<rows.length&&suggestions.length<16;i++){
                 if(filter.startsWith("-") ? rows.length+Number(filter)!==i : !String(i).startsWith(filter))continue;
-                if(gui.propositionList.children[i*8]?.classList.contains("p-match-failed"))continue;
+                if(proofCell(gui.propositionList, i)?.classList.contains("p-match-failed"))continue;
                 let hint=this.astparser.stringifyTight(rows[i].value);
                 if(remaining===1&&!replaceNames.length){
                     try{hint+="　⇒　"+result([...inputs,i],[])}catch{continue}
@@ -884,8 +885,8 @@ export class FSCmd {
                         }, undefined, true);
                     }
                     catch (e) {
-                        for (let si = 0; si < 8; si++) {
-                            const el = document.querySelector(`#prop-list div:nth-child(${(i + 1) * 8 - 7 + si})`);
+                        for (let si = 0; si < proofColumns; si++) {
+                            const el = proofCell(this.gui.propositionList, i, si);
                             if (el)
                                 el.classList.add("p-match-failed");
                             this.pListMasked = true;

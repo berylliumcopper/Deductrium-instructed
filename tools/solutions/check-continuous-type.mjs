@@ -9,6 +9,8 @@ import {sections as formalSections,lessonFor as formalLesson} from '../../guided
 import {typeSolutionFiles} from '../../guided/solutions/catalog.mjs';
 import {continuousTypes,typeDefinitionName,typeReferences} from '../../guided/solutions/continuous-type.mjs';
 import {buildContinuousGuide} from '../../guided/solutions/continuous-guide.mjs';
+import typePassages from '../../guided/solutions/passages/types.mjs';
+import {selfGatedTools,verifyTypeSolutions} from './verify-type-solutions.mjs';
 
 const get=path=>JSON.parse(readFileSync(new URL(path,import.meta.url),'utf8'));
 const catalog=get('../../guided/data/catalog.json');
@@ -76,7 +78,58 @@ function checkSynthetic(){
 
 function checkCourse(){
     const plans=continuousTypes(ordered);
+    const passed=new Set();
+    for(const {line,q,recipe} of ordered){
+        assert.deepEqual(selfGatedTools(q,recipe.tools||[],passed),[],line+' 提前使用了本题的奖励');
+        if(!recipe.refutation&&recipe.sections?.length)passed.add(line);
+    }
+    // The trans2 tile can be reached through 1337 before proving 1305.
+    // Pushout, on the other hand, is awarded only after 1305.
+    const sphere=byLine.get(1305);
+    assert.deepEqual(selfGatedTools(sphere,['ttrans2'],new Set()),['ttrans2']);
+    assert.deepEqual(selfGatedTools(sphere,['ttrans2','ttpo'],new Set([1337])),['ttpo']);
+    // Offsets refer to displayed rows, after shared definitions are omitted.
+    // Inserting a lemma can leave a valid range pointing at the wrong proof.
+    for(const [key,groups] of Object.entries(typePassages)){
+        const [line,i]=key.split('.').map(Number);
+        const rows=plans.get(line)?.sections[i]?.commands;
+        assert(rows?.length,key+' 没有对应的类型表');
+        assert.equal(groups[0][0],0);
+        for(const [j,[start,title,why]] of groups.entries()){
+            const end=groups[j+1]?.[0]??rows.length;
+            assert(title&&why&&start<end&&end<=rows.length,key+' 分段越界');
+        }
+    }
+    for(const [key,names] of [
+        ['1305.2',['guideConstChange','guideCancelBack','groupFace']],
+        ['1305.3',['divBaseLaw','guideNaturalQ1305','guideRoundSphereNew','guideConjComposite']],
+        ['1350.4',['jnDepRefl','jnDpack','jnDround']],
+        ['1350.5',['jnDiv','jnTip','jnTarget']],
+        ['1356.8',['hzMarkBigInvData','hzMarkTopCancelFront','hzMarkSame','hzMarkIfFlat']],
+        ['1356.9',['hzMarkConst','hzMarkBand','hzMarkWitness']],
+        ['1582.9',['permApart','permInvRemains','permInsideLaw']]
+    ]){
+        const [line,i]=key.split('.').map(Number);
+        const rows=plans.get(line).sections[i].commands;
+        assert.deepEqual(typePassages[key].map(([start])=>declaration(rows[start])),names,key+' 讲解与引理错位');
+    }
+    for(const [example,general,forbidden] of [
+        [1161,1162,['guideIdEquiv']],
+        [1432,1536,['guideEquivInd','guideBiId','guideBiProp','guideEqFromFun']]
+    ]){
+        assert(guide.order.indexOf(example)<guide.order.indexOf(general));
+        for(const row of commands(full[example].sections)){
+            const refs=typeReferences(row);
+            for(const name of forbidden)assert(declaration(row)!==name&&!refs.has(name),example+' 提前使用 '+name);
+        }
+    }
     for(const [line,name,source] of [
+        [1100,'leafBranches',1097],[1165,'emptyToFalse',1094],[1169,'emptyToFalse',1094],
+        [1432,'guideIdEquiv',1162],[1432,'guideHas',1430],[1536,'guideProdProp',1432],
+        [1500,'guideNoContraction',1367],[1507,'guideNoContr',1500],
+        [1235,'zTranslate',1228],[1242,'zSwap',1228],[1229,'addZ_x_neg',1224],
+        [1308,'guideCircleExtend',1286],[1558,'untruncProp',1431],
+        [1572,'bkSumAssoc',1570],[1580,'bkNewInput',1578],
         [1286,'guideWalkZ',1260],[1282,'guideFiberEquiv',1286],
         [1359,'hzHopfWitness',1356],[1582,'bkFinMul',1574]
     ]){
@@ -132,9 +185,9 @@ function checkCourse(){
 }
 
 async function browser(){
-    const {verifyTypeSolutions}=await import('./verify-type-solutions.mjs');
     const suites=[
-        [1569,1570,1572,1574],
+        [1161,1162,1435,1430,1432,1536],
+        [1569,1570,1572,1574,1578,1580],
         [1602,1606,1622,1625,1628,1630],
         [1423,1453,1459],
         [1423,807,809,993],
@@ -159,7 +212,6 @@ if(process.argv.includes('--browser'))await browser();
 // Exercise name lookup and the gates with every unrelated definition still
 // present. Isolated experiments have their own restricted tool environments.
 if(process.argv.includes('--notebook')){
-    const {verifyTypeSolutions}=await import('./verify-type-solutions.mjs');
     const stages=ordered.filter(({q})=>!experiment(q)).map(({line,recipe})=>{
         const {sections}=guide.records[line];
         assert(sections&&recipe.sections,'共用笔记只接受完整的证明或反证');
@@ -225,7 +277,6 @@ function minimalStages(only,mode){
 }
 
 async function browserAll(){
-    const {verifyTypeSolutions}=await import('./verify-type-solutions.mjs');
     const onlyAt=process.argv.indexOf('--only');
     const only=onlyAt<0?null:new Set(process.argv.slice(onlyAt+1).filter(arg=>/^\d+$/.test(arg)).map(Number));
     const mode=process.argv.includes('--changed')?'changed':process.argv.includes('--unchanged')?'unchanged':'all';

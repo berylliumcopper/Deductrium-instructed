@@ -39,51 +39,55 @@ export function prime(p){
                     const total=p.trans(p.call('.S+',['$a','#w'],na,nw),p.sym(p.call('d+2',['$a','#w'],na,nw)),p.rw(next,eq));
                     return p.step('.m',[p.rw(total,leSum('S($a)','#w',succ('$a',na),nw)),lt],'$a=$b');
                 }))));
+    // Work with ordinary a,b,c in the local proof. A schematic replacement
+    // inside an equality could otherwise leave a free witness. Record the
+    // universally quantified rule once, just as for the integer lemmas.
     function general(name,title,why,inputs,goal,fn){
-        const params=[...new Set(inputs.join(' ').match(/\$[a-z]+/g))];
-        const body=inputs.map(term=>'('+term.replaceAll('$','#')+')').join('&');
-        p.lemma(name,title,why,inputs,goal,(...facts)=>{
-            const bind=index=>index===params.length?p.assume(body,line=>fn(...p.split(line,inputs.length))):
-                p.all(params[index].replace('$','#'),()=>bind(index+1));
-            return p.mp(p.spec(bind(0),...params),p.and(...facts));
+        const vars=[...new Set(inputs.join(' ').match(/\$[a-z]+/g))];
+        const body=inputs.map(term=>'('+term.replaceAll('$','')+')').join('&');
+        p.sheet(name+'Direct',title,why,[body],goal.replaceAll('$',''),joint=>fn(...p.split(joint,inputs.length)));
+        p.sheet(name,title,why,inputs,goal,(...facts)=>{
+            let all=p.ax('v'.repeat(vars.length)+'>'+name+'Direct',...vars.map(v=>v.slice(1)));
+            for(let j=1;j<vars.length;j++)all=p.step('v'.repeat(j)+'.Vcn',[all],'#'+j);
+            return p.mp(p.spec(all,...vars),p.and(...facts));
         });
     }
     general('bPrMono','同乘自然数保序','若 a+r=b，分配律给出 ca+cr=cb。',
-        [...triple,'$a<=$b'],'$c*$a<=$c*$b',(na,nb,nc,le)=>unpack('+','#a','#b',na,nb,le,'#r',(nr,eq)=>{
-            const order=leSum('(#c*#a)','(#c*#r)',product('#c','#a',nc,na),product('#c','#r',nc,nr));
-            return p.rw(eq,p.rw(p.sym(p.call('.*+d',['#c','#a','#r'],nc,na,nr)),order));
+        [...triple,'$a<=$b'],'$c*$a<=$c*$b',(na,nb,nc,le)=>unpack('+','a','b',na,nb,le,'#r',(nr,eq)=>{
+            const order=leSum('(c*a)','(c*#r)',product('c','a',nc,na),product('c','#r',nc,nr));
+            return p.rw(eq,p.rw(p.sym(p.call('.*+d',['c','a','#r'],nc,na,nr)),order));
         }));
-    general('bPrCancel','约去正因子','把左侧的公因子换到右侧，写成后继再约去。',
+    p.lemma('bPrCancel','约去正因子','已知 ca=cb，先交换两个积的因子，得到 ac=bc。用整数章已经证明的 bZnatCancelForAllABC 消去末尾的 c。这里用的是自然数消去律，c≠0 不能省。',
         [...triple,'~$c=0','$c*$a=$c*$b'],'$a=$b',(na,nb,nc,pos,eq)=>{
-            const swapped=p.trans(p.call('.*s',['#a','#c'],na,nc),eq,p.call('.*s',['#c','#b'],nc,nb));
-            return pred('#c',nc,pos,(next,nw)=>p.call('.*e',['#a','#b','#w'],na,nb,nw,p.rw(next,swapped)));
+            const swapped=p.trans(p.use('<<.*s',na,nc),eq,p.use('<<.*s',nc,nb));
+            return p.use('bZnatCancel',na,nb,nc,pos,swapped);
         });
     general('bPrUnit','乘一不变','把 1 写成零的后继，再用乘法递推式。',['$a@N'],'$a*1=$a',na=>{
-        const expand=p.rw(p.sym(p.ax('d1')),p.call('d*2',['#a','0'],na,zero()));
-        return p.trans(p.rw(p.call('d*1',['#a'],na),expand),p.call('.0+',['#a'],na));
+        const expand=p.rw(p.sym(p.ax('d1')),p.call('d*2',['a','0'],na,zero()));
+        return p.trans(p.rw(p.call('d*1',['a'],na),expand),p.call('.0+',['a'],na));
     });
-    general('bPrDiff','两个倍数的差仍是倍数','设 a+b=cu，a=cv。若 u≤v，则 a+b≤a，只能有 b=0；若 v≤u，写 u=v+r，消去 a 就得到 b=cr。',
+    general('bPrDiff','两个倍数的差仍是倍数','设 a=cj，a+b=ck。若 k≤j，则 a+b≤a，只能有 b=0。若 j≤k，写 k=j+r，消去 a 就得到 b=cr。',
         [...triple,'$c/|$a','$c/|($a+$b)'],'$c/|$b',(na,nb,nc,first,both)=>{
-            const total=p.call('.+@N',['#a','#b'],na,nb);
-            return unpack('*','#c','#a',nc,na,first,'#j',(nj,part)=>
-                unpack('*','#c','(#a+#b)',nc,total,both,'#k',(nk,whole)=>{
-                    const cancel=(term,nt,eq)=>p.call('.+e',[term,'#b','#a'],nt,nb,na,
-                        p.trans(p.call('.+s',[term,'#a'],nt,na),eq,p.call('.+s',['#a','#b'],na,nb)));
+            const total=p.call('.+@N',['a','b'],na,nb);
+            return unpack('*','c','a',nc,na,first,'#j',(nj,part)=>
+                unpack('*','c','(a+b)',nc,total,both,'#k',(nk,whole)=>{
+                    const cancel=(term,nt,eq)=>p.call('.+e',[term,'b','a'],nt,nb,na,
+                        p.trans(p.call('.+s',[term,'a'],nt,na),eq,p.call('.+s',['a','b'],na,nb)));
                     return p.either(p.call('.<=|>=',['#k','#j'],nk,nj),le=>{
                         const reverse=p.rw(part,p.rw(whole,p.use('bPrMono',nk,nj,nc,le)));
-                        const same=p.call('.<=s',['#a','(#a+#b)'],na,total,leSum('#a','#b',na,nb),reverse);
-                        const empty=cancel('0',zero(),p.trans(p.call('d+1',['#a'],na),same));
-                        return divides('#c','#b',nc,nb,'0',zero(),p.trans(p.call('d*1',['#c'],nc),empty));
+                        const same=p.call('.<=s',['a','(a+b)'],na,total,leSum('a','b',na,nb),reverse);
+                        const empty=cancel('0',zero(),p.trans(p.call('d+1',['a'],na),same));
+                        return divides('c','b',nc,nb,'0',zero(),p.trans(p.call('d*1',['c'],nc),empty));
                     },le=>unpack('+','#j','#k',nj,nk,le,'#r',(nr,eq)=>{
-                        const expanded=p.call('.*+d',['#c','#j','#r'],nc,nj,nr);
-                        const rest=cancel('(#c*#r)',product('#c','#r',nc,nr),p.trans(p.sym(p.rw(part,expanded)),p.rw(p.sym(eq),whole)));
-                        return divides('#c','#b',nc,nb,'#r',nr,rest);
+                        const expanded=p.call('.*+d',['c','#j','#r'],nc,nj,nr);
+                        const rest=cancel('(c*#r)',product('c','#r',nc,nr),p.trans(p.sym(p.rw(part,expanded)),p.rw(p.sym(eq),whole)));
+                        return divides('c','b',nc,nb,'#r',nr,rest);
                     }));
                 }));
         });
-    general('bPrAdd','给倍数再加一次除数','若 dr=a，则 d·S(r)=a+d。',
-        [...pair,'$b/|$a'],'$b/|($a+$b)',(na,nb,fact)=>unpack('*','#b','#a',nb,na,fact,'#r',(nr,eq)=>
-            divides('#b','(#a+#b)',nb,p.call('.+@N',['#a','#b'],na,nb),'S(#r)',succ('#r',nr),p.rw(eq,p.call('d*2',['#b','#r'],nb,nr)))));
+    general('bPrAdd','给倍数再加一次除数','若 br=a，则 b·S(r)=a+b。',
+        [...pair,'$b/|$a'],'$b/|($a+$b)',(na,nb,fact)=>unpack('*','b','a',nb,na,fact,'#r',(nr,eq)=>
+            divides('b','(a+b)',nb,p.call('.+@N',['a','b'],na,nb),'S(#r)',succ('#r',nr),p.rw(eq,p.call('d*2',['b','#r'],nb,nr)))));
     const hit=term=>`h/|(a*${term})`;
     const positive=term=>`(~${term}=0&${hit(term)})`;
     const multiple=term=>`(${hit(term)}>d/|${term})`;

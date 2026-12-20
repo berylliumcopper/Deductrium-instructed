@@ -12,7 +12,7 @@ const placements = {
   'first-sub':[363,359,353],
   'first-quant':[431,397,420,390,435,470],
   'first-eq':[385,393],
-  'sets-ext':[486,1732,460],
+  'sets-ext':[486,460,461],
   'sets-build':[511,663,666,551,0],
   'sets-pairs':[1719,555,557,564],
   'sets-omega':[1711,618,668],
@@ -52,7 +52,7 @@ const placements = {
   'tt-infinite':[1547,1554]
 };
 const readingPlacements={
-  'sets-ext':[1732], 'sets-pairs':[564], 'sets-int':[572,0],
+  'sets-ext':[460], 'sets-pairs':[564], 'sets-int':[572,0],
   'tt-transport':[1638], 'tt-equivalence':[1163], 'tt-levels':[1533,1440],
   'tt-circle':[1417,1524], 'tt-winding':[1271,1282], 'tt-trunc':[1375],
   'tt-interval':[1392], 'tt-higher':[1356], 'tt-finite':[1582], 'tt-infinite':[1558]

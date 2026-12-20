@@ -6,7 +6,7 @@ import {buildLibrary,newBook} from '../../guided/course/library.mjs';
 import {sections as fs,lessonFor as fsLesson} from '../../guided/content/logic/fs.mjs';
 import {sections as tt,lessonFor as ttLesson} from '../../guided/content/types/tt.mjs';
 import {account,buyHintStep,hintStepsFor,workedHints,tolls,shortcuts,tollsFor,directRewardsFor,rewardFor,collectReward,buyToll,canEnter,recognizeLegacyAccess} from '../../guided/course/economy.mjs';
-import {hasProofTool,initialTools,requiredProofTools,unlocksAfter} from '../../guided/course/proof-unlocks.mjs';
+import {hasProofTool,initialTools,proofUnlocks,requiredProofTools,unlocksAfter} from '../../guided/course/proof-unlocks.mjs';
 import {nativeTolls,nativeRewards,nativeRewardGroups} from '../../guided/data/economy-map.mjs';
 import {formalConstructions} from '../../guided/content/logic/formal-constructions.mjs';
 
@@ -219,7 +219,7 @@ for(const line of [208,210]){
   assert(unlocksAfter(byLine.get(line),new Set([line])).includes('mct'));
 }
 for(const second of [418,678])for(const third of [687,689]){
-  const lines=[371,second,third];
+  const lines=[326,371,second,682,686,third];
   for(const last of lines){
     const earlier=new Set(lines.filter(n=>n!==last));
     for(const n of earlier)assert(!unlocksAfter(byLine.get(n),earlier).includes('mifft'));
@@ -231,12 +231,12 @@ for(const field of ['id','hash']){
   const imported=importNativeRewardSave(['I1','I2'].map(id=>native.get(id)[field]));
   const hasLegacy=flag=>imported[0].includes(flag.id)||imported[0].includes(flag.hash);
   assert(!unlocksAfter(byLine.get(687),new Set([687])).includes('mifft'));
-  assert(unlocksAfter(byLine.get(687),new Set([687]),hasLegacy).includes('mifft'));
+  assert(unlocksAfter(byLine.get(687),new Set([684,686,687]),hasLegacy).includes('mifft'));
 }
 for(const [construction,later,name] of [
-  [494,542,'d{}'],[505,532,'d{..}'],[505,515,'d{.}'],[463,549,'dI'],[1732,549,'d{@|}'],
+  [505,532,'d{..}'],[509,515,'d{.}'],[463,549,'dI'],[618,549,'d{@|}'],
   [549,519,'dsub'],[663,674,'dU'],[666,653,'dPow'],[1711,542,'dw'],[532,555,'d()'],
-  [555,559,'dX'],[559,564,'d()pr'],[532,1719,'dEquiv'],[559,657,'dOrder'],[565,657,'aChoice'],[1425,1417,'ttrecS1'],
+  [555,559,'dX'],[559,564,'d()pr'],[532,1719,'dEquiv'],[559,657,'dOrder'],[522,657,'aChoice'],[1425,1417,'ttrecS1'],
   [567,575,'dfZ'],[567,578,'dZ'],[575,763,'dZn'],[576,578,'dZ+'],[579,581,'dZ<='],
   [581,763,'dZ*'],[753,755,'ddiv'],
   [1662,1668,'ttmul'],[1672,1664,'ttpow'],[1682,1676,'tt!'],
@@ -244,7 +244,8 @@ for(const [construction,later,name] of [
   [1132,1154,'ttS1'],[1435,1436,'ttisSet']
 ]){
   assert(!needs(construction).includes(name),'construction requires its own reward: '+name);
-  assert(unlocksAfter(byLine.get(construction),new Set([construction])).includes(name),'missing proof reward: '+name);
+  const source=proofUnlocks.find(r=>r.lines.includes(construction)&&r.tools.includes(name));
+  assert(source&&unlocksAfter(byLine.get(construction),new Set(source.lines)).includes(name),'missing proof reward: '+name);
   assert(needs(later).includes(name),'missing prerequisite in exercise '+later+': '+name);
   assert(!tolls.some(t=>t.grants.includes(name)),'required entrance unexpectedly grants '+name);
 }
@@ -252,8 +253,14 @@ for(const {line,lines=[line],tools} of formalConstructions){
   assert(lines.includes(line)&&lines.every(n=>byLine.has(n)));
   for(const tool of tools){
     assert(native.has(tool),'unknown construction reward '+tool);
-    assert(unlocksAfter(byLine.get(line),new Set(lines)).includes(tool));
-    for(const required of lines)assert(!unlocksAfter(byLine.get(line),new Set(lines.filter(n=>n!==required))).includes(tool));
+    if(tool==='d{}'){assert(shortcuts.some(g=>g.grants.includes(tool)&&g.after.includes(494)));continue}
+    const paths=proofUnlocks.filter(route=>route.tools.includes(tool));
+    assert(paths.some(p=>lines.length===p.lines.length&&lines.every(n=>p.lines.includes(n))),'missing source '+tool+' at '+line);
+    for(const path of paths)for(const last of path.lines){
+      const q=byLine.get(last);
+      assert(unlocksAfter(q,new Set(path.lines)).includes(tool));
+      for(const required of path.lines)assert(!unlocksAfter(q,new Set(path.lines.filter(n=>n!==required))).includes(tool));
+    }
   }
 }
 for(const [line,id] of [[663,'aUnion'],[666,'aPow'],[1711,'aInf'],[616,'aReg'],[657,'aChoice'],[646,'dSd0']]){
@@ -279,11 +286,11 @@ for(const gate of tolls){
   const reference=nativeTolls.find(g=>g.id===gate.id);
   assert.equal(gate.nativeCost,reference.cost);assert.equal(gate.hash,reference.hash);
   assert.equal(gate.cost,gate.hintCost??reference.cost);
-  for(const line of [...gate.lines,...gate.after||[],...gate.afterAny||[]]){
+  for(const line of [...gate.lines,...gate.after||[],...gate.afterAny||[],...gate.approaches?.flat()||[]]){
     assert(byLine.has(line),gate.title+' 引用了未知题目 '+line);
   }
   for(const tool of gate.grants)assert(native.has(tool),'unknown native unlock '+tool);
-  const prerequisites=[...gate.after||[],...(gate.after?[]:gate.afterAny?.slice(0,1)||[])].map(n=>byLine.get(n).hash);
+  const prerequisites=[...gate.after||[],...(gate.after?[]:gate.afterAny?.slice(0,1)||[]),...gate.approaches?.[0]||[],...(gate.requirements??[]).map(r=>r.lines[0])].map(n=>byLine.get(n).hash);
   if(gate.requires)prerequisites.push(native.get(gate.requires).hash);
   if(gate.requiresToll)prerequisites.push(tolls.find(t=>t.sourceLine===gate.requiresToll).hash);
   const g=[prerequisites,gate.cost,0,0];

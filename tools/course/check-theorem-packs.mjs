@@ -14,7 +14,7 @@ const index = rows => new Map(rows.flatMap(row=>[[row.id,row],[row.hash,row]]));
 const byId = index(catalog), rewardsById = index(rewards);
 const byLine = new Map(catalog.map(q=>[q.sourceLine,q]));
 const ids = theoremPacks.map(pack => pack.id);
-const expectedRoutes={'.prop':[208],'.1st':[397,398],'.zfc':[505],'kit+*':[722,757,763]};
+const expectedRoutes={'.prop':[326,371,418,678,682,684,686,687,689],'.1st':[363,385,402,390,391,392,393,397,398],'.zfc':[460,494],'kit+*':[722,757,763]};
 assert.deepEqual(new Set(rewards.filter(r => r.title.includes('礼包')).map(r => r.id)), new Set(ids));
 
 for (const q of catalog) {
@@ -39,7 +39,7 @@ function verifyPurchase(gate,flags){
 for (const pack of theoremPacks) {
     assert.equal(rewards.find(r => r.name === pack.id)?.sourceLine, pack.sourceLine);
     assert.deepEqual(pack.lines,expectedRoutes[pack.id]);
-    assert.equal(pack.line,pack.lines[0]);
+    assert.equal(pack.line,pack.id==='.1st'?397:pack.id==='.prop'?687:pack.lines[0]);
     const gate=tolls.find(g=>g.grants.includes(pack.id));
     const shortcut=shortcuts.find(g=>g.grants.includes(pack.id));
     assert.equal(pack.fee,gate);
@@ -48,7 +48,7 @@ for (const pack of theoremPacks) {
         const q=byLine.get(line);
         assert.deepEqual(packsFor(q),[pack]);
         assert(!unlocksAfter(q,new Set()).includes(pack.id));
-        assert.equal(unlocksAfter(q,new Set([line])).includes(pack.id),!gate);
+        assert.equal(unlocksAfter(q,new Set([line])).includes(pack.id),!gate&&!pack.route);
     }
     if(gate){
         assert(['.zfc','kit+*'].includes(pack.id));
@@ -60,18 +60,17 @@ for (const pack of theoremPacks) {
         assert.throws(()=>buyToll(unqualified,'survival',gate.id,rewardsById,byId),/前置/);
         assert.deepEqual(unqualified,[[byLine.get(761).id],5000,0,0]);
         for(const line of pack.lines)verifyPurchase(gate,[byLine.get(line).hash]);
-        if(pack.id==='.zfc'){
-            assert.equal(gate.instead,'aPair');
-            verifyPurchase(gate,[rewardsById.get('aPair').hash]);
-        }
     }else{
-        const [line,tool]=pack.id==='.prop'?[272,'macro']:[401,'1st'];
+        const [line,tool]=pack.id==='.prop'?[272,undefined]:[401,'1st'];
         assert.equal(shortcut.sourceLine,line);
         assert.equal(shortcut.requires,tool);
-        const unqualified=[[],shortcut.cost,0,0];
-        assert.throws(()=>buyToll(unqualified,'survival',shortcut.id,rewardsById,byId),/请先取得/);
-        assert.deepEqual(unqualified,[[],shortcut.cost,0,0]);
-        verifyPurchase(shortcut,[rewardsById.get(tool).hash]);
+        if(tool){
+            const unqualified=[[],shortcut.cost,0,0];
+            assert.throws(()=>buyToll(unqualified,'survival',shortcut.id,rewardsById,byId),/请先取得/);
+            assert.deepEqual(unqualified,[[],shortcut.cost,0,0]);
+        }
+        for(const path of pack.id==='.1st'?[[363,385],[363,402]]:[[]])
+            verifyPurchase(shortcut,[...(tool?[rewardsById.get(tool).hash]:[]),...path.map(n=>byLine.get(n).id)]);
     }
     const gui = context(opening);
     const u = new Unlocks();
@@ -126,10 +125,13 @@ assert.deepEqual(organized.deductions,previous);
 const examples = await load('milestones');
 replay(byLine.get(208),examples[208],[]);
 const earlier=unlocksAfter(byLine.get(208),new Set([208])).filter(tool=>ids.includes(tool));
-assert.deepEqual(earlier,['.prop']);
+assert.deepEqual(earlier,[]);
+const longPath=new Set([326,371,418,682,686,687]);
+assert.deepEqual(unlocksAfter(byLine.get(687),longPath).filter(tool=>ids.includes(tool)),['.prop']);
 for (const line of [397,398]) {
     const q=byLine.get(line);
-    replay(q,examples[line],earlier);
-    assert.deepEqual(unlocksAfter(q,new Set([line])).filter(tool=>ids.includes(tool)),['.1st']);
+    replay(q,examples[line],['.prop']);
+    assert(!unlocksAfter(q,new Set([363,line])).includes('.1st'));
+    assert.deepEqual(unlocksAfter(q,new Set([363,385,391,392,line])).filter(tool=>ids.includes(tool)),['.1st']);
 }
 console.log('Verified independent proof and purchase routes for four packs, native rule contents, and incremental ZFC unlocks.');

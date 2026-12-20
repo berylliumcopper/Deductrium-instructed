@@ -32,7 +32,8 @@ try{
     assert.equal(await source.locator('li.record-step .step-code').textContent(),'m book344L1');
     const generated=page.locator('.proof-part').nth(1);
     await generated.locator('summary').first().click();
-    assert.match(await generated.locator('li.record-step .step-code').textContent(),/^mcpt .* bookCut$/);
+    assert.equal(await generated.locator('li.record-step .step-code').textContent(),'m bookCut');
+    assert.equal(await generated.locator('[data-command="2"] .step-code').textContent(),'d bookAbsorb 0');
     const proof=page.locator('.proof-part').last();
     await proof.locator('summary').first().click();
     await proof.locator('.passage').first().waitFor();
@@ -100,23 +101,8 @@ try{
     assert.equal(count.questions,594);
     assert(count.tables>0&&count.steps>count.tables&&count.folded>0&&count.long>=count.folded);
 
-    // Fresh, isolated browser storage. Only the synthetic local record is
-    // switched to creative mode, to exercise the paid walkthrough in full.
-    const seed=await context.newPage();
-    await seed.goto(base+'index.html',{timeout:120000});
-    await seed.waitForFunction(()=>document.querySelector('#sync')?.textContent==='已保存到本机');
-    await seed.close();
-    await page.evaluate(async()=>{
-        const {loadBook,storeBook}=await import('./app/storage.mjs');
-        const state=await loadBook();
-        const {sections}=await import('./content/logic/fs.mjs');
-        state.book.opened=sections.map(s=>s.id);
-        state.engine.current.mode='creative';
-        delete state.engine.current.fs;
-        await storeBook(state);
-    });
-    await page.goto(base+'index.html?demo#q-505',{timeout:120000});
-    await page.locator('#guide-link[href="guide.html#q-505"]').waitFor({state:'attached'});
+    await page.goto(base+'index.html?creative#q-505',{timeout:120000});
+    await page.locator('#guide-link[href="guide.html?creative#q-505"]').waitFor({state:'attached'});
     await page.locator('#target').getByRole('button',{name:'分步提示',exact:true}).click();
     const demo=page.locator('#hint-pane details.step').filter({hasText:'逐步推演这道题'});
     await demo.locator('summary').first().click({timeout:120000});
@@ -129,8 +115,8 @@ try{
     assert.equal(await demo.locator('pre.example').innerText(),'d vv.filter 16');
     assert.deepEqual(errors,[]);
     console.log('教材第 2 表、攻略第 1 表的 p17 都直接使用筛选规则。');
-    await page.goto(base+'index.html?demo=numbers#q-2855',{timeout:120000});
-    await page.locator('#guide-link[href="guide.html#q-2855"]').waitFor({state:'attached'});
+    await page.goto(base+'index.html?creative#q-2855',{timeout:120000});
+    await page.locator('#guide-link[href="guide.html?creative#q-2855"]').waitFor({state:'attached'});
     await page.locator('#target').getByRole('button',{name:'分步提示',exact:true}).click();
     await demo.locator('summary').first().click({timeout:120000});
     const choice=select.locator('option').filter({hasText:/^\d+\. 把正间距换成下标$/});

@@ -13,7 +13,7 @@ try {
     page.on('dialog',d=>{if(d.type()==='prompt')prompts++;return d.accept(renameTo)});
     await page.route('http://localhost/**',route=>{
         const {pathname}=new URL(route.request().url());
-        if(pathname==='/')return route.fulfill({contentType:'text/html',body:'<iframe src="/workbench.html" width="1250" height="800"></iframe>'});
+        if(pathname==='/')return route.fulfill({contentType:'text/html',body:'<iframe src="/workbench.html?creative" width="1250" height="800"></iframe>'});
         const contentType=pathname.endsWith('.mjs')?'text/javascript':undefined;
         return route.fulfill({path:fileURLToPath(new URL('.'+pathname,root)),contentType});
     });
@@ -32,9 +32,7 @@ try {
     }),{action,args});
     const backup=()=>rpc('snapshot'),restore=state=>rpc('restore',{state:JSON.parse(JSON.stringify(state))});
     const state=await backup();
-    state.current.mode='creative';
-    delete state.current.fs;
-    await restore(state);
+    assert.equal(state.current.mode,'creative');
     await rpc('select',{id:'aa'});
     const run=async(...lines)=>{for(const line of lines){await input.fill(line);await input.press('Enter')}};
     const book=async()=>(await backup()).current.hsTable.classic;

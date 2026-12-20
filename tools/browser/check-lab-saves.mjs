@@ -26,7 +26,7 @@ async function open(){
     await page.route('**/*',route=>{
         const path=new URL(route.request().url()).pathname;
         if(path==='/')return route.fulfill({contentType:'text/html',body:
-            '<script>onmessage=e=>{if(e.data.action==="ready")window.ready=true}</script><iframe width=980 height=720 src="/guided/workbench.html"></iframe>'});
+            '<script>onmessage=e=>{if(e.data.action==="ready")window.ready=true}</script><iframe width=980 height=720 src="/guided/workbench.html?creative"></iframe>'});
         if(!/^\/(guided|original)\//.test(path))return route.abort();
         const file=fileURLToPath(new URL(path.slice(1),root));
         return route.fulfill({path:file,...(/\.m?js$/.test(path)?{contentType:'text/javascript'}:{})}).catch(()=>route.abort());

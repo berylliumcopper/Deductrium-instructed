@@ -1,4 +1,7 @@
-import {shortenClassic} from '../classic/shorter-proofs.mjs';
+import {introProof} from '../classic/shorter-intro.mjs';
+import {conjunctionProof,shortenClassic} from '../classic/shorter-proofs.mjs';
+import {factorial} from '../classic/shorter-naturals.mjs';
+import {sectionForLine} from '../../guided/content/curriculum.mjs';
 ﻿import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
 import {ASTParser} from '../../guided/engine/fs/astparser.js';
@@ -63,7 +66,7 @@ function generate(q,packs,steps){
         commands.push('hyp '+text);results.push(tight(fs.propositions.at(-1).value));
     }
     function deduct(name,conditionIdxs,args){
-        assert(gui.getDeduction(name));
+        assert(gui.getDeduction(name),q.sourceLine+' 未取得 '+name);
         assert(args.every(arg=>!(/\s|##/.test(arg))),'第 '+q.sourceLine+' 题 '+name+' 含无法输入的参数 '+args.join(' '));
         fs.deduct({deductionIdx:name,conditionIdxs,replaceValues:args.map(arg=>parser.parse(arg))});
         commands.push(['d',name,...conditionIdxs,...args].join(' '));
@@ -120,17 +123,18 @@ function generate(q,packs,steps){
 }
 
 const onlyFlag=process.argv.indexOf('--only');
-const selected=onlyFlag<0?null:new Set(process.argv.slice(onlyFlag+1).filter(n=>/^\d+$/.test(n)).map(Number));
+const requested=onlyFlag<0?null:new Set(process.argv.slice(onlyFlag+1).filter(n=>/^\d+$/.test(n)).map(Number));
+const selected=requested&&new Set(requested);
 // Regenerate the original inputs needed by a selected shorter proof. The
 // output on disk already contains shortcuts and no longer has these indices.
-const dependencies=new Map([[460,[470]],[494,[470]],[1732,[344]],[616,[530]],[649,[566]],
+const dependencies=new Map([[555,[532]],[616,[530]],[649,[566]],
     [564,[559]],[565,[559]],[575,[572]],[753,[598]],[779,[598]],[780,[598,775,779]]]);
 if(selected)for(const line of selected)for(const dep of dependencies.get(line)||[])selected.add(dep);
 const building=q=>q.sourceLine<2785&&(!selected||selected.has(q.sourceLine));
 // Number theory has a dedicated compiler. Keep its previously checked entries
 // when rebuilding the independent logic and set-theory worksheets.
 const publishedBook=await read('../../guided/content/classic-walkthroughs.json');
-const output=selected?publishedBook:Object.fromEntries(Object.entries(publishedBook).filter(([n])=>Number(n)>=2785));
+const output={...publishedBook},intro=new Set();
 function prerequisiteSheets(names){
     const prerequisites=[];
     for(const [alias,value] of Object.entries(names||{})){
@@ -153,7 +157,13 @@ function prerequisiteSheets(names){
 for(const q of catalog.filter(q=>building(q)&&['p','d'].includes(q.kind))){
     if(process.argv.includes('--progress'))console.log('候选推导',q.sourceLine);
     if(q.sourceLine===555)continue;
+    const ready=q.sourceLine===437?conjunctionProof(q):introProof(q);
+    if(ready){output[q.sourceLine]=ready;intro.add(q.sourceLine);continue;}
     delete output[q.sourceLine];
+    if(q.sourceLine===761){
+        output[q.sourceLine]=factorial(q);
+        continue;
+    }
     const packs=walkthroughPacksFor(q);
     const steps=fixtures[q.sourceLine];
     if(steps){
@@ -315,7 +325,12 @@ function describeRequirements(q,parts){
     // Some compound rules use a second metatheorem inside their derivation.
     // Its name need not appear as a prefix in the learner's input.
     if(!runsWith(needed,true)){
-        const other=classicProofTools(q,extra).filter(id=>!needed.includes(id));
+        // These candidate sheets contain only hyp, d and m. The automatic
+        // prover bundles c and <, so allowing it in this fallback can hide
+        // the smaller permission actually needed by a nested derivation.
+        // Keep the existing permission selection for the integer chapters.
+        const integers=['sets-int','arith-signed'].includes(sectionForLine.get(q.sourceLine));
+        const other=classicProofTools(q,extra).filter(id=>!needed.includes(id)&&(integers||id!=='mcpt'));
         assert(runsWith([...needed,...other]),'无法用已解锁的规则重放第 '+q.sourceLine+' 题');
         let additional=other;
         function removeUnused(group){
@@ -334,13 +349,13 @@ function describeRequirements(q,parts){
     parts[0].tools=needed.sort().map(t=>[t]);
     if(prereqs.size)parts[0].requires=[...prereqs];
 }
-for(const q of catalog)if(building(q)&&q.sourceLine!==555&&output[q.sourceLine]){
+for(const q of catalog)if(building(q)&&!intro.has(q.sourceLine)&&q.sourceLine!==555&&output[q.sourceLine]){
     if(process.argv.includes('--progress'))console.log('工具权限',q.sourceLine);
     describeRequirements(q,output[q.sourceLine]);
 }
 // Keep the input recipes immutable while selecting the published proofs.
 const base={...output};
-for(const q of catalog)if(building(q)&&q.sourceLine!==555&&base[q.sourceLine]){
+for(const q of catalog)if(building(q)&&!intro.has(q.sourceLine)&&q.sourceLine!==555&&base[q.sourceLine]){
     if(process.argv.includes('--progress'))console.log('连续攻略',q.sourceLine);
     output[q.sourceLine]=shortenClassic(q,base[q.sourceLine],base);
 }
@@ -350,12 +365,20 @@ if(building(cartesian)){
     describeRequirements(cartesian,parts);
     output[555]=parts;
 }
-const count=Object.keys(output).length;
-const path=new URL('../../guided/content/classic-walkthroughs.json',import.meta.url),payload=JSON.stringify(output)+'\n';
+const path=new URL('../../guided/content/classic-walkthroughs.json',import.meta.url);
+// A build can take longer than an independent chapter rebuild. Merge only
+// requested entries into the latest file, never the inputs of --only.
+const published=JSON.parse(await readFile(path,'utf8'));
+const lines=catalog.filter(q=>building(q)&&(!requested||requested.has(q.sourceLine))).map(q=>q.sourceLine);
+const changed=lines.filter(n=>JSON.stringify(published[n])!==JSON.stringify(output[n]));
 if(process.argv.includes('--verify')){
-    const published=JSON.parse(await readFile(path,'utf8'));
-    const changed=Object.keys({...published,...output}).filter(n=>JSON.stringify(published[n])!==JSON.stringify(output[n]));
     assert.deepEqual(changed,[],'重新构建后有差异的题目');
+}else if(changed.length){
+    for(const n of changed){
+        assert.deepEqual(published[n],publishedBook[n],'构建期间本题已被其他人修改 '+n);
+        assert(output[n]?.length,'缺少原有攻略 '+n);
+        published[n]=output[n];
+    }
+    await writeFile(path,JSON.stringify(published)+'\n');
 }
-else await writeFile(path,payload);
-console.log('Verified '+count+' classic formal walkthroughs');
+console.log('Verified '+lines.filter(n=>output[n]).length+' classic formal walkthroughs');

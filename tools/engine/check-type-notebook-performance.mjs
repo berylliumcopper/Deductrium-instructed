@@ -47,7 +47,7 @@ const server=createServer(async(request,response)=>{
 try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
     const page=await browser.newPage({viewport:{width:1440,height:900}});
-    await page.goto('http://127.0.0.1:'+server.address().port+'/');
+    await page.goto('http://127.0.0.1:'+server.address().port+(realNotebook?'/':'/?creative'));
     const view=page.frameLocator('#engine');
     const panel=view.locator('#panel-2');
     const rows=panel.locator('#inhabit-list .wrapper');
@@ -71,7 +71,7 @@ try{
         restore=()=>rpc('import',{code});
     }else{
         const before=await rpc('snapshot');
-        restore=()=>rpc('restore',{state:{...before,current:{...before.current,mode:'creative',layer:'fs',tt:JSON.stringify(notes)}}});
+        restore=()=>rpc('restore',{state:{...before,current:{...before.current,layer:'fs',tt:JSON.stringify(notes)}}});
     }
     const started=performance.now();
     await restore();

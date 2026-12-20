@@ -182,7 +182,7 @@ export function differences(p){
             return p.trans(times(forward,forward),p.rw(swap,first,-1),p.sym(second),p.sym(times(reverse,reverse)));
         });
     p.lemma('bDiffPair','检验两分数的差及其平方',
-        '先确认 bd 非零，两种顺序的交叉积之差都是整数。这样既能证明差是有理数，也能用前两表的加法与平方公式。',
+        '先确认 bd 非零，且 ad−cb 与 cb−ad 都是整数。用 bDiffCommonForAllABCD 把减数加回去，再用 bDiffReversedForAllABCD 比较两个差的平方。',
         [...legal,zeroSum(x),zeroProd(y)],facts(x,y),(a,b,c,d,addZero,mulZero)=>{
             const ac=zMul(a,asInt('$d',d)),ca=zMul(c,asInt('$b',b));
             const base=p.use('bDenMul',b,d);

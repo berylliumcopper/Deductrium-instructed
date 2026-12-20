@@ -1,3 +1,5 @@
+import { proofCell, proofColumns } from "./proof-cells.js";
+import { FormulaView } from "./formula-view.js";
 import { ProofInspector } from "./proof-inspector.js";
 import { previewSystem, stageRules } from "./proof-scope.js";
 import { ASTMgr } from "./astmgr.js";
@@ -227,8 +229,13 @@ export class FSGui {
         return span;
     }
     ast2HTML(idx, ast, isItem, scopes = []) {
+        const view = new FormulaView(this.cmd.astparser);
+        const root = this.renderFormula(view, ast, isItem, scopes);
+        return view.attach(root, text => this.cmd.onClickSubAst(idx, text));
+    }
+    renderFormula(view, ast, isItem, scopes) {
         const varnode = document.createElement("span");
-        const astStr = this.cmd.astparser.stringify(ast);
+        const astStr = view.stringify(ast);
         varnode.setAttribute("ast-string", astStr);
         if (ast.type === "rule") {
             this.addSpan(varnode, '"');
@@ -245,7 +252,7 @@ export class FSGui {
                 else {
                     this.addSpan(varnode, ", ");
                 }
-                varnode.appendChild(this.ast2HTML(idx, n, false, scopes));
+                varnode.appendChild(this.renderFormula(view, n, false, scopes));
             }
             if (ast.name === "⊢M") {
                 this.addSpan(varnode, ` ⊢<sub>M</sub> `, true);
@@ -261,7 +268,7 @@ export class FSGui {
                 else {
                     this.addSpan(varnode, ", ");
                 }
-                varnode.appendChild(this.ast2HTML(idx, n, false, scopes));
+                varnode.appendChild(this.renderFormula(view, n, false, scopes));
             }
             this.addSpan(varnode, ")");
         }
@@ -276,7 +283,7 @@ export class FSGui {
                     else {
                         this.addSpan(varnode, ", ");
                     }
-                    varnode.appendChild(this.ast2HTML(idx, n, true, scopes));
+                    varnode.appendChild(this.renderFormula(view, n, true, scopes));
                 }
                 this.addSpan(varnode, "}");
             }
@@ -299,7 +306,7 @@ export class FSGui {
                 for (const [nidx, n] of ast.nodes.entries()) {
                     let subIsItem = ast.name.match(/^##match/) ? nidx === 3 : ast.name.match(/^#((v*)nf|#?rp)/) ? nidx === 0 ? isItem : true : true;
                     let font = 0;
-                    const node = this.ast2HTML(idx, n, subIsItem, scopes);
+                    const node = this.renderFormula(view, n, subIsItem, scopes);
                     if (ast.name.match(/^#(v*)nf/)) {
                         font = (nidx > ast.name.length - 3) ? -1 : 1;
                     }
@@ -389,7 +396,7 @@ export class FSGui {
             }
             do {
                 if (scopeStack[0] && (scopeStack[0]?.nodes[0]?.name === ast.name) || (scopeStack[0]?.nodes[0]?.nodes?.[0]?.name === ast.name)) {
-                    varnode.setAttribute("ast-scope", this.cmd.astparser.stringify(scopeStack[0]));
+                    view.recordOccurrence(scopeStack[0], varnode);
                     if (!el.classList.contains("replvar")) {
                         el.classList.remove("freeVar");
                         el.classList.add("boundedVar");
@@ -403,91 +410,52 @@ export class FSGui {
                 case "~":
                 case "!":
                     this.addSpan(varnode, this.prettyPrint(ast.name));
-                    varnode.appendChild(this.ast2HTML(idx, ast.nodes[0], ast.name === "!", scopes));
+                    varnode.appendChild(this.renderFormula(view, ast.nodes[0], ast.name === "!", scopes));
                     break;
                 case "{|":
                 case "|}":
                 case "V":
                 case "E":
                 case "E!":
-                    const outterLayers = [];
-                    outterLayers.push(this.addSpan(varnode, (ast.name === "{|" || ast.name === "|}") ? "{" : ("(" + this.prettyPrint(ast.name))));
-                    const varast = this.ast2HTML(idx, ast.nodes[0], true, [{ type: "quantvar", name: "quantvar" }]);
+                    const constrainedVars = view.beginScope(ast);
+                    const outerLayers = [];
+                    outerLayers.push(this.addSpan(varnode, (ast.name === "{|" || ast.name === "|}") ? "{" : ("(" + this.prettyPrint(ast.name))));
+                    const varast = this.renderFormula(view, ast.nodes[0], true, [{ type: "quantvar", name: "quantvar" }]);
                     varast.classList.add("boundedVar");
                     if (ast.name === "{|") {
-                        outterLayers.push(varnode.appendChild(varast));
-                        outterLayers.push(this.addSpan(varnode, this.prettyPrint("@")));
-                        varnode.appendChild(this.ast2HTML(idx, ast.nodes[1], true, scopes));
-                        outterLayers.push(this.addSpan(varnode, "|"));
-                        varnode.appendChild(this.ast2HTML(idx, ast.nodes[2], false, [ast, ...scopes]));
-                        outterLayers.push(this.addSpan(varnode, "}"));
+                        outerLayers.push(varnode.appendChild(varast));
+                        outerLayers.push(this.addSpan(varnode, this.prettyPrint("@")));
+                        varnode.appendChild(this.renderFormula(view, ast.nodes[1], true, scopes));
+                        outerLayers.push(this.addSpan(varnode, "|"));
+                        varnode.appendChild(this.renderFormula(view, ast.nodes[2], false, [ast, ...scopes]));
+                        outerLayers.push(this.addSpan(varnode, "}"));
                     }
                     else if (ast.name === "|}") {
-                        varnode.appendChild(this.ast2HTML(idx, ast.nodes[2], true, [ast, ...scopes]));
-                        outterLayers.push(this.addSpan(varnode, "|"));
-                        outterLayers.push(varnode.appendChild(varast));
-                        outterLayers.push(this.addSpan(varnode, this.prettyPrint("@")));
-                        varnode.appendChild(this.ast2HTML(idx, ast.nodes[1], true, scopes));
-                        outterLayers.push(this.addSpan(varnode, "}"));
+                        varnode.appendChild(this.renderFormula(view, ast.nodes[2], true, [ast, ...scopes]));
+                        outerLayers.push(this.addSpan(varnode, "|"));
+                        outerLayers.push(varnode.appendChild(varast));
+                        outerLayers.push(this.addSpan(varnode, this.prettyPrint("@")));
+                        varnode.appendChild(this.renderFormula(view, ast.nodes[1], true, scopes));
+                        outerLayers.push(this.addSpan(varnode, "}"));
                     }
                     else {
-                        outterLayers.push(varnode.appendChild(varast));
-                        outterLayers.push(this.addSpan(varnode, ":"));
-                        varnode.appendChild(this.ast2HTML(idx, ast.nodes[1], false, [ast, ...scopes]));
-                        outterLayers.push(this.addSpan(varnode, ")"));
+                        outerLayers.push(varnode.appendChild(varast));
+                        outerLayers.push(this.addSpan(varnode, ":"));
+                        varnode.appendChild(this.renderFormula(view, ast.nodes[1], false, [ast, ...scopes]));
+                        outerLayers.push(this.addSpan(varnode, ")"));
                     }
-                    // hightlight constrained vars
-                    const constrainedVars = Array.from(varnode.querySelectorAll("span")).filter(node => node.getAttribute("ast-scope") === astStr);
-                    for (const node of constrainedVars) {
-                        node.addEventListener('mouseover', ev => {
-                            for (const node of outterLayers) {
-                                node.classList.add("highlighted");
-                            }
-                        });
-                        node.addEventListener('mouseout', ev => {
-                            for (const node of outterLayers) {
-                                node.classList.remove("highlighted");
-                            }
-                        });
-                    }
-                    outterLayers[1].addEventListener('mouseover', ev => {
-                        for (const node of constrainedVars) {
-                            node.classList.add("highlighted");
-                        }
-                    });
-                    outterLayers[1].addEventListener('mouseout', ev => {
-                        for (const node of constrainedVars) {
-                            node.classList.remove("highlighted");
-                        }
-                    });
+                    view.linkScope(outerLayers, constrainedVars);
                     break;
                 default:
                     this.addSpan(varnode, "(");
                     const subIsItem = "-@<=+*UIX/\\".includes(ast.name) || ast.name === "/|" || ast.name === ">=";
-                    varnode.appendChild(this.ast2HTML(idx, ast.nodes[0], subIsItem, scopes));
+                    varnode.appendChild(this.renderFormula(view, ast.nodes[0], subIsItem, scopes));
                     this.addSpan(varnode, ast.name.startsWith("$$") ? ` ${ast.name} ` : this.prettyPrint(ast.name));
-                    varnode.appendChild(this.ast2HTML(idx, ast.nodes[1], subIsItem, scopes));
+                    varnode.appendChild(this.renderFormula(view, ast.nodes[1], subIsItem, scopes));
                     this.addSpan(varnode, ")");
             }
         }
-        // clicks and hovers in this layer
-        const spans = Array.from(varnode.childNodes).filter(node => (node.getAttribute && !node.getAttribute("ast-string")));
-        for (const node of spans) {
-            node.addEventListener('mouseover', ev => {
-                for (const node of spans) {
-                    node.classList.add("highlighted");
-                }
-            });
-            node.addEventListener('mouseout', ev => {
-                for (const node of spans) {
-                    node.classList.remove("highlighted");
-                }
-            });
-            node.addEventListener('click', ev => {
-                ev.stopPropagation();
-                this.cmd.onClickSubAst(idx, varnode.getAttribute("ast-string"));
-            });
-        }
+        view.layer(varnode);
         return varnode;
     }
     _convert(d) {
@@ -633,7 +601,7 @@ export class FSGui {
     updatePropositionList(refresh) {
         if (this.skipRendering)
             return;
-        const retained = refresh ? 0 : this.propositionList.children.length / 8;
+        const retained = refresh ? 0 : this.propositionList.children.length / proofColumns;
         this.updateGuiList("p", this.displayProps(), this.propositionList, (p) => true, (p, itInfo, it, pname) => {
             itInfo[0].addEventListener("click", () => {
                 if (this.cmd.cmdBuffer.length === 0) {
@@ -659,7 +627,7 @@ export class FSGui {
         this.proofInspector ??= new ProofInspector(this);
         this.proofInspector.refresh(retained);
         const cells = this.propositionList.children;
-        for (let j = retained * 8; j < cells.length; j += 8)
+        for (let j = retained * proofColumns; j < cells.length; j += proofColumns)
             this.draggerP.attachIdxListener(cells[j]);
     }
     updateDeductionList() {
@@ -948,12 +916,12 @@ export class FSGui {
             const sp = this.addSpan(span, String(p));
             sp.classList.add("rule-cond");
             sp.addEventListener("mouseover", ev => {
-                const el = document.querySelector(`#prop-list .idx:nth-child(${(p + 1) * 8 - 7})`);
+                const el = proofCell(this.propositionList, p);
                 if (el)
                     el.classList.add("p-highlighted-before");
             });
             sp.addEventListener("mouseout", ev => {
-                const el = document.querySelector(`#prop-list .idx:nth-child(${(p + 1) * 8 - 7})`);
+                const el = proofCell(this.propositionList, p);
                 if (el)
                     el.classList.remove("p-highlighted-before");
             });

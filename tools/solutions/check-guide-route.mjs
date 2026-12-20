@@ -10,6 +10,7 @@ import {sections as fs,lessonFor as fsLesson} from '../../guided/content/logic/f
 import {sections as tt,lessonFor as ttLesson} from '../../guided/content/types/tt.mjs';
 import {groupSpecs} from '../../guided/content/curriculum.mjs';
 import {typeSolutionFiles} from '../../guided/solutions/catalog.mjs';
+import {buildContinuousGuide} from '../../guided/solutions/continuous-guide.mjs';
 import {planGuideRoute} from '../../guided/solutions/proof-route.mjs';
 import {proofUnlocks,initialTools,hasProofTool,requiredProofTools,unlocksAfter} from '../../guided/course/proof-unlocks.mjs';
 import {tolls,allTolls,tollsFor,buyToll,canEnter,collectReward,buyHintStep,hintStepsFor} from '../../guided/course/economy.mjs';
@@ -29,7 +30,10 @@ for(const [line,parts] of Object.entries(classic)){
 const order=chapters.flatMap(ch=>library.byChapter.get(ch.id).flatMap(s=>groupSpecs[s.id].flatMap(g=>g.lines)));
 const input={library,catalog,rewards,solutions,order};
 const started=performance.now();
-const route=planGuideRoute(input);
+const {route,records:notebook}=buildContinuousGuide(library,rewards,solutions);
+// A formal proof should never depend on a later type exercise for cash.
+const formalOnly=planGuideRoute({...input,solutions:Object.fromEntries(Object.entries(solutions).filter(([n])=>classic[n]))});
+assert.deepEqual(formalOnly.blocked.map(s=>s.sourceLine),[],'仅推理层从空钱包出发应能完成');
 // Omit every return, including its prize and any rules recorded for it.
 // A main exercise may move within its chapter, but cannot borrow from a later one.
 const core=planGuideRoute({...input,solutions:Object.fromEntries(Object.entries(solutions).filter(([n])=>!revisits.has(+n)))});
@@ -149,7 +153,9 @@ function auditTools(step,parts){
     give(step.grants);
 }
 for(const step of route.steps){
-    auditTools(step,classic[step.sourceLine]);
+    // Standalone copies contain earlier recordings. Only the rows actually
+    // entered at this point can repeat a rule already available on the shelf.
+    auditTools(step,classic[step.sourceLine]?notebook[step.sourceLine].sections:null);
     const {question:q,sourceLine:line}=step,record=solutions[line];
     assert(record?.sections?.length&&!record.refutation&&!q.challenge,'只计入有完整证明的普通题 '+line);
     assert(!done.has(line),'不能重复收取同一题的奖励 '+line);
@@ -168,6 +174,11 @@ for(const step of route.steps){
     for(const purchase of step.purchases){
         const gate=allTolls.find(item=>item.id===purchase.id);
         assert(gate);
+        if(gate.approaches){
+            assert.deepEqual(purchase.after,gate.after);
+            assert(gate.approaches.some(path=>JSON.stringify(path)===JSON.stringify(purchase.approach)));
+            assert([...purchase.after,...purchase.approach].every(n=>done.has(n)));
+        }
         assert.equal(wallet[1],purchase.balanceBefore);
         assert.equal(purchase.cost,gate.cost);
         assert(wallet[1]>=gate.cost,'不能先用后面题的奖励 '+line);

@@ -151,6 +151,10 @@ try{
       assert.notEqual(await background(roleBadge),await background(statusBadge),'题目性质与通过状态应有独立配色');
     }
   }
+  async function assertOpeningHasNoCoin(){
+    assert.equal(await page.locator('#page .question-row.selected > .reward-summary,#target .target-reward').count(),0);
+    assert.doesNotMatch(await page.locator('#target').textContent(),/本次已领/);
+  }
   async function assertFirstReward(issued){
     const amount=issued?'1 µg · 已领':'1 µg · 未领';
     assert.equal(await page.locator('#page .question-row.selected > .reward-summary').textContent(),'奖励：'+amount);
@@ -261,18 +265,18 @@ try{
   await click('#statement-sheet .close');
   if(process.env.DEDUCTRIUM_SCREENSHOT)await page.screenshot({path:process.env.DEDUCTRIUM_SCREENSHOT});
   await assertCurrentBadges('pending','key');
-  await assertFirstReward(false);
+  await assertOpeningHasNoCoin();
   await click('#target .primary');await waitText('#target','尚未找到');
   await run("document.querySelectorAll('#target .target-actions button')[1].click();const d=document.querySelector('#hint-pane details');d.open=true;d.querySelector('details').open=true;");
-  await assertFirstReward(false);
+  await assertOpeningHasNoCoin();
   await recordSteps(identity('a'));
   await click('#target .primary');await waitText('#target','证明已验证');
-  await waitText('#wallet','1 µg');await waitText('#target .feedback','本次已领 1 µg。');
+  assert.equal(await page.locator('#wallet').textContent(),walletText('0 µg'));
   assert.match(await page.locator('#target .feedback').textContent(),/获得成就.*我推出我/);
-  await click('#target .primary');await waitText('#target','证明已验证');assert.equal(await page.locator('#wallet').textContent(),walletText('1 µg'));
+  await click('#target .primary');await waitText('#target','证明已验证');assert.equal(await page.locator('#wallet').textContent(),walletText('0 µg'));
   assert.doesNotMatch(await page.locator('#target .feedback').textContent(),/本次已领|获得成就/);
   await assertCurrentBadges('verified','key');
-  await assertFirstReward(true);
+  await assertOpeningHasNoCoin();
   await waitText('.practice-head','未通过 '+(await page.locator('#page .question-row').count()-1));
   assert.equal(await page.locator('#target .task-options').count(),0);
   const mark=page.locator('#bookmark');
@@ -292,16 +296,24 @@ try{
     assert.equal(await reflectionQuestion.textContent(),reflectionQuestions[exercise.sourceLine]);
   }
   await assertReflection(workedOrdinary);
+  await assertFirstReward(false);
   const ordinaryLevel=page.locator('#hint-pane [data-hint-level="1"]');
-  await ordinaryLevel.locator('summary').click();
+  await ordinaryLevel.locator(':scope > summary').click();
   assert.match(await ordinaryLevel.textContent(),/购买后可读.*可逐行输入的推理示范/);
   assert.equal(await page.locator('#hint-pane .step').count(),0);
   assert.equal(await page.locator('#hint-pane').getByRole('button',{name:'填入推理栏'}).count(),0);
   await click('#hint-sheet .close');
+  await recordSteps(['clear',...identity('b')]);
+  await click('#target .primary');await waitText('#target .feedback','本次已领 1 µg。');
+  await assertFirstReward(true);
+  await click('#target .primary');await waitText('#target','证明已验证');
+  await until(()=>run("!document.body.hasAttribute('aria-busy')"),'复验完成');
+  assert.equal(await page.locator('#wallet').textContent(),walletText('1 µg'));
+  assert.doesNotMatch(await page.locator('#target .feedback').textContent(),/本次已领/);
   await input.fill('a1 B B');
   await run("Array.from(document.querySelectorAll('#page .question-row')).find(b=>b.title==="+JSON.stringify(firstQuestion)+").click()");
   await until(async()=>await input.inputValue()==='a1 A B','恢复题目草稿');
-  await assertFirstReward(true);
+  await assertOpeningHasNoCoin();
   await page.setViewportSize({width:390,height:844});
   assert(await run('document.documentElement.scrollWidth<=innerWidth+1'),'手机横向溢出');
   await page.setViewportSize({width:1520,height:950});
@@ -315,7 +327,7 @@ try{
   await page.reload();await home();await waitText('#target','已验证');
   await page.locator('#target').getByRole('button',{name:'分步提示',exact:true}).click();
   assert(await run("document.querySelector('#hint-pane details details').open"));
-  await assertFirstReward(true);
+  await assertOpeningHasNoCoin();
   assert.equal(await page.locator('#wallet').textContent(),walletText('1 µg'));
   await click('#hint-sheet .close');
   const macroExercise=catalog.find(q=>q.sourceLine===82);
@@ -355,9 +367,11 @@ try{
   await importText(JSON.stringify(packFixture));
   await page.locator('#target .target-actions').getByRole('button',{name:/命题逻辑定理包/}).click();
   const pack=page.locator('#pack-content [data-pack=".prop"]');
-  assert.equal(await pack.locator(':scope > summary').textContent(),'命题逻辑定理包 · 未解锁');
+  const remaining=101-packFixture.engine.current.global[1];
+  assert.equal(await pack.locator(':scope > summary').textContent(),'命题逻辑定理包 · 还差 '+remaining+' µg');
   assert.match(await pack.locator('.pack-condition').textContent(),/解锁条件.*通过.*或.*支付/);
-  assert(await pack.getByRole('button',{name:/在两层共同条件下做 mp/}).isVisible());
+  assert.equal(await pack.locator('.proof-choices').count(),6);
+  assert(await pack.locator('button.primary').isDisabled());
   await click('#pack-sheet .close');await click('#target .primary');await waitText('#target .primary','验证证明');
   const steps=JSON.parse(await readFile(path.join(root,'guided/data/milestones.json'),'utf8'))[208];
   await recordSteps(['clear','hyp $0>($1>$2)','hyp $0>($1>($2>$3))',
@@ -365,8 +379,16 @@ try{
   await frame.locator('#rule-search').fill('PackEntry');
   assert.equal(await frame.locator('.rule-name').first().textContent({timeout:3000}),'PackEntry');
   await click('#target .primary');await waitText('#target','证明已验证');
+  const after208=JSON.parse(await exportText(true));
+  assert(after208.book.passed.includes('ccmp')&&after208.engine.current.global[0].includes('mct'));
+  assert(!after208.engine.current.global[0].includes('.prop'),'通过 208 只得条件演绎');
+  after208.engine.current.global[1]=101;
+  await importText(JSON.stringify(after208));
+  await page.locator('#target .target-actions').getByRole('button',{name:/命题逻辑定理包/}).click();
+  await pack.getByRole('button',{name:'支付 101 µg 开通'}).click();
   await waitText('#pack-content .earned-pack','命题逻辑定理包');
   assert(await page.locator('#pack-sheet').isVisible());
+  await waitText('#wallet',walletText('0 µg'));
   const metaFixture=JSON.parse(await exportText(true));
   assert(metaFixture.book.passed.includes('ccmp'));
   assert(metaFixture.engine.current.global[0].includes('mct'));
@@ -532,7 +554,7 @@ try{
   const numberGlobal=JSON.parse(numberFixture[0]);
   const numberRewards=JSON.parse(await readFile(path.join(root,'guided/data/rewards.json'),'utf8'));
   const embedding=numberRewards.find(reward=>reward.id==='dQ2R');
-  numberGlobal[0].push('Z299','dZ+','dZop','dR',embedding.hash,'dCauchy2R','dQ/','Cauchy2R@R');
+  numberGlobal[0].push('Z299','dZ+','dZop','dR','dR<=',embedding.hash,'dCauchy2R','dQ/','Cauchy2R@R');
   numberFixture[0]=JSON.stringify(numberGlobal);
   await importText(numberCodec.serializeStr(numberFixture.join('-(=)-')));
   const recovered=JSON.parse(await exportText(true));
@@ -594,7 +616,8 @@ try{
   const how=page.locator('#unlock-routes .unlock-route').filter({has:page.locator('summary').filter({hasText:'凭证明解锁'})});
   assert.equal(await how.count(),1);
   assert(await how.evaluate(card=>card.open));
-  const source=how.locator('button.route-link');
+  assert.equal(await how.locator('.proof-choices').count(),3);
+  const source=how.locator('.proof-choices').last().locator('button.proof-link');
   assert.equal(await source.count(),1);
   await source.click();await waitText('#target .primary','验证证明');
   await page.locator('#target').getByRole('button',{name:'分步提示'}).click();
@@ -611,7 +634,7 @@ try{
   const discount=shortcut.cost-credit;
   assert(discount>0);
   const shortcutFixture=structuredClone(hintSave);
-  shortcutFixture.engine.current.global[0].push(catalog.find(q=>q.sourceLine===1240).hash);
+  shortcutFixture.engine.current.global[0].push(...[1120,1240].map(line=>catalog.find(q=>q.sourceLine===line).hash));
   shortcutFixture.engine.current.global[1]=discount;
   await importText(JSON.stringify(shortcutFixture));
   await checkUi('整数乘法捷径补差价',async()=>{

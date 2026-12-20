@@ -3,7 +3,7 @@ import {realZero,realSubtraction} from './additive.mjs';
 import {rootInverses} from './root-squares.mjs';
 
 // After integers, fractions, integerOrder, operations, order, sums, density
-// and differences. The real cut calculations require dRn, dR* and dR-.
+// and differences. The real cut calculations require dRn, dR<=, dR* and dR-.
 // Only the last tables use the universally quantified definition dQ2R.
 const zero=p=>p.ax('bQzero');
 const same=(p,a)=>p.use('.|i',p.use('bQtotal',a,a));

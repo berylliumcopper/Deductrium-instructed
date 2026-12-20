@@ -288,7 +288,7 @@ export class Unlocks {
                 case 'dRn': return this.fsGui.formalSystem.fastmetarules += 'R';
                 case 'dQ': return ['dfQ','dQ'].forEach(rule=>this.addRule(rule));
                 case 'dQop1': return ['dQ+','dQ-'].forEach(rule=>this.addRule(rule));
-                case 'dR': return ['ddkCut','dR','dR<='].forEach(rule=>this.addRule(rule));
+                case 'dR': return ['ddkCut','dR'].forEach(rule=>this.addRule(rule));
                 case 'dR*': case 'dR/': return [1,2].forEach(part=>this.addRule(id+part));
                 case 'dQsqrt2': this.addRule('dQ2R'); return this.addRule(id);
                 case 'dQ<=': case 'dQ*': case 'dQ/': case 'dQ2R':

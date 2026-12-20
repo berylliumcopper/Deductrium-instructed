@@ -1,0 +1,161 @@
+// Focused book/bridge integration checks. Use a blank browser profile and the
+// normal import flow so native keys, receipts and current proof records coexist.
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {fileURLToPath} from 'node:url';
+import {readFile} from 'node:fs/promises';
+import {allTolls} from '../../guided/course/economy.mjs';
+import {sectionForLine} from '../../guided/content/curriculum.mjs';
+
+const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_PACKAGE||'playwright');
+const root=new URL('../../guided/',import.meta.url),base='http://book.test/';
+const catalog=JSON.parse(await readFile(new URL('data/catalog.json',root)));
+const question=n=>catalog.find(q=>q.sourceLine===n);
+const toll=n=>allTolls.find(g=>g.sourceLine===n&&!g.hint);
+const browser=await chromium.launch();
+try{
+  const page=await browser.newPage({viewport:{width:1320,height:840}});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  const mime={mjs:'text/javascript',js:'text/javascript',html:'text/html',css:'text/css',json:'application/json',ttf:'font/ttf'};
+  await page.route(base+'**',route=>{
+    const file=new URL(route.request().url()).pathname.slice(1);
+    const contentType=mime[file.split('.').at(-1)];
+    return contentType?route.fulfill({path:fileURLToPath(new URL(file,root)),contentType}):route.abort();
+  });
+  page.setDefaultTimeout(10000);
+  const loc=s=>page.locator(s);
+  const ready=()=>page.waitForFunction(()=>document.querySelector('#sync')?.textContent==='已保存到本机'&&!document.body.hasAttribute('aria-busy'));
+  const saved=()=>page.evaluate(async()=> (await import('./app/storage.mjs')).loadBook());
+  await page.goto(base+'index.html');
+  await ready();
+  await loc('#open-save').click();
+  const download=page.waitForEvent('download');
+  await loc('#export-full').click();
+  const seed=JSON.parse(await readFile(await (await download).path(),'utf8'));
+  await loc('#save-dialog .close').click();
+  async function load(passed,flags=[],amount=10000,line=208){
+    const open=loc('.side-sheet:not([hidden]) .close');
+    if(await open.count())await open.first().click();
+    const save=structuredClone(seed),section=sectionForLine.get(line);
+    Object.assign(save.book,{section,question:question(line).id,layer:'fs',preview:true});
+    save.book.opened.push(section);
+    save.engine.current.global[0].push(...passed.map(n=>question(n).hash),...flags);
+    save.engine.current.global[1]=amount;
+    await loc('#open-save').click();
+    await loc('#import-text').evaluate((el,text)=>{el.closest('details').open=true;el.value=text},JSON.stringify(save));
+    await loc('#import-paste').click();
+    await loc('#import-preview button').click();
+    await loc('#save-dialog').waitFor({state:'hidden'});
+    await ready();
+    assert.deepEqual(errors,[]);
+  }
+  async function find(term){
+    await loc('#search').fill(term);
+    await loc('[data-search=routes]').click();
+    assert.deepEqual(errors,[]);
+  }
+  async function gate(n,disabled){
+    await find(toll(n).title);
+    const row=loc('#unlock-routes [data-gate="'+(toll(n).shortcut?toll(n).id:n)+'"]');
+    if(!await row.evaluate(el=>el.open))await row.locator(':scope > summary').click();
+    assert.equal(await row.locator('.primary').isDisabled(),disabled,'购买按钮 '+n+' '+await row.innerText());
+    return row;
+  }
+  const pack=loc('#pack-content .pack-card');
+  async function showPack(id,state){
+    const offer=loc('#page .pack-offer[data-pack="'+id+'"]');
+    assert.equal(await offer.locator('.pack-status').innerText(),state);
+    await offer.locator('.pack-name').click();
+    assert((await pack.locator(':scope > summary').innerText()).endsWith(state));
+  }
+  async function buy(card,tool,balance){
+    await card.locator('.primary').click();
+    await ready();
+    const [ids,cash]=(await saved()).engine.current.global;
+    assert(ids.includes(tool),'缺少 '+tool);
+    assert.equal(cash,balance);
+  }
+  await load([208],[],100);
+  await showPack('.prop','还差 1 µg');
+  assert(await pack.locator('.primary').isDisabled());
+  assert.equal(await pack.locator('.proof-choices').count(),6);
+  await load([208],[],101);
+  await showPack('.prop','可购买');
+  await buy(pack,'.prop',0);
+  assert.match(await pack.locator(':scope > summary').innerText(),/已解锁/);
+  await load([363],['1st'],5000,385);
+  await showPack('.1st','未解锁');
+  assert(await pack.locator('.primary').isDisabled());
+  await load([363,385],['1st'],5000,385);
+  await showPack('.1st','可购买');
+  assert(await pack.locator('.primary').isEnabled());
+  await load([363,385,391,392,397],['1st'],0,392);
+  await showPack('.1st','可领取');
+  await buy(pack,'.1st',0);
+  console.log('定理包的证明、购买和领取已核对。');
+
+  await load([326,371,678,682,687],['iff'],10000,689);
+  await loc('#target .target-heading').click();
+  assert.equal(await loc('#full-statement .proof-choices').count(),6,'同一份合证条件只列一次');
+  await loc('#statement-sheet .close').click();
+  await find('mifft');
+  const groups=loc('#unlock-routes .unlock-route').filter({has:loc('.reward-summary')});
+  assert.equal(await groups.locator('.proof-choices[data-done=true]').count(),5);
+  assert.equal(await groups.locator('.proof-choices[data-done=false]').count(),1);
+  const replace=loc('#unlock-routes [data-gate="shortcut:694"]');
+  await buy(replace,'mifft',4000);
+  assert(!(await saved()).engine.current.global[0].includes('.prop'));
+  const first=[229,237,242,243,287,288,289,290];
+  await load([...first,120,193]);
+  const partial=await gate(198,true);
+  assert.equal(await partial.locator('.gate-exercises').count(),4);
+  assert.match(await partial.innerText(),/任选一条路线/);
+  await load([...first,120,153],[],130);
+  await buy(await gate(198,false),'mcpt',0);
+  await load([287,288,289],['delK','delL'],0);
+  await gate(198,true);
+  await load([287,288,289,290],['delK','delL'],0);
+  await buy(await gate(198,false),'mcpt',0);
+  console.log('互推替换与奖金分离，自动推理的两把钥匙和旧档补领已核对。');
+
+  await load([1124,1154,1161,1162],['tteqv']);
+  await gate(1174,true);
+  await load([1124,1154,1161,1162,1422],['tteqv']);
+  await gate(1174,false);
+  await load([],['ttS1']);
+  await gate(1275,true);
+  await load([],['ttS1',toll(1269).hash]);
+  await buy(await gate(1275,false),'ttcode_S1',9000);
+  await load([2804],[],100000000);
+  await gate(2811,true);
+  await load([2804,2803,2806],[],100000000);
+  await gate(2811,false);
+  await load([2802],[],100000000);
+  await gate(2811,false);
+  await loc('#search').fill('');
+  assert.equal(await loc('#unlock-routes [data-gate]').count(),allTolls.filter(g=>!['.prop','.1st','.zfc','kit+*'].some(id=>g.grants.includes(id))).length);
+  for(const [name,line] of [['空集 ∅',494],['列表类型 List',1669]]){
+    await loc('#route-tabs [data-mode=constructions]').click();
+    await loc('#search').fill(name);
+    const construction=loc('#unlock-routes [data-construction="'+line+'"]');
+    await construction.getByRole('button',{name:/的取得条件$/}).click();
+    if(line===494){
+      const fee=loc('#unlock-routes [data-gate="shortcut:495"]');
+      assert.match(await fee.innerText(),/501 µg/);
+      assert(await fee.locator('.primary').isDisabled());
+    }else{
+      assert.equal(await loc('#unlock-routes .proof-choices').count(),7);
+      assert.match(await loc('#unlock-routes').innerText(),/左乘一/);
+    }
+  }
+  await loc('#search-dialog .close').click();
+  await page.setViewportSize({width:380,height:760});
+  await load([371],['I1','I2','I3'],0);
+  await showPack('.prop','可领取');
+  assert.equal(await pack.locator('.proof-choices[data-done=true]').count(),6);
+  assert(await pack.evaluate(el=>el.clientWidth>0&&el.scrollWidth<=el.clientWidth+1));
+  await buy(pack,'.prop',0);
+  assert.deepEqual(errors,[]);
+  console.log('类型层组合条件、替代收据和实数入口已核对。');
+}finally{await browser.close()}

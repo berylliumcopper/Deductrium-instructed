@@ -27,6 +27,14 @@ const lessonTitles = new Map([
     ['dCauchy2R','解锁单调不减的条件与数列对应的下集']
 ]);
 const catalog = [], rewards = [];
+// Preserve the reviewed course text when regenerating the reward index.
+// The two extra ')' are in the original prompts. The List example must use
+// an element type in U, so use Bool instead of U itself (which lives in U1).
+const promptCorrections = new Map([
+    [257,['(~~a>~~a)>(~~a>a))','(~~a>~~a)>(~~a>a)']],
+    [301,['(~(a>~b)>c)<>(a>(b>c)))','(~(a>~b)>c)<>(a>(b>c))']],
+    [1602,['lenList U (cons nat (cons True nil)) === 2','lenList Bool (cons 1b (cons 0b nil)) === 2']],
+]);
 for (const [hash, tile] of blockMap) {
     if (![2, 3].includes(tile.type)) continue;
     const {name, text} = tile;
@@ -41,7 +49,13 @@ for (const [hash, tile] of blockMap) {
     const match = text.match(/\n#(p|d|t|t:=)$/);
     if (!match) continue;
     if (!sourceLine) throw new Error('Missing original line for ' + info.id);
-    const statement = text.slice(0, match.index).trim();
+    let statement = text.slice(0, match.index).trim();
+    const correction = promptCorrections.get(sourceLine);
+    if (correction) {
+        const [original,corrected] = correction;
+        if (!statement.endsWith(original)) throw Error('题面有变化，请复核第 '+sourceLine+' 行');
+        statement = statement.slice(0,-original.length)+corrected;
+    }
     let target = statement.replaceAll('\n', '');
     if (['p','d'].includes(match[1])) target = target.replaceAll('||', '|');
     const entry = {...info, kind: match[1], target:courseTarget(sourceLine,target)};
@@ -93,7 +107,7 @@ const parallelRewardEntrances = new Map([
     [938,[941]], [953,[956]], [957,[961]], [992,[993]],
     [1172,[1173,1178]], [1208,[1536]],
     [1301,[1354]], [1358,[1359]], [1368,[1370]], [1452,[1453]],
-    [1521,[1523]], [1677,[1678]], [1685,[1686]],
+    [1521,[1523,1512,1522]], [1600,[1597]], [1677,[1678]], [1685,[1686]],
 ]);
 // The two signposted approaches use short road connectors. All the other
 // alternatives touch their reward directly.
@@ -135,7 +149,7 @@ function precedingProof(hash) {
 const mapOnly = new Set([10,22,48,100,106,1376,1380,1700,1741,1756]);
 const combinationRequirements = new Map([
     [622,{requirements:[[542],[609],[613],[616],[618]],legacyFlag:'del-pn'}],
-    [695,{requirements:[[371],[418,678],[687,689]],legacyFlags:['I1','I2','I3']}],
+    [695,{requirements:[[326],[371],[418,678],[682,684],[686],[687,689]],legacyFlags:['I1','I1','I2','I3','I3','I3']}],
 ]);
 const rewardFlag = id => ({id,hash:nameMap.get(id)});
 const awards = new Map(), groups = [];
@@ -157,9 +171,7 @@ for (const r of rewards) {
             ...(legacyFlag ? {legacyFlag:rewardFlag(legacyFlag)} : {})});
         continue;
     }
-    // The opening teaching route moves the first practice coin to the
-    // completion of a>a, so its fee is available before recording a macro.
-    const q = line === 39 ? qAtLine.get(37) : precedingProof(r.hash);
+    const q = precedingProof(r.hash);
     if (!q) throw Error('No proof behind native coin at line '+line);
     const alternatives = parallelRewardEntrances.get(line) ?? [];
     for (const alternative of alternatives) {
@@ -186,7 +198,7 @@ for (const [hash, tile] of blockMap) {
     nativeTolls.push({id:tile.name || hash, hash, sourceLine, cost, ...(special ? {requires:'mct'} : {})});
 }
 nativeTolls.sort((a,b)=>a.sourceLine-b.sourceLine);
-if (awards.get(37)?.[0].amount !== 1) throw new Error('Opening proof reward changed');
+if (awards.get(38)?.[0].sourceLine !== 39 || awards.get(38)[0].amount !== 1) throw new Error('Opening proof reward changed');
 const entries = [...awards].sort((a,b)=>a[0]-b[0]).map(([line,coins])=>[line,coins.sort((a,b)=>a.sourceLine-b.sourceLine)]);
 const sectionLines = Object.fromEntries(['logic-macro','logic-neg','sets-pairs'].map(section =>
     [section, groupSpecs[section].flatMap(group=>group.lines)]));

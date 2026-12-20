@@ -1,3 +1,7 @@
+import {sectionForLine} from '../content/curriculum.mjs';
+import {explorationFor} from '../content/explorations.mjs';
+import {revisits} from './revisits.mjs';
+import {grouped,meetsGroups,proofPaths,preferredSources} from './conditions.mjs';
 import {nativeRewardGroups} from '../data/economy-map.mjs';
 import {typeProofUnlocks} from './type-proof-unlocks.mjs';
 import {proofRoutesFromMap} from './course-tolls.mjs';
@@ -14,7 +18,7 @@ export const visibleTools=ids=>ids.filter(id=>!travelFlags.has(id));
 // Some native rewards enable every operation of an earlier reward as well.
 // Use this when checking a proof requirement, without editing the save's IDs.
 const equivalentGrants={
-    'dR<=':['dR'],ttsimplEq:['ttap'],
+    ttsimplEq:['ttap'],
     mct:['mcpt'],midt:['mcpt'],mcvt:['mvt','met'],mvt:['met']
 };
 export function hasProofTool(id,owns){
@@ -24,35 +28,45 @@ export function hasProofTool(id,owns){
 // Each line identifies a catalogue exercise. A row with several exercises
 // requires every one. Purchasable tools are recorded in course-tolls.
 const formalRoutes=[
-    [82,'hyp'],
-    [117,'del<> iff'], [120,'andor'], [243,'delK'],
+    [49,'macro'], [80,'neg delgate'], [82,'hyp'],
+    [117,'del<> iff'],
     [208,'mct'],
-    [335,'sysrule dE'], [363,'a7 a8'], [371,'I1'], [678,'I2'], [689,'I3'],
-    [393,'copygateD'], [397,'.1st'], [403,'mnt'],
+    [373,'dE'], [373,'a7'], [359,'sysrule'], [356,'sysrule'], [363,'a8'], [678,'I2'],
+    [393,'copygateD'], [403,'mnt'],
     [443,'aSep'], [460,'aUnion'],
     [530,'aReg'],
     [663,'aPow aInf'],
-    [763,'dZop'],
+    [763,'dZop'], [522,'aChoice'], [509,'d{.}'],
+    [[2787,2788],'dQn'], [2832,'dRn'], [2834,'dR<='], [[2852,2853],'dCauchy2R'],
     [2836,'dR*'],[2839,'dR/'],[2830,'dsqrt'],[2841,'dQsqrt2'],
-    [[542,609,613,616,618],'del-pn'], [653,'delAl']
+    [[542,609,613,616,618],'del-pn d{@|}'], [653,'delAl']
 ];
 // The rule and its one-time bonus share the same list of proof choices.
 const replacement=nativeRewardGroups.find(g=>g.sourceLine===695);
 export const proofSources=[
     ...formalRoutes.map(([line,names])=>({lines:[line].flat(),tools:names.split(' ')})),
-    ...formalConstructions.filter(entry=>entry.tools.length).map(({line,lines,tools})=>({lines:lines||[line],tools})),
+    // The reading point can precede the gate that actually grants a symbol.
+    ...formalConstructions.map(({line,lines,tools})=>({lines:lines||[line],
+        tools:tools.filter(id=>!['d{@|}','d{}','aChoice','d{.}','dQn','dRn','dCauchy2R','dZ+','dZ<=','dfZ','dZ','ddiv'].includes(id))
+    })).filter(r=>r.tools.length),
+    grouped('I1',326,371), grouped('I3',[682,684],686,[687,689]),
+    grouped('andor',[116,117],120),
+    // From 385 or 402 either enter 392 via 390 or 391 and pick an
+    // exit, or go through 390 and 393 to 397 without crossing 392.
+    grouped('.1st',363,[385,402],[390,391],[390,392],[392,393],[392,397],[397,398]),
+    grouped('dfZ dZ',564,565,566,567),
+    grouped('dZ+',572,573,576),
+    grouped('dZ<=',578,579),
+    grouped('ddiv',739,741,743,745,747,749,751,753),
     ...typeProofUnlocks,...proofRoutesFromMap,
-    {lines:replacement.lines,requirements:replacement.requirements,rewardGroup:replacement,tools:['mifft']}
+    {lines:replacement.lines,requirements:replacement.requirements,rewardGroup:replacement,tools:['mifft','.prop']}
 ];
 // Planners consume independent paths. The book displays a single card per
 // condition so it never lists the Cartesian product of equivalent options.
-export const proofUnlocks=proofSources.flatMap(route=>route.requirements
-    ?route.requirements.reduce((paths,part)=>paths.flatMap(prev=>part.lines.map(n=>[...prev,n])),[[]])
-        .map(lines=>({lines,tools:route.tools}))
-    :route);
+export const proofUnlocks=proofSources.flatMap(route=>proofPaths(route).map(lines=>({lines,tools:route.tools})));
 export function meetsProof(route,passedLines,hasLegacy=()=>false){
     return route.requirements
-        ?route.requirements.every(part=>part.lines.some(n=>passedLines.has(n))||hasLegacy(part.legacyFlag))
+        ?meetsGroups(route.requirements,passedLines,hasLegacy)
         :route.lines.every(n=>passedLines.has(n));
 }
 export function unlocksAfter(question,passedLines,hasLegacy){
@@ -60,20 +74,25 @@ export function unlocksAfter(question,passedLines,hasLegacy){
         .flatMap(route=>route.tools);
 }
 
-// Include prerequisites of paid tools (e.g. replacement for the image notation),
-// even when that prerequisite is absent from every exercise's written formula.
+// A fee may be mandatory for an exercise or the sole source of a tool.
+// When a proof grants the same tool, the shop's own prerequisites belong
+// on its purchase card, not in the book's list of key exercises.
 export function courseRequirements(proofTools,fees,routes=proofUnlocks){
     const used=new Set(proofTools),neededFees=new Set();
+    const availableByProof=new Set(routes.flatMap(route=>route.tools));
     let changed;
     do{
         changed=false;
         for(const gate of fees){
-            if(neededFees.has(gate)||!gate.lines.length&&!gate.grants.some(id=>used.has(id)))continue;
+            if(neededFees.has(gate))continue;
+            if(!gate.lines.length&&!gate.grants.some(id=>used.has(id)&&!availableByProof.has(id)))continue;
             neededFees.add(gate);
             if(gate.requires&&!used.has(gate.requires)){used.add(gate.requires);changed=true;}
         }
     }while(changed);
-    const proofs=new Set(routes.filter(route=>route.tools.some(id=>used.has(id))).flatMap(route=>route.lines));
+    const order=new Map([...sectionForLine.keys()].map((n,i)=>[n,i]));
+    const preferred=preferredSources(routes,order,n=>explorationFor({sourceLine:n}),n=>revisits.has(n));
+    const proofs=new Set([...used].flatMap(tool=>preferred.get(tool)?.lines||[]));
     for(const gate of neededFees)for(const n of gate.after||[])proofs.add(n);
     return {proofs,fees:[...neededFees]};
 }
@@ -103,10 +122,14 @@ const typeOperators=new Map(Object.entries({
 }));
 const typeParser=new TypeParser(),typeCache=new Map();
 function typeTools(q){
-    if(typeCache.has(q.target))return typeCache.get(q.target);
+    const cacheKey=q.sourceLine+' '+q.target;
+    if(typeCache.has(cacheKey))return typeCache.get(cacheKey);
     const tools=new Set();
     // A projection cannot be cited while constructing the first projection.
     if(q.sourceLine===934)tools.add('ttindProd');
+    if(q.sourceLine===1039)tools.add('ttrw');
+    if([1116,1124,1134,1132,1587,1588].includes(q.sourceLine))tools.add('ttap');
+    if([964,965,968,977].includes(q.sourceLine))tools.add('ttindeq');
     const addName=name=>{
         const tool=/^\d+$/.test(name)?'ttNat':typeDefinitions.get(name);
         if(tool)tools.add(tool);
@@ -127,8 +150,8 @@ function typeTools(q){
         }
         visit(typeParser.parse(q.target),[]);
     }
-    typeCache.set(q.target,[...tools]);
-    return typeCache.get(q.target);
+    typeCache.set(cacheKey,[...tools]);
+    return typeCache.get(cacheKey);
 }
 const parser=new ASTParser(),formalCache=new Map();
 const symbolTools=new Map(Object.entries({
@@ -184,7 +207,8 @@ export function requiredProofTools(q){
         needed.push('dZn','dZ+','dZ*','dZop');
         if(line>=2787)needed.push('dQ');
         if(line>=2790)needed.push('dQn');
-        if(line>=2794&&line!==2796)needed.push('dQop1','dQ<=');
+        if(line>=2794&&line!==2796)needed.push('dQop1');
+        if(line>=2802&&line!==2804)needed.push('dQ<=');
         if(line>=2800&&![2802,2803].includes(line))needed.push('dQ*');
         if([2800,2808].includes(line))needed.push('dQ/');
         if(line>=2816)needed.push('dR');
@@ -192,7 +216,7 @@ export function requiredProofTools(q){
         if([2832,2834,2839,2844,2845,2846,2848].includes(line))needed.push('dR+');
         if([2830,2836,2839,2841,2843,2844,2845,2846,2848].includes(line))needed.push('dRn');
         if([2843,2844,2845,2846,2848].includes(line))needed.push('dR-');
-        if([2830,2836,2839,2841,2850].includes(line))needed.push('dR<=');
+        if([2830,2836,2839,2841,2849,2850].includes(line))needed.push('dR<=');
         if([2830,2839,2841,2843,2844,2845,2846,2848].includes(line))needed.push('dR*');
         if([2841,2844,2845,2846].includes(line))needed.push('dsqrt');
         if([2844,2845,2846].includes(line))needed.push('dQsqrt2');
@@ -205,6 +229,7 @@ export function requiredProofTools(q){
     // dZ defines the set of integers as the image of N×N under the quotient map.
     // These goals start with arbitrary members of Z and must recover representatives.
     if([578,579,581].includes(q.sourceLine))needed.push('d{|@}');
-    const earnedHere=new Set(proofUnlocks.filter(r=>r.lines.includes(q.sourceLine)).flatMap(r=>r.tools));
-    return [...new Set(needed)].filter(id=>!earnedHere.has(id));
+    // Mentioning a tool in a route is not a waiver of that tool on
+    // every intermediate exercise (for example, the power of a loop).
+    return [...new Set(needed)];
 }

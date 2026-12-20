@@ -32,6 +32,7 @@ function sheet(line, title, why, ...commands) {
     const entry = {line, title, why, commands, dependencies, tools};
     const name = commands.at(-1).match(/^m (\S+)$/)?.[1];
     if (name) {
+        if (/^[.<>acdempuv#0-9]/.test(name)) throw Error('系统保留的录制名 '+name);
         if (recordings.has(name)) throw Error('重复录制 ' + name);
         recordings.set(name, entry);
     }
@@ -52,45 +53,61 @@ sheet(111, '先给出 $0，再用 $0>$1', '令 H 为 $0>$1。把 H>H 送入 guid
 sheet(84, '用 a3 去掉两端的否定', '把 ~$0>~$1 交给 a3。去掉两个否定后，箭头从 $1 指向 $0。',
     'hyp ~$0>~$1', 'd a3 $0 $1', 'd mp 1 0', 'm guide84');
 
-sheet(210, '保留前件 A，逐次改写后件',
-    '记 A 为 $0、B 为 $1。若已取得命题逻辑定理包，保留 p0 的假设，输入 d .ne $1、d .t 0 1、m guide210 即可。从本题取得条件演绎时，可用下面的基础证明。在 A 下先用 a1 添出 ¬¬¬¬B→¬¬B，两次用 a3 将它改写为 ¬¬B→B，最后用原假设给出 ¬¬B。',
-    'hyp $0>~~$1', 'd a1 ~~$1 ~~~~$1', 'd a1 (~~$1>(~~~~$1>~~$1)) $0', 'd mp 2 1', 'd guide80 3 0',
-    'd a3 ~~~$1 ~$1', 'd a1 ((~~~~$1>~~$1)>(~$1>~~~$1)) $0', 'd mp 6 5', 'd guide80 7 4',
-    'd a3 $1 ~~$1', 'd a1 ((~$1>~~~$1)>(~~$1>$1)) $0', 'd mp 10 9', 'd guide80 11 8',
-    'd guide80 12 0', 'm guide210');
+sheet(210, '把双重否定消去接在假设后面',
+    '假设只保证 $0 成立时有 ~~$1。命题逻辑定理包的 .ne 给出 ~~$1>$1。用 .t 接上这条蕴含，结论仍以 $0 为条件。',
+    'hyp $0>~~$1', 'd .ne $1', 'd .t 0 1', 'm guide210');
 
 const first219='($0>($1>$2))', second219='($0>($1>($2>$3)))';
 sheet(219, '在四层共同前件下用分离规则',
-    '记 H₁ 为 A→(B→C)，H₂ 为 A→(B→(C→D))。在共同前件 H₁ 下，用 a1、a2 的实例得到 H₂→H₂。另用 a1 得到 H₁→(H₂→H₁)。现在 H₁、H₂、A、B 是两行共同的四层前件，ccccmp 用余下的 C→D 和 C 得 D。',
-    `d ca1 ${first219} ${second219} (${second219}>${second219})`,
-    `d ca1 ${first219} ${second219} ${second219}`,
-    `d ca2 ${first219} ${second219} (${second219}>${second219}) ${second219}`,
-    'd cmp 2 0', 'd cmp 3 1', `d a1 ${first219} ${second219}`, 'd ccccmp 4 5');
+    '记 H₁ 为 A→(B→C)，H₂ 为 A→(B→(C→D))。用 cguide82 在 H₁ 下得到 H₂→H₂，再用 a1 得到 H₁→(H₂→H₁)。两行都有 H₁、H₂、A、B 这四个前件，ccccmp 用余下的 C→D 和 C 得 D。',
+    `d cguide82 ${first219} ${second219}`, `d a1 ${first219} ${second219}`, 'd ccccmp 0 1');
 
-// These exercises follow 208, which grants the propositional theorem pack.
-sheet(253, "沿中间命题接起蕴含", ".t 先接收 $0>$1，再接收 $1>$2。录得从 $0 指向 $2 的规则，保留原来两条假设。",
-    'hyp $0>$1', 'hyp $1>$2', 'd .t 0 1', 'm guide253');
-sheet(252, "给三重否定添上前件", "把 .ni 的参数取成 ~a，得到 ~a>~~~a。用 a1 给整条蕴含添上前件 ~~a。",
-    'd .ni ~a', 'd a1 ~a>~~~a ~~a', 'd mp 1 0');
-sheet(255, "让双重否定多出现一次", ".ne a 给出 ~~a>a。用 a1 在整条蕴含之前添上 ~~a，得到题目所要的两层前件。",
-    'd .ne a', 'd a1 ~~a>a ~~a', 'd mp 1 0');
-sheet(257, "在恒等式之后写出消去律", "目标的后件是 ~~a>a，可直接用 .ne a。给它添上题面要求的前件 ~~a>~~a。",
-    'd .ne a', 'd a1 ~~a>a ~~a>~~a', 'd mp 1 0');
-sheet(226, "取双重否定消去的实例", "在 .ne 的命题槽填 a。最左边的 ~~ 由规则添上，结果是 ~~a>a。",
-    'd .ne a');
-sheet(229, "取双重否定引入的实例", "在 .ni 的命题槽填 a。这次原命题在箭头左边，两层否定出现在右边。",
-    'd .ni a');
+// Save just the implications that subsequent exercises actually use.
+// The paid .prop pack is not available on this first pass.
+sheet(253,'沿中间命题接起蕴含','把第二条蕴含放在前件 $0 下。它和第一条假设已有相同前件，用 cmp 消去中间的 $1。',
+    'hyp $0>$1','hyp $1>$2','d a1 $1>$2 $0','d mp 2 1','d cmp 3 0','m guide253');
+sheet(262,'合并重复的前件','从恒等律取 $0>$0。它与假设有同一前件，cmp 用这份 $0 消去假设内层的前件。',
+    'hyp $0>($0>$1)','d guide82 $0','d cmp 0 1','m guide262');
+sheet(252,'把三层否定放到后件','a1 给出 ¬¬A→(¬¬¬¬A→¬¬A)。对括号里的蕴含用 a3，就得到 ¬A→¬¬¬A。把两步用传递性接起来。',
+    'd a1 ~~$0 ~~~~$0','d a3 ~~~$0 ~$0','d guide253 0 1','m tripleNot');
+sheet(252,'取 A 为 a','把上表录下的通式用在 a 上，先保留前件 ¬¬a。','d tripleNot a');
+sheet(255,'再用一次 a3','以 ¬A→¬¬¬A 为前提，a3 得到 ¬¬A→A。接到上一表之后，外层还带着一个 ¬¬A。',
+    'd tripleNot $0','d a3 $0 ~~$0','d guide253 0 1','m twiceLeft');
+sheet(255,'看清重复的前件','代入 a 后，外层和内层的前件都是 ¬¬a。','d twiceLeft a');
+sheet(257,'把一份前件移到恒等式里','给 a2 代入 ¬¬a、¬¬a 和 a。交给它刚才得到的蕴含，就只差 ¬¬a→¬¬a 这一条恒等式。',
+    'd twiceLeft a','d guide86 0');
+sheet(226,'消去重复前件','用 guide262 合并两份 ¬¬A，就得到双重否定消去律。保留通式，下一题要把 A 换成否定命题。',
+    'd twiceLeft $0','d guide262 0','m stripNotNot');
+sheet(226,'对 a 消去双重否定','取 A 为 a，得到 ¬¬a→a。','d stripNotNot a');
+sheet(229,'用消去律反向引入两层否定','先对 ¬A 使用双重否定消去律，得到 ¬¬¬A→¬A。它恰好是 a3 推出 A→¬¬A 所需的前提。',
+    'd stripNotNot ~$0','d a3 ~~$0 $0','d mp 1 0','m twoNots');
+sheet(229,'对 a 引入双重否定','取 A 为 a，得到 a→¬¬a。','d twoNots a');
+sheet(237,'把两端变成双重否定','假设 A→B，左接 ¬¬A→A，右接 B→¬¬B。现在 a3 可以同时去掉两端各一层否定并调转箭头。',
+    'hyp $0>$1','d stripNotNot $0','d twoNots $1','d guide253 1 0','d guide253 3 2','d guide84 4','m guide237');
+sheet(241,'把逆否规则写成蕴含','用演绎元定理把唯一的假设 A→B 移到左边，右边保留 ¬B→¬A。',
+    'd >guide237 $0 $1');
+sheet(242,'把矛盾的两端交换','先由 A→¬B 得 ¬¬B→¬A，前面接上 B→¬¬B。把 A→¬B 这个假设移入结论。',
+    'hyp $0>~$1','d guide237 0','d twoNots $1','d guide253 2 1','m swapClash');
+sheet(242,'恢复题目中的箭头','对刚才的规则用演绎元定理，第一项假设就变成最外层前件。','d >swapClash $0 $1');
+sheet(243,'让 a3 能同时消去两端的否定','由 ¬A→B 和 B→¬¬B 得 ¬A→¬¬B，再用 a3 得 ¬B→A。',
+    'hyp ~$0>$1','d twoNots $1','d guide253 0 1','d guide84 2','m swapLeftNot');
+sheet(243,'把条件写回命题','将 ¬A→B 从假设移到箭头左侧。','d >swapLeftNot $0 $1');
+sheet(260,'由一对矛盾推出任意命题','从 A 得 ¬¬A，给它添上前件 ¬B。由 ¬B→¬¬A 和 a3 得 ¬A→B，另一条假设正是 ¬A。',
+    'hyp $0','hyp ~$0','d twoNots $0','d mp 2 0','d a1 ~~$0 ~$1','d mp 4 3','d guide84 5','d mp 6 1','m fromClash');
+sheet(260,'只把否定假设移入结论','保留 A 作前提，把 ¬A 移进结论。最后的参数 $1 是希望推出的命题。',
+    'hyp $0','d >fromClash 0 $1','m guide260');
+sheet(264,'把两条假设都移入公式','对爆炸规则连续使用两次演绎元定理，先移入 ¬a，再移入 a。','d >>fromClash a b');
+sheet(267,'用矛盾推出否定命题','前两行给出一对矛盾。将爆炸规则的结论指定为 ~$1。',
+    'hyp $0','hyp ~$0','d fromClash 0 1 ~$1','m guide267');
+sheet(269,'交换两个前提的输入顺序','规则先接收肯定命题，再接收它的否定。本表中肯定命题是 p1，否定命题是 p0。',
+    'hyp ~$0','hyp $0','d fromClash 1 0 ~$1','m guide269');
+
 sheet(116, "否定蕴含时取后件的否定", ".m&2 给出 ~($0>$1)>~$1。将题设作为这条蕴含的前件，再把结论与原假设录在同一条规则里。",
     'hyp ~($0>$1)', 'd .m&2 $0 $1', 'd mp 1 0', 'm guide116');
 sheet(120, "否定蕴含时取前件", ".m&1 给出 ~($0>$1)>$0。与题设作一次 mp，结论是前件 $0。",
     'hyp ~($0>$1)', 'd .m&1 $0 $1', 'd mp 1 0', 'm guide120');
 sheet(117, "用前件和被否定的后件排除蕴含", ".>TF 依次接收 $0 和 ~$1。两条假设正好使 $0>$1 失败，录下 ~($0>$1)。",
     'hyp $0', 'hyp ~$1', 'd .>TF 0 1', 'm guide117');
-sheet(267, "让爆炸规则推出否定目标", ".m 先接收 $0，再接收 ~$0。把任意结论的参数填成 ~$1，保留题面给出的两条假设。",
-    'hyp $0', 'hyp ~$0', 'd .m 0 1 ~$1', 'm guide267');
-sheet(269, "调换爆炸规则的输入行号", "题面先给 ~$0 再给 $0。.m 仍先取肯定行 p1，再取否定行 p0。录制时保留题面的假设顺序。",
-    'hyp ~$0', 'hyp $0', 'd .m 1 0 ~$1', 'm guide269');
-
 sheet(122, "用恒等式得到排中律", "把 d| 的右项取成 ~p，定义右边就是 ~p>~p。用 .<>2 取出返回析取的箭头，再交给它 .i 的结果。",
     'd d| p ~p', 'd .<>2 p|~p ~p>~p', 'd mp 1 0', 'd .i ~p', 'd mp 2 3');
 sheet(125, "排除 p 和 ~p 同时成立", "用 d& 展开 p&~p，取得推出 ~(p>~~p) 的蕴含式。对它取逆否，再把 .ni 给出的 p>~~p 加上双重否定，便能排除原合取。",
@@ -160,9 +177,9 @@ sheet(173, "把德摩根律的两向合成互推", ".nn|& 从 ~$0|~$1 推出 ~($
 // Build only the prerequisite closure for this answer. Keeping the original
 // registration order also gives continuousClassic byte-for-byte equal copies.
 const original = new Set([82, 86, 84]);
-export function shortenIntro(line, parts) {
+export function introProof({sourceLine:line,kind,target}) {
     const final = answers.get(line);
-    if (!final || original.has(line)) return parts;
+    if (!final || original.has(line)) return null;
     const needed = new Set();
     function include(entry) {
         if (needed.has(entry)) return;
@@ -214,7 +231,8 @@ export function shortenIntro(line, parts) {
         }
         return page;
     });
-    if (pages.at(-1).results.at(-1) !== parts.at(-1).results.at(-1)) {
+    const expected=(kind==='d'?'录得 ':'')+parser.stringifyTight(parser.parse(target));
+    if (pages.at(-1).results.at(-1) !== expected) {
         throw Error('验题结果不符 ' + line + ' ' + pages.at(-1).results.at(-1));
     }
     pages[0].tools = [...tools].sort().map(id => [id]);

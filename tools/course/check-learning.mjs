@@ -1,5 +1,7 @@
+import {branchPath} from './branch-path.mjs';
 import {assembleSolutions,typeSolutionFiles} from '../../guided/solutions/catalog.mjs';
 import {planGuideRoute} from '../../guided/solutions/proof-route.mjs';
+import {allSources,courseModel,simulate} from './route-budgets.mjs';
 import {revisits} from '../../guided/course/revisits.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -19,8 +21,8 @@ import {courseReadings} from '../../guided/course/readings.mjs';
 import {metatheorems} from '../../guided/content/logic/metatheorems.mjs';
 import {explorationFor} from '../../guided/content/explorations.mjs';
 import {typeConstructions} from '../../guided/content/types/type-constructions.mjs';
-import {proofUnlocks,requiredProofTools,unlocksAfter} from '../../guided/course/proof-unlocks.mjs';
-import {allTolls,gateReady,shortcuts} from '../../guided/course/economy.mjs';
+import {courseRequirements,proofUnlocks,requiredProofTools,unlocksAfter} from '../../guided/course/proof-unlocks.mjs';
+import {allTolls,buyToll,collectReward,gateReady,shortcuts,tolls} from '../../guided/course/economy.mjs';
 import {initFormalSystem} from '../../guided/engine/fs/initial.js';
 import {Polygon} from '../../original/deductrium-20261212/deductrium-main/js/hy/tiling.js';
 import {initMap,blockMap} from '../../original/deductrium-20261212/deductrium-main/js/hy/maploader.js';
@@ -110,8 +112,12 @@ for(const [line,cards] of cardsByLine){
   for(const card of cards){
     assert(card.title?.trim()&&card.purpose?.trim(),'missing card copy '+line);
     assert(!/(?:第\s*\d+\s*题|book\d+L|\btt[a-z]+\b|钥匙)/.test(card.title+card.purpose),'internal name in '+card.title);
-    assert(card.lines.includes(line)||card.gates.some(g=>g.after.includes(line)),'misplaced card '+line);
+    assert(card.lines.includes(line)||card.gates.some(g=>g.after?.includes(line)||
+      g.approaches?.some(path=>path.includes(line))),'misplaced card '+line);
   }
+}
+for(const line of [290,153,193]){
+  assert(cardsByLine.get(line)?.includes(cardForTool.get('mcpt')),'缺少同一张自动推理卡 '+line);
 }
 for(const route of proofSources)for(const id of visibleTools(route.tools)){
   if(packById.has(id))continue;
@@ -220,7 +226,7 @@ for(let n=0;n<sections.length;n++){
   if(before===completed.passed.length)break;
 }
 assert(sections.every(s=>library.isOpen(s,completed)),'unreachable section');
-for(const line of [522,1719]){
+for(const line of [1719]){
   const q=itemAt(line);
   assert(!library.routeKeys.has(q.id)&&!proofUnlocks.some(route=>route.lines.includes(line)),'optional prize gates further work: '+line);
 }
@@ -228,17 +234,49 @@ assert(!library.routeKeys.has(itemAt(1425).id));
 assert(unlocksAfter(itemAt(1425),new Set([1425])).includes('ttrecS1'));
 assert(!unlocksAfter(itemAt(1139),new Set([1139])).includes('ttrecS1'));
 const guideShortcuts=shortcuts.filter(g=>g.guidePurchase);
-assert.deepEqual(guideShortcuts.map(g=>g.sourceLine),[1472]);
-for(const [section,alternative] of [['sets-ext',403],['arith-rec',403],['sets-build','aSep'],['sets-pairs','d{..}'],['arith-ind','add-mul'],['tt-equivalence','tteqv']]){
+assert.deepEqual(guideShortcuts.map(g=>g.sourceLine),[272,401,495,536,1472]);
+for(const [section,alternative] of [
+  ['first-scope',37],['logic-connect',117],['logic-connect',120],['logic-rewrite',117],
+  ['sets-ext',403],['arith-rec',403],['sets-build','aSep'],['sets-pairs','d{..}'],['sets-infinite',532],
+  ['arith-ind','add-mul'],['arith-order','add-mul'],['arith-experiment','add-mul'],
+  ['tt-functions',803],['tt-functions',805],['tt-equivalence','tteqv'],['tt-infinite',1161]
+]){
   const reader=newBook(),target=library.sectionMap.get(section);
   assert(!library.isOpen(target,reader));
   if(typeof alternative==='number')reader.passed.push(itemAt(alternative).id);
   assert(library.isOpen(target,reader,[alternative]),'并行入口 '+section);
 }
-for(const [line,former] of [[208,'logic-meta'],[374,'first-scope'],[1438,'tt-levels'],[1155,'tt-circle']]){
+for(const n of [139,728,1030,1655])assert(!library.routeKeys.has(itemAt(n).id),'无关的开节题 '+n);
+const keySources=courseRequirements([...library.byId.values()].filter(q=>!q.challenge).flatMap(requiredProofTools),tolls).proofs;
+for(const n of [674,1512,1178,1181,1184])assert(!keySources.has(n),'替代路径误标为关键题 '+n);
+for(const n of [555,2790,2791,2796,2802,2810,2812,2813,2814])assert(keySources.has(n),'构造路线遗漏关键题 '+n);
+for(const [id,required] of [['tt-winding',[1154,1134]],['tt-finite',[1008,918]],['arith-signed',[581,575]]]){
+  const reader=newBook(),section=library.sectionMap.get(id);
+  for(const line of required){
+    reader.passed=[itemAt(line).id];
+    assert(!library.isOpen(section,reader),id+' 的一个条件不能代替其余条件');
+  }
+  reader.passed=required.map(n=>itemAt(n).id);
+  assert(library.isOpen(section,reader),id);
+}
+for(const [id,old,tools=[]] of [
+  ['logic-rewrite',[139,208]],['first-scope',[82]],['arith-order',[728]],['arith-experiment',[728]],
+  ['tt-list',[1023]],['tt-tree',[1059]],['tt-equivalence',[941]],
+  ['sets-infinite',[559]],['tt-winding',[1154,1655]],['tt-winding',[1154],['ttnat2Z']]
+]){
+  const reader={...newBook(),routeRevision:4,historical:old.map(n=>itemAt(n).id),legacyTools:tools};
+  library.retainPreviousAccess(reader,4);
+  assert(library.isOpen(library.sectionMap.get(id),reader),'保留旧入口 '+id);
+  assert.deepEqual(reader.passed,[]);
+  assert.deepEqual(reader.historical,old.map(n=>itemAt(n).id));
+  const migrated=structuredClone(reader);
+  library.retainPreviousAccess(reader,reader.routeRevision);
+  assert.deepEqual(reader,migrated);
+}
+for(const [line,former,revision=2] of [[719,'arith-rec',4],[720,'arith-rec',4],[208,'logic-meta'],[374,'first-scope'],[1438,'tt-levels'],[1155,'tt-circle']]){
   const reader=newBook(),q=itemAt(line);
-  Object.assign(reader,{section:former,question:q.id,routeRevision:2});
-  library.retainPreviousAccess(reader,2);
+  Object.assign(reader,{section:former,question:q.id,routeRevision:revision});
+  library.retainPreviousAccess(reader,revision);
   assert.equal(reader.section,q.section);
   assert(library.isOpen(library.sectionMap.get(q.section),reader));
   assert.deepEqual(reader.passed,[]);
@@ -267,7 +305,7 @@ oldIntegerBook.historical.push(itemAt(564).id);
 library.retainPreviousAccess(oldIntegerBook,undefined);
 assert(library.isOpen(library.sectionMap.get('sets-int'),oldIntegerBook));
 assert(!library.isOpen(library.sectionMap.get('arith-signed'),oldIntegerBook));
-for(const [id,lines] of [['sets-int',[567]],['arith-signed',[581,575]],['arith-experiment',[728]],
+for(const [id,lines] of [['sets-int',[567]],['arith-signed',[581,575]],['arith-experiment',[707]],
     ['arith-fractions',[763]],['arith-cuts',[2810]],['arith-limits',[2810]]]){
   assert.deepEqual(library.prerequisites.get(id),lines.map(line=>itemAt(line).id),id);
 }
@@ -285,12 +323,21 @@ assert.deepEqual(integerArchive.passed,[]);
 assert.equal(olds.passed.length,0);
 const definitionEntries=typeConstructions.filter(c=>c.kind==='definition');
 assert.deepEqual(definitionEntries.map(c=>c.line).sort((a,b)=>a-b),qs.filter(q=>q.kind==='t:=').map(q=>q.sourceLine));
-// Only designated side questions can point ahead. They never hold a section key.
+// A return can point ahead, but it must not become a section key.
 const order=sections.flatMap(s=>groupSpecs[s.id].flatMap(g=>g.lines));
 for(const [line,{after}] of revisits){
   assert(order.indexOf(line)<order.indexOf(after),'回访时机 '+line);
   assert(!library.routeKeys.has(itemAt(line).id)&&!itemAt(after).challenge);
 }
+// Omit entire exercises, their proof records, purchases and rewards. In
+// particular neither 153 nor 193 may become the sole route to the prover.
+const records=assembleSolutions(types,partials,classic);
+const subset=keep=>Object.fromEntries(Object.entries(records).filter(([n])=>keep(+n)));
+const run=solutions=>planGuideRoute({library,catalog:qs,rewards,solutions,order});
+// The two branches within the paths chapter meet at 1154 and 1303.
+// Check their actual order with all optional returns removed.
+const noReturns=run(subset(n=>!revisits.has(n)));
+const scheduled=new Map(noReturns.steps.map((step,i)=>[step.sourceLine,i]));
 for(const [i,line] of order.entries()){
   const q=itemAt(line);
   if(q.challenge||revisits.has(line))continue;
@@ -302,13 +349,63 @@ for(const [i,line] of order.entries()){
   for(const tool of requiredProofTools(q)){
     const routes=proofUnlocks.filter(r=>r.tools.includes(tool));
     if(!routes.length)continue;
-    assert(routes.some(r=>r.lines.every(n=>earlier.has(n)))||guideShortcuts.some(g=>
+    const join=tool==='tteqv'&&line===1176?1154:tool==='ttI'?1303:undefined;
+    const joined=join&&scheduled.get(join)<scheduled.get(line)&&routes.some(r=>r.lines.includes(join)&&
+      r.lines.every(n=>scheduled.get(n)<scheduled.get(line)));
+    assert(joined||routes.some(r=>r.lines.every(n=>earlier.has(n)))||guideShortcuts.some(g=>
       !g.requires&&g.grants.includes(tool)&&gateReady(g,earlier,()=>false)),'late tool '+tool+' for '+line);
   }
 }
+// The statement-only budget omits tools actually cited by worked proofs.
+// Check the compact route without any funding from a later chapter.
+const model=await courseModel();
+const base=simulate(model,allSources(model),{openAll:true});
+const additional=[
+  38,40,45,49,57,84,86,111,208,210,229,232,233,246,250,252,253,255,257,260,262,264,226,241,129,219,221,122,125,137,141,143,145,237,242,243,287,288,289,290,153,
+  301,682,684,686,687,689,698,700,431,432,437,385,391,392,397,403,455,491,1732,794,1719,564,542,609,613,616,618,712,722,
+  829,1155,1417,1419,1385,1339,1341
+];
+const selected=new Set([...base.plan,...additional]);
+const compact=run(subset(n=>selected.has(n)));
+assert.deepEqual(compact.blocked.map(b=>b.sourceLine),[],'精简路线缺少证明或经费');
+assert.deepEqual(compact.lockedSections,[]);
+assert.deepEqual(new Set(compact.state.done),selected);
+const chapterRanks=compact.steps.map(s=>chapters.findIndex(c=>c.id===library.sectionMap.get(s.question.section).chapter));
+assert.deepEqual(chapterRanks,[...chapterRanks].sort((a,b)=>a-b),'不能借用后章奖金');
+const purchases=compact.steps.flatMap(s=>s.purchases);
+assert.equal(purchases.filter(g=>g.id==='shortcut:272').length,1);
+assert(!purchases.some(g=>g.id==='shortcut:401'));
+assert(compact.steps.some(s=>s.sourceLine===392&&s.grants.includes('.1st')));
+assert(compact.steps.every(s=>!revisits.has(s.sourceLine)&&s.balanceBeforeProof>=0));
+console.log('开节和题面工具 '+base.plan.length+' 题，按攻略补足前置和经费后 '+compact.steps.length+
+  ' 题，支出 '+compact.state.spent+' µg，余额 '+compact.state.balance+' µg。');
+const skip=new Set([...revisits.keys(),139,728,522,1719,780,657]);
+const automatic=allTolls.find(g=>g.sourceLine===198);
+for(const [exit,other] of [[153,193],[193,153]]){
+  const reduced=run(subset(n=>!skip.has(n)&&n!==other&&!(exit===153&&n>=177&&n<=191)));
+  assert.deepEqual(reduced.blocked.map(s=>s.sourceLine),[]);
+  assert.deepEqual(reduced.lockedSections,[]);
+  const at=reduced.steps.findIndex(s=>s.purchases.some(p=>p.id===automatic.id));
+  assert(at>0);
+  const before=new Set(reduced.steps.slice(0,at).map(s=>s.sourceLine));
+  assert(before.has(exit)&&!before.has(other)&&automatic.after.every(n=>before.has(n)));
+  assert(reduced.steps.slice(0,at).every(s=>!s.required.includes('mcpt')));
+  assert.equal(reduced.steps.flatMap(s=>s.purchases).filter(p=>p.id===automatic.id).length,1);
+  console.log('仅留出口 '+exit+'，跳过回访和选做后完成 '+reduced.steps.length+' 题，开放 '+sections.length+' 节。');
+}
+// The same two branches are replayed by check-branch-workbench.mjs.
+for(const exit of [153,193]){
+  const short=branchPath({library,catalog:qs,rewards,solutions:records},exit);
+  const wallet=[[...short.state.tools],short.state.balance,short.state.spent,0];
+  const native=new Map(rewards.map(r=>[r.id,r]));
+  assert.throws(()=>buyToll(wallet,'survival',automatic.id,native,library.byId),/前置/);
+  wallet[0].push(itemAt(short.last).id);
+  collectReward(wallet,itemAt(short.last));
+  assert(buyToll(wallet,'survival',automatic.id,native,library.byId));
+  assert.equal(wallet[2],short.state.spent+automatic.cost);
+}
 // Run the continuous guide without the optional free proof for rec_S1.
-const withoutOptional=assembleSolutions(types,partials,classic);
-delete withoutOptional[1425];
+const withoutOptional=subset(n=>n!==1425);
 const route=planGuideRoute({library,catalog:qs,rewards,solutions:withoutOptional,order});
 const recursivePurchase=route.steps.flatMap((step,i)=>step.purchases
   .filter(p=>p.id==='shortcut:1472').map(p=>({step,i,p})));

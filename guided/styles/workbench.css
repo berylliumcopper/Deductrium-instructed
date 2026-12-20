@@ -49,8 +49,7 @@ input[type=text],input[type=search],.inhabitat input:not([type]),#tactic-input{b
 .cmd-btns button{width:auto;height:auto;min-height:30px;font-size:12px}
 .cmd-btns .danger{color:#8b4b3c}
 #copygateD-wrapper{padding:6px 0;font-size:14px}
-#timeout,#tt-status,#retry{font-size:12px}
-#tt-status{display:block;color:#5c6f62;padding:4px}
+#tt-status{display:block;font-size:12px;color:#5c6f62;padding:4px}
 #type-list{min-width:0}
 .inhabitat .wrapper{overflow-wrap:anywhere}
 .inhabitat .wrapper.pending{color:#657266}
@@ -58,7 +57,6 @@ input[type=text],input[type=search],.inhabitat input:not([type]),#tactic-input{b
 .inhabitat .wrapper.timed-out{background:#fff2dc}
 .inhabitat-modify{min-width:24px;min-height:24px}
 #panel>#workspace-context{display:block;padding:8px;background:#eef4ed;border-radius:4px;margin-bottom:8px;color:#30563f}
-#retry{margin:4px 0}
 
 html,body,#panel{height:100%;min-height:0;overflow:hidden}
 body{padding:0}
@@ -69,6 +67,9 @@ body{padding:0}
 .work-nav{justify-content:space-between;padding:6px 12px;background:#edf3ee;border-bottom:1px solid var(--line)}
 .work-nav strong,.work-area h3{font-size:14px;margin:0;color:#365548}
 .work-nav button,.shelf-tabs button{font-size:12px}
+#panel-2 .work-nav{flex:none;flex-wrap:wrap;justify-content:flex-start;white-space:nowrap}
+#panel-2 .toggle-reference{margin-inline-start:auto}
+#retry{color:var(--green);border-color:currentColor}
 .lanes{display:grid;grid-template-columns:minmax(220px,36%) minmax(0,1fr);flex:1;min-height:0}
 .reference-lane,.proof-lane{display:flex;flex-direction:column;min-width:0;min-height:0}
 .reference-lane{border-right:1px solid var(--line);background:#fafcf9}
@@ -207,6 +208,7 @@ body{padding:0}
     font:12px/1.5 system-ui;overflow-wrap:anywhere}
 #inhabit-list .tt-row-feedback span{white-space:pre-wrap}
 #inhabit-list .tt-row-feedback span:first-child{font-weight:600}
+#tactic-errmsg .edit-timeout,#inhabit-list .tt-row-feedback .edit-timeout{padding:2px 6px;white-space:nowrap;color:var(--green);border-color:currentColor}
 #inhabit-list .tt-row-feedback.ok{color:#30664a}.tt-row-feedback.error{color:#963f29}.tt-row-feedback.incomplete{color:#815b16}
 #inhabit-list .pending .tt-row-feedback{display:none}
 .type-folder-files .type-drop-before{box-shadow:inset 0 3px #33765c}

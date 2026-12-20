@@ -47,7 +47,7 @@ const items={
   'dQn': ['有理数常量（如 dQ0.25）'],
   'dQop1': ['dQ+','dQ-'],
   'dQsqrt2': ['dQ2R','dQsqrt2'],
-  'dR': ['ddkCut','dR','dR<='],
+  'dR': ['ddkCut','dR'],
   'dR-': ['dR-'],
   'dR*': ['dR*1','dR*2'],
   'dR/': ['dR/1','dR/2'],

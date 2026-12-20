@@ -32,7 +32,7 @@ test('each native money tile occupies one primary binding and indexes every elig
             assert(directRewardsFor(byLine.get(line)).includes(coin));
         }
     }
-    assert.deepEqual(coinAt(39).lines,[37]);
+    assert.deepEqual(coinAt(39).lines,[38]);
     assert.deepEqual(coinAt(714).lines,[712,713]);
     assert.deepEqual(coinAt(760).lines,[757,733]);
     assert.deepEqual(coinAt(762).lines,[761,763]);
@@ -41,7 +41,8 @@ test('each native money tile occupies one primary binding and indexes every elig
     assert.deepEqual(coinAt(239).lines,[237]);
     assert.deepEqual(coinAt(936).lines,[934]);
     assert.deepEqual(coinAt(1142).lines,[1134]);
-    assert.deepEqual(coinAt(1600).lines,[1599]);
+    assert.deepEqual(coinAt(1600).lines,[1599,1597]);
+    assert.deepEqual(new Set(coinAt(1521).lines),new Set([1512,1520,1522,1523]));
     assert.deepEqual(coinAt(91).lines,[82]);
 });
 
@@ -76,12 +77,12 @@ test('shared rewards pay once in either order and keep each exclusive reward',()
     assert.equal(original[1],17);
 });
 
-test('three-part reward pays on the last required proof in all 24 route orders',()=>{
+test('all three keys include their approach proofs, paid once in every key order',()=>{
     const group=groupAt(695);
-    assert.deepEqual(group.requirements.map(part=>part.lines),[[371],[418,678],[687,689]]);
+    assert.deepEqual(group.requirements.map(part=>part.lines),[[326],[371],[418,678],[682,684],[686],[687,689]]);
     for (const second of [418,678]) for (const third of [687,689]) {
         for (const order of permutations([371,second,third])) {
-            const global=wallet();
+            const global=wallet([326,682,686].map(line=>byLine.get(line).id));
             let directTotal=0;
             for (const [i,line] of order.entries()) {
                 directTotal+=rewardFor(byLine.get(line),global[0])?.amount??0;
@@ -99,7 +100,7 @@ test('three-part reward pays on the last required proof in all 24 route orders',
 
 test('legacy save flags and proof hashes can satisfy the same combination',()=>{
     const group=groupAt(695);
-    const flags=['I1','I2','I3'];
+    const flags=['I1','I1','I2','I3','I3','I3'];
     assert.deepEqual(group.requirements.map(part=>part.legacyFlag.id),flags);
     const hashes=group.requirements.map(part=>part.legacyFlag.hash);
     assert(hashes.every(Boolean));
@@ -111,7 +112,7 @@ test('legacy save flags and proof hashes can satisfy the same combination',()=>{
         assert.equal(global[0].filter(id=>id===group.id).length,1);
     }
 
-    const mixed=wallet([hashes[0],byLine.get(418).hash],17);
+    const mixed=wallet([hashes[0],...[418,684,686].map(n=>byLine.get(n).hash)],17);
     assert(!mixed[0].includes(group.id));
     pass(mixed,687,'hash');
     assert(mixed[0].includes(group.id));

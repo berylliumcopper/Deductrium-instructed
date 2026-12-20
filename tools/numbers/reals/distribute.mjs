@@ -110,7 +110,7 @@ function forward(p){
                 }))));
         });
     p.lemma('bScaleExpand','展开一个乘积见证',
-        '把第二个因子写成 j+h。由有理数分配律，k<i(j+h) 就是 k<ij+ih。上一表保证 ij 和 ih 以下的数分别落在两个乘积分割中。',
+        '把第二个因子写成 j+h。由有理数分配律，k<i(j+h) 就是 k<ij+ih。分别对 i、j 和 i、h 用 bScaleBelowForAllUVIJ，得到低于 ij 的点在第一个乘积分割中，低于 ih 的点在第二个乘积分割中。',
         [...three,'k@Q','i@u','0q<=i','j@v','h@r','~i*(j+h)<=k'],'k@'+rhs,(u,v,r,a,b,c,k,i,g,j,h,lt)=>{
             const x=inside(p,'u','i',u,i),y=inside(p,'v','j',v,j),z=inside(p,'r','h',r,h);
             const l=p.use('bScaleBelow',u,v,a,b,i,g,j),w=inst(p,'bScaleBelow','uvij',['u','r','i','h'],u,r,a,c,i,g,h);

@@ -71,7 +71,8 @@ self.onmessage=event=>{
         return (await rpc('status')).typeLines;
     },{code,requestId:randomUUID()});
     assert(rowCount>0);
-    const rowTimeoutS=await view.locator('#timeSelect').evaluate((select,value)=>{
+    await page.locator('#open-save').click();
+    const rowTimeoutS=await page.locator('#timeSelect').evaluate((select,value)=>{
         if(value){
             if(!Array.from(select.options).some(option=>option.value===value)){
                 throw new Error('Unsupported workbench timeout option: '+value);
@@ -81,6 +82,8 @@ self.onmessage=event=>{
         }
         return Number(select.value);
     },process.env.TT_BENCH_ROW_TIMEOUT_S||'');
+    await page.locator('#timeSelect:enabled').waitFor();
+    await page.locator('#save-dialog .close').click();
     await view.locator('#inhabit-list').evaluate(async (list,expected)=>{
         const button=parent.document.querySelector('[data-layer=tt]');
         const frame=window;

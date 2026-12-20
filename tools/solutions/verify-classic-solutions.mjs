@@ -5,12 +5,19 @@ import {readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {installProfiler,referenceSource} from '../engine/profile-core.mjs';
 import {fileURLToPath} from 'node:url';
-import {proofUnlocks,requiredProofTools} from '../../guided/course/proof-unlocks.mjs';
+import {guide,questions as catalog,proofs as examples} from '../fixtures/continuous-guide.mjs';
+import {initialTools,hasProofTool} from '../../guided/course/proof-unlocks.mjs';
 
 const root=new URL('../../guided/',import.meta.url);
 const read=async file=>readFile(new URL(file,root),'utf8');
-const catalog=JSON.parse(await read('data/catalog.json'));
-const examples=JSON.parse(await read('content/classic-walkthroughs.json'));
+// A tool may be sold, earned by other proofs, or included in a stronger
+// tool. Check the actual wallet before the step, even for a single example.
+const available=new Set(initialTools),before=new Map();
+for(const step of guide.route.steps){
+    for(const p of step.purchases)for(const id of p.grants)available.add(id);
+    before.set(step.sourceLine,new Set(available));
+    for(const id of step.grants)available.add(id);
+}
 const markup=(await read('workbench.html')).replace('<script type="module" src="engine/bridge.js"></script>','');
 const selected=new Set(process.argv.slice(2).filter(id=>/^\d+$/.test(id)).map(Number));
 const reference=process.argv.includes('--reference-core');
@@ -127,8 +134,9 @@ try{
     }
     async function check(q,sections){
         const tools=sections.flatMap(s=>(s.tools||[]).flat());
-        const after=proofUnlocks.filter(r=>r.lines.includes(q.sourceLine)).flatMap(r=>r.tools);
-        assert(!tools.some(t=>after.includes(t)&&!requiredProofTools(q).includes(t)),'证明使用自己的奖励 '+q.sourceLine);
+        const eligible=before.get(q.sourceLine);
+        assert(eligible,'缺少攻略中的解锁记录 '+q.sourceLine);
+        for(const id of tools)assert(hasProofTool(id,key=>eligible.has(key)),'证明前尚未取得 '+q.sourceLine+' '+id);
         const prior=sections.flatMap(s=>s.requires||[]);
         const support=[];
         if(prior.includes(555))support.push('.Xi');

@@ -32,6 +32,13 @@ function freeNames(term,found=new Set(),scope=[]){
     return found;
 }
 
+// For a proof we need every free reference, even if an unrelated binder
+// elsewhere in the same term prevents making a safe textual link.
+export function typeDependencies(command){
+    const term=parser.parse(command);
+    return freeNames(typeDefinitionName(term)===null?term:term.nodes[1]);
+}
+
 // Links in the reader must respect the same scope as the proof. A name
 // used both freely and as a binder is left plain to avoid linking a local
 // variable to a different definition with the same spelling.

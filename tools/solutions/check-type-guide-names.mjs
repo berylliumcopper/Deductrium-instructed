@@ -5,6 +5,7 @@ import {pathToFileURL} from 'node:url';
 import path from 'node:path';
 import {ASTParser} from '../../guided/engine/tt/astparser.js';
 import {continuousTypes,normalTypeTerm,typeDefinitionName} from '../../guided/solutions/continuous-type.mjs';
+import {experiment,extensionalityTools} from '../../guided/engine/tools-for.mjs';
 
 const directory=new URL('../../guided/solutions/types/',import.meta.url);
 const parser=new ASTParser();
@@ -46,6 +47,13 @@ function definitions(files){
 
 function checkTypes(files){
     const groups=new Map(),rows=definitions(files);
+    const catalog=JSON.parse(readFileSync(new URL('../../guided/data/catalog.json',import.meta.url),'utf8'));
+    const questions=new Map(catalog.map(q=>[q.sourceLine,q]));
+    const sources=new Map();
+    for(const [file,entries] of files)for(const id of Object.keys(entries)){
+        assert(!sources.has(id),id+' appears in '+sources.get(id)+' and '+file);
+        sources.set(id,file);
+    }
     for(const entry of rows){
         if(!groups.has(entry.name))groups.set(entry.name,new Map());
         const group=groups.get(entry.name);
@@ -62,7 +70,12 @@ function checkTypes(files){
             assert.equal(row.command,canonical.command,'Noncanonical '+name+' definition in '+row.line);
         }
     }
-    for(const {line,sections} of recipes(files)){
+    for(const {line,sections,recipe} of recipes(files)){
+        const q=questions.get(line);
+        if(experiment(q)==='extensionality'){
+            const allowed=extensionalityTools(recipe.route||'I');
+            assert.deepEqual(recipe.tools.filter(tool=>!allowed.has(tool)),[],line+' 声明了实验室禁用的工具');
+        }
         const loaded=new Set();
         for(const part of sections)for(const command of part.commands){
             const term=parseCommand(command),name=definitionName(term);
@@ -72,6 +85,19 @@ function checkTypes(files){
                 return reference;
             });
             if(name!==null)loaded.add(name);
+        }
+        // An independent recipe must end in its own evidence. A declaration
+        // used only in a later exercise belongs in that later recipe.
+        if(!recipe.sections)continue;
+        const terms=sections.flatMap(s=>s.commands).map(parseCommand);
+        const needed=new Set();
+        const collect=term=>normalTypeTerm(term,key=>{needed.add(key);return key;});
+        if(q.kind==='t')collect(parseCommand(q.target));
+        for(let i=terms.length-1;i>=0;i--){
+            const term=terms[i],name=definitionName(term);
+            if(i<terms.length-1)assert(name&&needed.has(name),
+                line+' 第 '+(i+1)+' 行没有用于验题或后续引理 '+(name||''));
+            collect(name?term.nodes[1]:term);
         }
     }
     return {recipes:[...recipes(files)].length,definitions:rows.length,names:groups.size};

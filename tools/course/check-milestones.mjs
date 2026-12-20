@@ -5,6 +5,9 @@ import {initFormalSystem} from '../../guided/engine/fs/initial.js';
 import {SavesParser} from '../../guided/engine/fs/savesparser.js';
 import {LegacyCodec} from '../../guided/engine/legacy-codec.js';
 import {sections,lessonFor} from '../../guided/content/logic/fs.mjs';
+import {ASTParser} from '../../guided/engine/fs/astparser.js';
+import {ASTMgr} from '../../guided/engine/fs/astmgr.js';
+import {allTolls,buyToll} from '../../guided/course/economy.mjs';
 import {walkthroughPacksFor} from '../../guided/content/logic/theorem-packs.mjs';
 const root=new URL('../../',import.meta.url), json=async path=>JSON.parse(await readFile(new URL(path,root),'utf8'));
 const catalog=(await json('guided/data/catalog.json')).filter(q=>q.kind==='p'||q.kind==='d');
@@ -51,7 +54,23 @@ if(process.argv.includes('--discover')){
     const fixtures=await json('guided/data/milestones.json');
     for(const [line,steps] of Object.entries(fixtures)){
         const q=byLine.get(+line);assert.ok(q);
-        replay(q,steps,walkthroughPacksFor(q));
+        // These two older examples take the paid branch. In particular,
+        // the recorded proof of 437 applies a rule from 424.
+        const fee=({437:424,682:272})[line];
+        if(!fee){replay(q,steps,walkthroughPacksFor(q));continue}
+        const gate=allTolls.find(g=>g.sourceLine===fee);
+        const wallet=[gate.requires?[gate.requires]:[],gate.cost,0,0];
+        assert(buyToll(wallet,'survival',gate.id,new Map(),new Map()));
+        const bought=new Set([...walkthroughPacksFor(q),...gate.grants]);
+        const gui=context(q,['macro','neg','hyp','andor','iff','mct','midt','mdt',...(gate.requires?[gate.requires]:[]),...bought],null,true);
+        const fs=gui.formalSystem,parser=new ASTParser(),target=parser.parse(q.target);
+        if(q.kind==='d')for(const h of target.nodes[0].nodes)fs.addHypothese(h);
+        for(const [rule,conditionIdxs,values] of steps){
+            assert(gui.getDeduction(rule),'未解锁 '+rule);
+            fs.deduct({deductionIdx:rule,conditionIdxs,replaceValues:values.map(v=>parser.parse(v))});
+        }
+        const result=q.kind==='d'?fs.deductions[fs.addMacro('fixture','录制*')].value:fs.propositions.at(-1).value;
+        assert(new ASTMgr().equal(result,target),'购买后重放未达到目标 '+line);
     }
     console.log('Verified '+Object.keys(fixtures).length+' formal-system proof fixtures with their assigned tools.');
 }

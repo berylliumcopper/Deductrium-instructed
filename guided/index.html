@@ -59,7 +59,24 @@
 </main>
 
 <dialog id="save-dialog"><header><div><small>本地进度</small><h2>存档与设置</h2></div><button class="close" aria-label="关闭">×</button></header>
-  <p>换设备继续学习时，请使用完整备份，保留书签、笔记与证明草稿。也可以导入或导出 Deductrium 存档，转移证明、定理、推理素与成就。</p>
+  <div class="mode-setting"><strong id="current-mode"></strong><button id="switch-mode"></button></div>
+  <p id="mode-description"></p>
+  <div id="creative-options" hidden>
+    <div class="cheat-setting"><span>作弊模式</span><button id="cheat-switch" aria-label="作弊模式" aria-describedby="cheat-description" role="switch" aria-checked="false">开启</button></div>
+    <p id="cheat-description">在题目旁显示「一键完成」。关闭后保留已写入的证明。</p>
+  </div>
+  <div class="type-time-setting">
+    <label for="timeSelect">类型层单行验算时限</label>
+    <select id="timeSelect" aria-describedby="time-help">
+      <option value="10">10 秒（默认）</option>
+      <option value="60">60 秒</option>
+      <option value="300">300 秒</option>
+      <option value="1e10">不限时</option>
+    </select>
+  </div>
+  <p id="time-help">每行单独计时。调高后，回到类型层点「重试未通过的行」。</p>
+  <h3>载入存档</h3>
+  <p>请载入当前模式的存档。换设备时，完整备份还会保留收藏、笔记和草稿。</p>
   <label class="file-button">选择存档文件<input type="file" id="import-file" accept=".txt,.json,text/plain,application/json"></label>
   <details><summary>粘贴存档文本</summary><textarea id="import-text" rows="4" aria-label="存档文本"></textarea><button id="import-paste">读取文本</button></details>
   <div id="import-preview" hidden></div>
@@ -68,6 +85,18 @@
   <p id="save-result" role="status"></p>
 </dialog>
 
+<dialog id="cheat-warning" aria-labelledby="cheat-title">
+  <h2 id="cheat-title">在创造模式中开启一键完成？</h2>
+  <p>点击题目旁的「一键完成」后，会按攻略补齐所需引理，把证明写入创造模式的工作台，并验证本题。生存存档不受影响。</p>
+  <p>建议先下载完整备份，以便随时回到开启前的进度。</p>
+  <div class="export-actions"><button id="cheat-backup">下载完整备份</button><button id="cheat-cancel" autofocus>取消</button><button id="cheat-confirm" class="primary">确认开启</button></div>
+  <p id="cheat-note" role="status"></p>
+</dialog>
+<dialog id="proof-progress" aria-labelledby="proof-progress-title">
+  <h2 id="proof-progress-title">一键完成</h2>
+  <p id="completion-progress" role="status"></p>
+  <button id="completion-cancel">取消</button>
+</dialog>
 <div id="toast" role="status" aria-live="polite" hidden></div>
 <noscript>请启用 JavaScript，并使用项目中的启动脚本打开本地网页。</noscript>
 <script>

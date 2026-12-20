@@ -101,6 +101,20 @@ function prepare(){
     record('bAssuming','在同一假设下引用已知事实',
         '第一行的 P→P 标出了要保留的假设。已知 B 时，<a1 给出 P→B。把 P→P 的行号和 B 的行号交给这条规则，就不必再输入一次 P。',
         ['$P>$P','$B'],[['<a1',[1],'$P']]);
+    for(const name of ['mdt','met','a7','a8','dZop'])unlock.grant(name);
+    for(const type of ['Z','Q']){
+        const integer=type==='Z',left=integer?'N':'Z',right=integer?'N':'Z\\{+0}';
+        const set=left+'X('+right+')';
+        const name='bRead'+type;
+        record(name,integer?'读出整数代表的两个坐标':'读出分数代表的分子和分母',
+            (integer?'已知 t 是自然数对，Z(t)=a。':'已知 t 的第一项是整数，第二项是非零整数，Q(t)=a。')+
+            '由 .X 得 t=(Pr1(t),Pr2(t))。在 '+type+'(t) 中换回这对坐标，得到 '+type+'((Pr1(t),Pr2(t)))=a。把等式和两个坐标的成员条件一起保存，换一个代表时就能直接取用。',
+            ['$t@('+set+')&'+type+'($t)=$a'],[
+                ['.X',[],'$t',left,right],['.&1',[0]],['<<.<>1',[1,2]],['.&1',[3]],
+                ['a7',[],type+'($t)'],['<<a8',[4,5],'-1'],['.=s',[6]],['.&2',[0]],['.=t',[7,8]],
+                ['.&2',[3]],['.&',[9,10]]
+            ]);
+    }
     return {helpers,arities:new Map(Object.entries(fs.deductions).map(([k,d])=>[k,d.conditions.length]))};
 }
 
@@ -309,6 +323,65 @@ function useWitnessRules(part,sizes,insert){
     return writeRows(part,rows,removed);
 }
 
+// Once a representative t is fixed we need only the two membership facts
+// and the equality. Keep the entire surrounding witness scope in each row.
+// Identify those outputs by formula, independently of the order in which
+// the individual exercises evaluate the projections.
+function readRepresentatives(part,sizes,insert){
+    if(!part.commands.some(c=>/^d (vc)+\.X /.test(c)))return part;
+    const rows=readRows(part,sizes),removed=new Set();
+    const results=part.results.slice();
+    for(const {i,scope,rule,terms} of rows){
+        if(rule!=='.X'||!scope||rows[i-1]?.rule!=='bOpenWitness')continue;
+        const [t,left,right]=terms.slice(-3);
+        const type=left==='N'&&right==='N'?'Z':left==='Z'&&right==='Z\\{+0}'?'Q':null;
+        if(!type)continue;
+        const root=parser.parse(results[i-1]);
+        let body=root;
+        for(const ch of scope)body=body?.nodes?.[1];
+        if(body?.name!=='&'||body.nodes[1].name!=='=')continue;
+        const a=tight(body.nodes[1].nodes[1]);
+        if(tight(body)!==tight(parser.parse(t+'@('+left+'X('+right+'))&'+type+'('+t+')=('+a+')')))continue;
+        function under(formula){
+            Object.assign(body,parser.parse(formula));
+            return tight(root);
+        }
+        const equal=type+'((Pr1('+t+'),Pr2('+t+')))=('+a+')';
+        const first='Pr1('+t+')@'+left,second='Pr2('+t+')@('+right+')';
+        const pair='('+first+')&('+second+')';
+        const fields=results.indexOf(under(pair),i);
+        const one=results.indexOf(under(first),i),two=results.indexOf(under(second),i);
+        const forward=results.indexOf(under(equal),i);
+        const reverse=results.indexOf(under('('+a+')='+type+'((Pr1('+t+'),Pr2('+t+')))'),i);
+        const eq=forward<0?reverse:reverse<0?forward:Math.min(forward,reverse);
+        if(Math.min(one,two,fields,eq)<0)continue;
+        if(fields>=Math.min(one,two)||rows[one].rule!=='.&1'||rows[two].rule!=='.&2'||
+            rows[one].refs[0]!==fields||rows[two].refs[0]!==fields)continue;
+        const end=Math.max(eq,one,two);
+        if(rows.slice(i,end+1).some(row=>row.scope!==scope))continue;
+        const keep=new Set([fields,one,two,eq]);
+        // The new first row replaces .X and has a different conclusion.
+        // Nothing outside the block may read that or any discarded row.
+        if(keep.size!==4||keep.has(i)||eq===reverse&&(eq<=i+1||keep.has(eq-1)))continue;
+        if(rows.slice(end+1).some(row=>row.refs.some(j=>j>=i&&j<=end&&!keep.has(j))))continue;
+        keep.add(i);
+        const name='bRead'+type;
+        insert(name);
+        const use=(j,id,ref)=>Object.assign(rows[j],{id:scope+id,terms:[],refs:[ref]});
+        use(i,name,i-1);
+        results[i]=under('('+equal+')&('+pair+')');
+        use(fields,'.&2',i);
+        if(eq===reverse){
+            keep.add(eq-1);
+            use(eq-1,'.&1',i);
+            results[eq-1]=under(equal);
+            use(eq,'.=s',eq-1);
+        }else use(eq,'.&1',i);
+        for(let j=i;j<=end;j++)if(!keep.has(j))removed.add(j);
+    }
+    return writeRows({...part,results},rows,removed);
+}
+
 let kit;
 export function shortenNumbers(line,parts){
     if(line<2785||!parts.some(p=>p.commands.at(-1).endsWith('Given')))return parts;
@@ -325,7 +398,8 @@ export function shortenNumbers(line,parts){
     }
     for(const part of parts){
         const next=shortenTable(part,sizes,insert);
-        out.push(useWitnessRules(next,sizes,insert));
+        const scoped=useWitnessRules(next,sizes,insert);
+        out.push(readRepresentatives(scoped,sizes,insert));
         const last=part.commands.at(-1);
         if(last.startsWith('m '))sizes.set(last.slice(2),part.commands.filter(c=>c.startsWith('hyp ')).length);
     }

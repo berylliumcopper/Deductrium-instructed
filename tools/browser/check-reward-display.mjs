@@ -96,10 +96,11 @@ try{
     await loc('#unlock-routes .progress-intro').waitFor();
   }
   const tools=['1st','dE','iff','neg','andor','.prop','macro','hyp','mct','mdt'];
-  await load(689,'logic-rewrite',[371,418],tools);
+  await load(689,'logic-rewrite',[326,371,418,682,686],tools);
   await routes('mifft');
-  assert.equal(await loc('#unlock-routes .proof-choices[data-done=true]').count(),2);
-  assert.equal(await loc('#unlock-routes .proof-choices[data-done=false] .proof-link').count(),2);
+  const replacement=loc('#unlock-routes .unlock-route').filter({has:loc('.reward-summary')});
+  assert.equal(await replacement.locator('.proof-choices[data-done=true]').count(),5);
+  assert.equal(await replacement.locator('.proof-choices[data-done=false] .proof-link').count(),2);
   assert.match(await loc('#unlock-routes').innerText(),/还差 4 mg/);
   await capture('options',loc('#search-dialog'));
   await click('#search-dialog .close');
@@ -114,12 +115,12 @@ try{
   await run(steps.slice(0,-1));
   await inspect();
   const panel=loc('#full-statement');
-  assert.match(await panel.innerText(),/已完成 2 \/ 3 组/);
+  assert.match(await panel.innerText(),/已完成 5 \/ 6 组/);
   assert.equal(await amount.innerText(),'奖励：29 µg · 未领，合证奖励：1 mg · 未领');
   assert.match(await wallet.innerText(),/2 mg/);
-  assert.equal(await panel.locator('.proof-choices').count(),3);
+  assert.equal(await panel.locator('.proof-choices').count(),6);
   assert.equal(await panel.locator('.current-proof').count(),1);
-  assert.equal(await panel.locator('button.proof-link').count(),4);
+  assert.equal(await panel.locator('button.proof-link').count(),8);
   assert.equal(await panel.getByText('存在量词分配到析取',{exact:true}).count(),1);
   await capture('before');
   await capture('before-details',loc('#statement-sheet'));
@@ -130,7 +131,7 @@ try{
   assert.match(await wallet.innerText(),/3,029 µg/);
   assert.equal(await amount.innerText(),'奖励：29 µg · 已领，合证奖励：1 mg · 已领');
   await inspect();
-  assert.equal(await panel.locator('.proof-choices[data-done=true]').count(),3);
+  assert.equal(await panel.locator('.proof-choices[data-done=true]').count(),6);
   assert.match(await panel.innerText(),/互推替换元定理 · 已解锁/);
   await capture('after');
   await capture('after-details',loc('#statement-sheet'));
@@ -139,7 +140,7 @@ try{
   assert.match(await wallet.innerText(),/3,029 µg/);
   assert.doesNotMatch(await loc('#target .feedback').innerText(),/本次已领/);
   await capture('repeat');
-  console.log('PASS  2 / 3 → 3 / 3，工作台通过 689，增加 29 + 1000 µg，重验余额不变。');
+  console.log('PASS  5 / 6 → 6 / 6，工作台通过 689，增加 29 + 1000 µg，重验余额不变。');
   await click('#statement-sheet .close');
 
   await page.emulateMedia({colorScheme:'light'});
@@ -149,7 +150,7 @@ try{
     await inspect();
     const state=paid?'已领':'未领';
     assert.equal(await amount.innerText(),'共享奖励：5.1 mg · '+state);
-    assert.equal(await panel.locator('.proof-link').count(),2);
+    assert.equal(await panel.locator(':scope > .income-options .proof-link').count(),2);
     assert((await panel.innerText()).includes('5.1 mg · '+state));
     await capture(paid?'shared-claimed':'shared-unclaimed');
     await click('#statement-sheet .close');
@@ -187,14 +188,18 @@ try{
   await load(689,'logic-rewrite',[2806],tools,1090000);
   await routes('dR');
   const free=loc('#unlock-routes > details').first(),paid=loc('#unlock-routes [data-gate="2811"]');
-  assert.equal(await free.locator('.proof-link').count(),4);
-  assert.equal(await paid.locator('.proof-link').count(),5);
+  assert.equal(await free.locator('.proof-choices').count(),10);
+  assert.equal(await free.locator('.proof-link').count(),11);
+  assert.equal(await paid.locator('.pack-source').count(),4);
+  assert(await paid.locator('button.primary').isDisabled(),'只有 2806 不能从支路内部购买');
+  await click('#search-dialog .close');
+  await load(689,'logic-rewrite',[2804,2803,2806],tools,1090000);
+  await routes('dR');
   assert(await paid.locator('button.primary').isEnabled());
-  for(const route of [free,paid]){
-    assert(await route.locator('.proof-link').evaluateAll(links=>links.every((el,i)=>
-      !i||el.getBoundingClientRect().top>=links[i-1].getBoundingClientRect().bottom-1)),
-      '各条前置命题应分行显示');
-  }
+  assert(await free.locator('.proof-link').evaluateAll(links=>links.every((el,i)=>
+    !i||el.getBoundingClientRect().top>=links[i-1].getBoundingClientRect().bottom-1)),
+    '各条前置命题应分行显示');
+  assert.match(await paid.innerText(),/全部通过.*或通过/s);
   await capture('real',loc('#search-dialog'));
   await click('#search-dialog .close');
   for(const width of [375,320]){
@@ -249,7 +254,8 @@ try{
     if(flags.length===1&&flags[0]==='ttelimeq'){
       await ref.evaluate(el=>el.open=true);
       await ref.locator('button').filter({hasText:'查看解锁条件'}).click();
-      assert((await loc('#search-dialog').innerText()).includes('列表、分类与化简'));
+      assert((await loc('#search-dialog').innerText()).includes('分类与化简'));
+      assert(!(await loc('#search-dialog').innerText()).includes('列表、分类与化简'));
     }
     await click('#search-dialog .close');
   }

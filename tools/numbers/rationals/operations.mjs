@@ -78,7 +78,7 @@ export function operations(p){
                 const member=p.use('bQin',numerator,p.use('bDenMul',y,w));
                 return p.rw(p.sym(p.use('bQpair'+suffix,x,y,z,w)),member);
             });
-        p.lemma(prod?'bQmul':'bQadd','任意有理数相'+label+'仍在 Q 中','依次取出两个有理数各自的代表。上一表已经验证了任意合法代表，最后用等式换回 x、y。',
+        p.lemma(prod?'bQmul':'bQadd','任意有理数相'+label+'仍在 Q 中','用 bReadQ 读出两个分数的分子和非零分母。将这四个条件代入 bQclosed'+suffix+'ForAllABCD，再用代表等式换回 x、y。',
             ['$x@Q','$y@Q'],'($x'+op+'$y)@Q',(x,y)=>representatives(p,[x,y],(u,v)=>
                 p.rw((prod?times:plus)(u.eq,v.eq),p.use('bQclosed'+suffix,u.num,u.valid,v.num,v.valid))));
     }

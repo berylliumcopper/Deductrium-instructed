@@ -1,3 +1,4 @@
+import {mode as sessionMode,creative as creativeSession,savedMode,assertMode} from '../mode.mjs';
 import {hasQuestionWork,questionProof,sameQuestionWork} from './question-drafts.js';
 import {createClassicGUI,attachClassicEditor} from './classic-editor.js';
 import {ClassicSheets} from './classic-sheets.js';
@@ -8,6 +9,7 @@ import {NotebookReplay} from './tt/notebook-replay.js';
 import {ASTParser as TypeParser} from './tt/astparser.js';
 import {Core} from './tt/core.js';
 import {Assist} from './tt/assist.js';
+import {initFormalSystem} from './fs/initial.js';
 import {SavesParser as FsSave} from './fs/savesparser.js';
 import {SavesParser as TtSave} from './tt/savesparser.js';
 import {readTypeFolders,writeTypeFolders} from './tt/folder-save.js';
@@ -15,7 +17,7 @@ import {LegacyCodec} from './legacy-codec.js';
 import {Unlocks} from './unlocks.js';
 import {experiment,extensionalityTools} from './tools-for.mjs';
 import {account,buyHintStep,buyToll,canEnter,collectReward,recognizeLegacyAccess,allTolls,tollsFor} from '../course/economy.mjs';
-import {hasProofTool,initialTools,requiredProofTools,unlocksAfter} from '../course/proof-unlocks.mjs';
+import {hasProofTool,initialTools,proofSources,requiredProofTools,unlocksAfter} from '../course/proof-unlocks.mjs';
 import {earnedAchievements,legacyAchievementEntries,mathematicalRewardsAfter,recordAchievement,recordZFC,recoverAchievements} from '../course/achievements.mjs';
 import {theoremPacks} from '../content/logic/theorem-packs.mjs';
 import {metatheorems} from '../content/logic/metatheorems.mjs';
@@ -58,6 +60,17 @@ const delimiter='-(=)-';
 const verified=new Set();
 const allowedTool=id=>id && rewardList.some(r=>r.name===id) && !id.endsWith('-err-out') && !/^(?:enable|disable)/.test(id);
 const blank=()=>({version:1,mode:'survival',global:[[...initialTools],0,0,0,1,[],15],hy:':1.000,0.000,0.000,0.000:',tt:'[]',layer:'fs',favorites:[]});
+const defaultTimeout=Core.timeout;
+const rowLimits=new Set([10000,60000,300000,1e13]);
+function setRowLimit(ms){
+    if(!rowLimits.has(ms))throw Error('请选择有效的单行验算时限。');
+    doc.retryBudget=Core.timeout=ms;
+    if(baseState)baseState.retryBudget=ms;
+    changed();
+    return ms;
+}
+window.addEventListener('guided-edit-timeout',()=>emit('editTimeout'));
+let cheating=false;
 let doc,fs,tt,unlock,favorites,proofTable,editor,selected=null,layer='fs',silent=false;
 let baseState=null,zone='',labs={},route='I',notebookReplay,rowObserver,renderedTypes=false,notifyTimer;
 function emit(action,data={}){
@@ -76,6 +89,7 @@ function getRaw(){
         input:byId('tactic-input').value
     }:null;
     const hsTable=proofTable?.save();
+    if(hsTable&&creativeSession&&!zone.startsWith('extensionality'))hsTable.creativeLibrary=true;
     if(hsTable && !zone){
         const packs=theoremPacks.filter(pack=>unlock.hasReward(pack.id)).map(pack=>pack.id);
         for(const id of numberRulePacks)if(unlock.hasReward(id))packs.push(id);
@@ -87,7 +101,7 @@ function getRaw(){
         ttEditor:tt.captureRowDraft()};
 }
 function snapshot(){
-    return {version:1,current:getRaw(),base:baseState,labs,zone,route};
+    return {version:1,current:getRaw(),...(cheating?{cheat:true}:{}),base:baseState,labs,zone,route};
 }
 function proofDrafts(){
     const proofs=[];
@@ -97,18 +111,22 @@ function proofDrafts(){
 // The parent cannot await a message round-trip during pagehide. Use the
 // same serializer and return a detached value to the same-origin reader.
 window.addEventListener('guided-exit-snapshot',event=>{
-    if(!silent&&doc)event.detail.state=structuredClone(snapshot());
+    if(!silent&&doc)event.detail.state=structuredClone(completionBaseline??snapshot());
 });
-const campaignMode=()=>baseState?.mode ?? doc.mode;
+const nativeMode=()=>baseState?.mode??doc.mode;
+// Creative access follows the notebook, independent of the opt-in
+// walkthrough button. Never issue survival receipts just to open tools.
+const creativeTools=[...new Set([...initialTools,...proofSources.flatMap(r=>r.tools),
+    ...allTolls.flatMap(g=>g.grants),'renameD','mkdir'])].filter(allowedTool);
 function hasWorkedProof(){
-    return campaignMode()==='creative'||account(doc.global,rewards,tasks).hintLevels[integerConstruction.id]>=mulZAssistance.levels.length;
+    return nativeMode()==='creative'||account(doc.global,rewards,tasks).hintLevels[integerConstruction.id]>=mulZAssistance.levels.length;
 }
 function status(){
     const entries=doc.global[0];
-    const owned=[...new Set(entries.map(id=>rewards.get(id)?.name).filter(Boolean))];
+    const owned=creativeSession?creativeTools:[...new Set(entries.map(id=>rewards.get(id)?.name).filter(Boolean))];
     const permitted=zone.startsWith('extensionality')?extensionalityTools(route):null;
     return {
-        mode:campaignMode(),
+        mode:nativeMode(),cheat:cheating,retryBudget:Core.timeout,
         achievements:earnedAchievements(entries),
         passed:[...new Set(entries.map(id=>tasks.get(id)?.id).filter(Boolean))],
         verified:[...verified],
@@ -229,7 +247,7 @@ function encode(withDetails=false){
     // The native codec splits before parsing JSON and expands backtick
     // tokens without checking whether they came from the player's text.
     const fsText=JSON.stringify([...system.slice(0,7),...(normal.fsTail||[])]);
-    const text=new LegacyCodec(campaignMode()).serializeStr([escapeJson(JSON.stringify(global)),hy,
+    const text=new LegacyCodec(nativeMode()).serializeStr([escapeJson(JSON.stringify(global)),hy,
         escapeJson(fsText),escapeJson(current.tt),...(normal.extra||[])].join(delimiter));
     const note='当前表的 '+system[6].length+' 行已写入存档的当前证明区。其他推理表随存档保留。';
     return withDetails?{text,note}:text;
@@ -296,24 +314,22 @@ function boot(raw){
     silent=true;
     try{
         doc=structuredClone(raw);
-        recognizeLegacyAccess(doc.global[0],tasks,rewards);
-        if(campaignMode()==='survival')recoverAchievements(doc.global,tasks,rewards);
+        // Entitlements are inferred when reading old data, never from the
+        // tool bundle installed here. Rebooting a rollback must be neutral.
+        if(!creativeSession&&!doc.allTools)recognizeLegacyAccess(doc.global[0],tasks,rewards);
+        if(nativeMode()==='survival')recoverAchievements(doc.global,tasks,rewards);
         selected=tasks.get(raw.id)??null;
         editor?.dispose();proofTable=null;editor=null;
         tt?.disposePresentation();
         byId('panel').replaceWith(layout.cloneNode(true));
-        const creative=raw.mode==='creative';
+        const creative=creativeSession&&!zone.startsWith('extensionality');
         Assist.disableDestructEq=Assist.disableDestructConds=Assist.disableMultipleApply=true;
         fs=createClassicGUI(creative);
         tt=new TTGui(creative,true);
-        tt.checkBudgetForRow=text=>slowWorkedRows.has(text.trim())&&hasWorkedProof()?300000:0;
-        const timeLimit=byId('timeSelect');
-        const limits=Array.from(timeLimit.options);
-        const chosen=limits.find(option=>Number(option.value)*1000===doc.retryBudget)
-            ??limits.find(option=>Number(option.value)*1000===Core.timeout)??limits[0];
-        timeLimit.value=chosen.value;
-        Core.timeout=Number(chosen.value)*1000;
-        timeLimit.addEventListener('change',()=>{doc.retryBudget=Core.timeout;changed();});
+        tt.checkBudgetForRow=text=>slowWorkedRows.has(text.trim())&&hasWorkedProof()?300000:
+            completion&&cheating?10000:0;
+        const limit=baseState?.retryBudget??doc.retryBudget;
+        Core.timeout=rowLimits.has(limit)?limit:defaultTimeout;
         tt.invalidateAfter=input=>markPending(tt.getInhabitatArray().indexOf(input));
         favorites=new Set(raw.favorites||[]);
         unlock=new Unlocks();
@@ -324,10 +340,18 @@ function boot(raw){
             // Experimental axioms are installed only inside their isolated session.
             if(name && !name.endsWith('-err-out')&&!creative && (!permitted||permitted.has(name)))unlock.grant(name);
         }
-        if(permitted)tt.unlock('eq.happly');
+        if(permitted){
+            // This isolated exercise deliberately excludes function
+            // extensionality and one of the two construction principles.
+            if(creativeSession)for(const id of permitted)unlock.grant(id);
+            tt.unlock('eq.happly');
+        }
         if(raw.fs){
             const earnedMeta=[...fs.metarules];
             new FsSave(creative).deserialize(fs,raw.fs);
+            // A native or older creative shelf can predate new definitions.
+            // Reconcile once so later edits, including removals, stay intact.
+            if(creative&&!raw.hsTable?.creativeLibrary)installBuiltinRules();
             for(const rule of earnedMeta)if(!fs.metarules.includes(rule))fs.metarules.push(rule);
         }
         // Restore a collected pack even when an old notebook omitted some of
@@ -350,6 +374,13 @@ function boot(raw){
                     }
                     unlock.addRule(rule);
                 }
+            }
+        }
+        if(!creative&&doc.allTools&&!permitted){
+            tt.unlockBuiltinTypes();
+            if(zone&&!raw.labTools){
+                installBuiltinRules();
+                doc.labTools=true;
             }
         }
         if(zone==='apn5'||zone==='asep')fs.cmd.addWrongDeduction(zone==='apn5'?'apn5x':'asepx');
@@ -411,7 +442,7 @@ function onTool(id){
     doc.global[0].push(id==='dQ2R'?rewards.get(id).hash:id);
     // Collecting these original rewards also dismantles a separate map gate.
     if(['mnt','delAl','del-pn'].includes(id))doc.global[3]++;
-    const trackAchievements=campaignMode()==='survival';
+    const trackAchievements=nativeMode()==='survival';
     if(trackAchievements)recordAchievement(doc.global[0],id);
     if(doc.mode!=='creative'&&(!zone.startsWith('extensionality')||extensionalityTools(route).has(id)))unlock.grant(id);
     if(trackAchievements&&zfcAxioms.includes(id))recordZFC(doc.global[0],axiom=>fs.deductions.includes(axiom));
@@ -463,8 +494,8 @@ function setExperiment(q,nextRoute){
     baseState=getRaw();
     zone=key;
     // A new experiment begins without imported lemmas or tactics. The normal notebook stays intact.
-    const record=labs[key]||{...blank(),mode:'survival',global:structuredClone(doc.global),tt:'[]',layer:q.kind==='d'?'fs':'tt'};
-    boot({...record,global:structuredClone(baseState.global)});
+    const record=labs[key]||{...blank(),mode:name==='extensionality'?'survival':sessionMode,global:structuredClone(doc.global),tt:'[]',layer:q.kind==='d'?'fs':'tt'};
+    boot({...record,global:structuredClone(baseState.global),allTools:baseState.allTools,retryBudget:baseState.retryBudget});
     if(name!=='apn5'&&name!=='asep'){
         tt.skipRendering=true;
         unlock.grant('disablefnext');
@@ -474,8 +505,8 @@ function setExperiment(q,nextRoute){
     }
 }
 function requireAccess(q){
-    if(campaignMode()==='creative')return;
-    const gate=tollsFor(q).find(toll=>!canEnter(doc.global,campaignMode(),toll,tasks));
+    if(nativeMode()==='creative')return;
+    const gate=tollsFor(q).find(toll=>!canEnter(doc.global,nativeMode(),toll,tasks));
     if(gate)throw new Error('请先开通「'+gate.title+'」练习，所需推理素为 '+gate.cost+' µg。');
     const missing=requiredProofTools(q).filter(id=>!hasProofTool(id,tool=>unlock.hasReward(tool)));
     if(missing.length)throw new Error(missingToolsMessage(missing));
@@ -522,6 +553,7 @@ function recheckLibrary(){
     }
 }
 function collectProofUnlock(q){
+    if(creativeSession)return [];
     const passed=new Set(doc.global[0].map(id=>tasks.get(id)?.id).filter(Boolean));
     if(!q||!passed.has(q.id))throw new Error('存档中还没有这道练习的通过记录。');
     const passedLines=new Set([...passed].map(id=>tasks.get(id).sourceLine));
@@ -533,7 +565,7 @@ function appendWorkedProof(q){
     if(!q||q.id!==selected?.id||q.sourceLine!==mulZAssistance.line)throw new Error('请先选择整数乘法的构造题。');
     if(zone)throw new Error('请先从题卡进入这道练习的工作台。');
     requireAccess(q);
-    if(campaignMode()!=='creative'){
+    if(nativeMode()!=='creative'){
         if(!hasWorkedProof())throw new Error('请先解锁完整示范。');
         const missing=mulZAssistance.requiredTools.filter(id=>!hasProofTool(id,tool=>unlock.hasReward(tool)));
         if(missing.length)throw new Error(missingToolsMessage(missing));
@@ -595,11 +627,11 @@ function check(q,explain=false){
         verified.add(q.id);
         if(!doc.global[0].includes(q.name??q.id)&&!doc.global[0].includes(q.hash)){
             doc.global[0].push(q.name??q.id);
-            doc.global[3]++;
+            if(!creativeSession)doc.global[3]++;
         }
-        const trackAchievements=campaignMode()==='survival';
+        const trackAchievements=nativeMode()==='survival';
         if(trackAchievements)recordAchievement(doc.global[0],q.id,q.sourceLine);
-        collectReward(doc.global,q,trackAchievements);
+        if(!creativeSession)collectReward(doc.global,q,trackAchievements);
         const newTools=collectProofUnlock(q);
         if(newTools.length)emit('unlocked',{newTools});
         changed();
@@ -614,6 +646,10 @@ function restore(state){
     validateWorkspace(state.current,key,validate);
     if(state.base)validateWorkspace(state.base,'',validate,true);
     validateLabs(state.labs??{},validate);
+    assertMode(savedMode(state));
+    // Legacy survival backups may have enabled the old switch. Keep the
+    // earned library and notes but never reactivate it in survival.
+    cheating=creativeSession&&state.cheat===true;
     route=state.route==='ua'?'ua':'I';zone=state.zone||'';labs=state.labs||{};baseState=state.base||null;
     boot(state.current);
     if(zone.startsWith('extensionality')){
@@ -666,8 +702,64 @@ function resumeDraft(saved,protect=false,skipUnchanged=false){
     }
     changed();return true;
 }
+// The creative shelf also contains a few theorems without a reward tile.
+let builtinRules;
+function installBuiltinRules(){
+    builtinRules??=initFormalSystem(true).arrD.filter(id=>!id.startsWith('< f >'));
+    for(const id of builtinRules)if(fs.formalSystem.deductions[id])unlock.addRule(id);
+}
+
+function setCheat(enabled){
+    if(!creativeSession)throw Error('一键完成仅在创造模式中提供。');
+    cheating=enabled;
+    changed();
+    return status();
+}
+
+let completion,completionBaseline;
+async function complete(q,title){
+    if(!creativeSession||!cheating||!q||q.id!==selected?.id)throw Error('请在作弊模式中选中本题。');
+    if(experiment(q)!==zone.split(':')[0])throw Error('请先进入本题的公理环境。');
+    if(zone==='extensionality:ua')throw Error('这份证明用到了区间 I。请在工作台上方选择「从区间 I 构造」。');
+    const formal=!q.kind.startsWith('t');
+    if(!formal&&tt.editingRow)throw Error('请先应用或取消正在编辑的公式。');
+    if(!formal&&tt.mode?.[0]?.theorem)throw Error('证明助手仍有未结束的证明，请先完成或退出。');
+    completion=new AbortController();
+    const {signal}=completion;
+    let previous;
+    let message;
+    const report=text=>{
+        if(text!==message)emit('completionProgress',{text});
+        message=text;
+    };
+    try{
+        const {prepareSolution,waitForNotebook,installRows,installSheets}=await import('./auto-complete.js');
+        if(!formal)await waitForNotebook(tt,notebookReplay,signal,report);
+        if(signal.aborted)throw Error('已取消。');
+        report('正在读取攻略，查找需要补证的引理…');
+        const {tools,restrictedTools}=status();
+        const available=tools.filter(id=>!restrictedTools.includes(id));
+        const result=await prepareSolution(q,fs,tt,signal,report,available);
+        if(result.missing)throw Error(missingToolsMessage(result.missing));
+        previous=completionBaseline=snapshot();
+        report('正在将证明写入工作区…');
+        const added=formal?await installSheets(result,title,fs,proofTable,editor,signal):
+            await installRows(result,tt,notebookReplay,signal,report);
+        if(signal.aborted)throw Error('已取消。');
+        const verdict=check(q,true);
+        if(verdict!==true)throw Error(verdict?.reason||'当前工作台未能验证这份证明。');
+        return {added,formal,status:status()};
+    }catch(error){
+        if(previous)restore(previous);
+        throw error;
+    }finally{completion=null;completionBaseline=null;}
+}
+
 async function handle(message){
     switch(message.action){
+        case 'setTypeTimeout':return setRowLimit(message.ms);
+        case 'setCheat':return setCheat(message.enabled===true);
+        case 'complete':return complete(tasks.get(message.id),message.title);
         case 'select':return select(tasks.get(message.id),message.preview===true);
         case 'fillProofLine':{
             const q=tasks.get(message.id);
@@ -685,19 +777,19 @@ async function handle(message){
         case 'purchaseHint':{
             const q=tasks.get(message.id);
             if(!q||q.id!==selected?.id)throw new Error('请先在书中选择这道题。');
-            buyHintStep(doc.global,campaignMode(),q,message.level);
+            buyHintStep(doc.global,nativeMode(),q,message.level);
             changed();return status();
         }
         case 'purchase':{
             const gate=allTolls.find(t=>t.id===message.gateId);
             if(!gate)throw new Error('找不到这项购买。请从教材重新选择。');
-            try{buyToll(doc.global,campaignMode(),gate.id,rewards,tasks);}
+            try{buyToll(doc.global,nativeMode(),gate.id,rewards,tasks);}
             catch(error){
                 if(gate.requires&&error.message==='请先取得 '+gate.requires+'，再开通「'+gate.title+'」。')
                     throw new Error(missingToolsMessage([gate.requires]));
                 throw error;
             }
-            const newTools=campaignMode()==='creative'?[]:grantAll(gate.grants);
+            const newTools=nativeMode()==='creative'?[]:grantAll(gate.grants);
             changed();return {...status(),newTools};
         }
         case 'layer':setLayer(message.layer);changed();return layer;
@@ -709,10 +801,11 @@ async function handle(message){
         case 'exportDetails':return encode(true);
         case 'import':{
             const state=decodeWorkspace(message.code,decode);
+            assertMode(state.mode);
             const saved=unpackWorkspaces(state,blank);
             await prepareSheetReader([saved.normal,...Object.values(saved.labs||{})]);
             const restored=await replaceAtomically(()=>{
-                zone='';route='I';baseState=null;labs={};
+                cheating=false;zone='';route='I';baseState=null;labs={};
                 const normal=saved.primary?saved.normal:isolateLegacy(saved.normal);
                 for(const [room,record] of Object.entries(saved.labs)){
                     // A native save may have advanced since the old parallel
@@ -728,6 +821,7 @@ async function handle(message){
         }
         case 'restore':{
             const state=message.state;
+            assertMode(savedMode(state));
             await prepareSheetReader([state?.current,state?.base,...Object.values(state?.labs||{})]);
             return replaceAtomically(()=>{restore(state);return status();});
         }
@@ -738,6 +832,7 @@ let queue=Promise.resolve();
 window.addEventListener('message',ev=>{
     if(ev.origin!==location.origin||ev.source!==parent||ev.data?.source!=='guided-book')return;
     const msg=ev.data;
+    if(msg.action==='cancelCompletion'){completion?.abort();return;}
     queue=queue.then(async()=>{
         try{emit('result',{requestId:msg.requestId,ok:true,value:await handle(msg)});}
         catch(error){emit('result',{requestId:msg.requestId,ok:false,error:String(error?.message||error)});}
@@ -774,6 +869,6 @@ document.addEventListener('click',event=>{
 });
 document.addEventListener('input',changed);
 document.addEventListener('click',ev=>{if(ev.target.closest('#tactic-div,.cmd-btns,.footer'))changed();});
-boot(blank());
+boot(creativeSession?{...blank(),mode:sessionMode,global:[[],0,0,0,1,[],15]}:blank());
 emit('ready');
 
