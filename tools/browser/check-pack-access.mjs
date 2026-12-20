@@ -34,6 +34,8 @@ try{
     // Give each case an isolated snapshot. No pre-existing user data is read.
     const editor=await context.newPage();
     await editor.goto(base+'guide.html',{waitUntil:'domcontentloaded',timeout:120000});
+    // The search box is in the HTML. Its index is built after loadGuide resolves.
+    await editor.locator('#solution h1').waitFor({timeout:120000});
     const page=await context.newPage();
     page.setDefaultTimeout(15000);
     async function start(q,passed,amount){
