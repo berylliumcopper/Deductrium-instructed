@@ -754,7 +754,7 @@ export class TTGui {
         let highlighted;
         const find = (direction = 0, scroll = true) => {
             const needle = search.value.trim().toLowerCase();
-            const matches = needle ? this.getInhabitatArray().filter(input => input.value.toLowerCase().includes(needle)) : [];
+            const matches = needle ? this.getInhabitatArray().filter(input => this.folders.matches(input,needle)) : [];
             if(needle && this.inhabitList.hasAttribute('data-file-order')){
                 matches.sort((a,b)=>Number(a.parentElement.style.order)-Number(b.parentElement.style.order));
             }

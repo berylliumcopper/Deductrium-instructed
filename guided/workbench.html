@@ -13,7 +13,7 @@
         <div data-shelf-page="rules">
             <div class="library-controls">
                 <strong id="rule-manager-title" class="manager-title" hidden>推理规则目录</strong>
-                <input id="rule-search" type="search" placeholder="查找规则名、公式或来源" aria-label="查找推理规则">
+                <input id="rule-search" type="search" placeholder="查找规则、公式、来源或注释" aria-label="查找推理规则">
                 <button type="button" id="organize" aria-haspopup="dialog" aria-controls="rule-manager" aria-pressed="false">整理</button>
             </div>
             <div id="bulk" role="group" aria-label="整理操作" hidden>
@@ -23,6 +23,7 @@
                     <button id="cut-rules" title="Ctrl / ⌘ X">剪切</button>
                     <button id="paste-rules" title="Ctrl / ⌘ V">粘贴</button>
                     <button id="rename-item" title="选中一项后按 F2 也可以重命名" disabled>重命名</button>
+                    <button id="annotate-item" disabled>注释</button>
                     <button id="delete-rules" title="Delete / ⌘⌫">删除所选</button>
                     <button id="locate-item" title="从搜索结果回到所在目录">显示所在目录</button>
                 </div>
@@ -93,7 +94,7 @@
                 </div></section><section class="proof-lane" aria-label="类型证明">
                 <nav class="type-bar" aria-label="类型证明行导航">
                     <button type="button" id="type-add">＋ 新增一行</button>
-                    <input type="search" id="type-search" placeholder="查已有定义或公式" aria-label="查找类型证明行">
+                    <input type="search" id="type-search" placeholder="查定义、公式或注释" aria-label="查找类型证明行">
                     <button type="button" id="type-prev" aria-label="上一个匹配" disabled>↑</button>
                     <button type="button" id="type-next" aria-label="下一个匹配" disabled>↓</button>
                     <output id="type-match-count" aria-live="polite"></output>

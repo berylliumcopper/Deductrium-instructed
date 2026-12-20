@@ -1,6 +1,9 @@
 import {suffix} from '../mode.mjs';
 import {recordedRule} from '../solutions/classic-commands.mjs';
-import {packById,packsFor,packTerms} from '../course/pack-access.mjs';
+import {packTerms} from '../course/pack-access.mjs';
+import {individualTitle} from '../course/unlock-cards.mjs';
+import {guideAccess} from '../solutions/guide-access.mjs';
+import {displayProofGroups,proofPaths} from '../course/conditions.mjs';
 import {mass} from './mass.mjs';
 import {typeReferences} from '../solutions/continuous-type.mjs';
 import {numberNotes,numberMeaning} from '../solutions/number-notes.mjs';
@@ -13,11 +16,10 @@ import {mfChoiceDemo} from '../solutions/passages/choice.mjs';
 import {loadGuide} from '../solutions/catalog.mjs';
 import {lemmaDerivation} from '../solutions/lemma-proof.mjs';
 import {proofPlans} from '../solutions/proof-plan.mjs';
-import {tacticFor,tacticPanel} from './tactic-guide.mjs';
+import {tacticFor,tacticPanel,tacticSources} from './tactic-guide.mjs';
 import {courseReadings,readingDetails} from '../course/readings.mjs';
 import {explorationFor} from '../content/explorations.mjs';
-import {hasProofTool,initialTools,proofSources,requiredProofTools,visibleTools} from '../course/proof-unlocks.mjs';
-import {allTolls,tollsFor,tolls} from '../course/economy.mjs';
+import {allTolls} from '../course/economy.mjs';
 import {classicLemmaReading,sharedRuleLabel} from '../solutions/classic-lemma-readings.mjs';
 import {experiment} from '../engine/tools-for.mjs';
 import {RuleParser} from '../engine/fs/metarule.js';
@@ -52,30 +54,6 @@ function questionReferences(text,element){
     return display+remaining;
 }
 const coverageOf=q=>explorationFor(q)?'explore':guide.records[q.sourceLine]?.complete?'steps':guide.records[q.sourceLine]?.partialSections?.length?'partial':'idea';
-const toolTitles={
-    '1st':'一阶逻辑量词与公理',progL:'进度页',dL:'推理工作台',type:'类型层',
-    ttsimplEq:'等式简写',ttsimplFn:'函数箭头简写',dU:'并集记号',dPow:'幂集记号',
-    'd{|@}':'像集记号','d{@|}':'筛选集记号',macro:'录制推理宏',hyp:'引入假设',
-    sysrule:'系统函数的化简规则','ifft-EU':'在唯一存在量词内替换',
-    mcvt:'条件概括元定理',mvt:'概括元定理',mdt:'演绎元定理',
-    iff:'互推记号',mifft:'互推替换元定理','add-mul':'自然数加法与乘法',mcpt:'命题逻辑自动推理',
-    natop:'自然数常量与自动计算',ttindBool:'布尔消去规则 ind_Bool',
-    ttindeq:'相等消去规则 ind_eq',ttindSum:'和类型消去规则 ind_Sum',
-    ttindFalse:'空类型消去规则 ind_False',ttindTrue:'单位类型消去规则 ind_True',
-    ttindProd:'积类型消去规则 ind_Prod',ttindnat:'自然数归纳规则 ind_nat',
-    ttindS1:'圆周归纳规则 ind_S1',ttindS2:'球面归纳规则 ind_S2',
-    ttcode_S1:'圆周路径的编码族 code_S1',ttpseudoeqv:'等价的另一种定义 naiveqv',
-    ttNW:'自然数的 W 类型表示 NW',ttransC:'常值类型族的传输规则 transconst',
-    ttLiftU:'宇宙提升 LiftU',
-};
-function toolTitle(tool){
-    const name=packById.get(tool)?.title||toolTitles[tool];
-    if(name)return name;
-    const raw=guide.rewards.find(r=>r.name===tool)?.title||'';
-    const label=raw.replace(/^解锁\s*/,'').split(/解锁|提示|即[：，]|[。\n，]|并拆除/)[0].trim();
-    return /[\u3400-\u9fff]/u.test(label)&&!/地图|闸门|门后|斜对面|奖励方块|教材\s*\d/u.test(label)
-        ?label:tolls.find(gate=>gate.grants?.includes(tool))?.title||'前置工具';
-}
 const sourceHref=({line,name})=>to(line)+'/def/'+encodeURIComponent(name);
 const definedName=cmd=>recordedRule(cmd)||/^([^\s:]+)\s*:=/.exec(cmd)?.[1];
 const definingParts=new Map();
@@ -132,7 +110,7 @@ function firstUses(q,recipe){
 }
 function searchable(q,s){
     if(!searchTerms.has(q.id)){
-        const r=guide.records[q.sourceLine]||{},words=[s.title,title(q),q.statement,q.target,r.insight,...packsFor(q).flatMap(packTerms)];
+        const r=guide.records[q.sourceLine]||{},words=[s.title,title(q),q.statement,q.target,r.insight,...(access.events.get(q.sourceLine)||[]).flatMap(e=>[e.title,e.gate?.title,...e.ids.map(individualTitle),...e.items,...(e.pack?packTerms(e.pack):[])])];
         const tactic=tacticFor(q,r);
         if(q.sourceLine===657)words.push('全局选择函数','mf','pick','dfpick');
         if(tactic)words.push('证明助手',tactic.title,...tactic.steps.flat());
@@ -179,80 +157,134 @@ function index(){
     }
     byId('count').textContent=n?'找到 '+n+' 题 · '+[complete&&('完整证明 '+complete),unfinished&&('待补 '+unfinished),explorations&&('探索题 '+explorations)].filter(Boolean).join(' · '):'没有找到题目，可以试试公式里的一个符号。';
 }
-// Keep a displayed route as a conjunction of groups. Flattening the
-// groups is useful only for indexing which pages mention the tool.
-function proofList(lines,any=false){
-    const row=el('li');
-    lines.forEach((line,i)=>row.append(i?(any?' 或 ':'、'):'',questionLink(questions.get(line))));
+// Keep the chosen purchase or award at its actual place on the route.
+// A later use links to it, without replaying the unlock instructions.
+let access,tacticOrigins;
+function accessLink(entry){
+    const a=link(entry.title,to(entry.line)+'/access/'+entry.index);
+    a.className='tool-source';
+    a.title=[title(questions.get(entry.line)),entry.items.join('、')].filter(Boolean).join(' · ');
+    return a;
+}
+function exercises(lines,any=false){
+    const row=el('li',lines.length>1&&!any?'全部通过':'通过');
+    lines.forEach((n,i)=>row.append(i?(any&&lines.length===2?'或':'、'):'','「',questionLink(questions.get(n)),'」'));
+    if(any&&lines.length>2)row.append('中的任意一题');
     return row;
 }
-function proofConditions(route){
-    const groups=route.requirements||route.lines.map(n=>({lines:[n]}));
-    const list=el('ul',null,'requirements');
-    const row=el('details',null,'proof-access');
-    const alternatives=groups.some(g=>g.lines.length>1);
-    row.append(el('summary',alternatives?'免费取得 · 每组至少通过一题':'免费取得 · 通过以下练习'));
-    if(alternatives){
-        const lines=groups.flatMap(g=>g.lines);
-        if(new Set(lines).size<lines.length)row.append(el('small','同一道题只需通过一次，可同时满足多组条件。'));
-        for(const g of groups)list.append(proofList(g.lines,true));
-    }else list.append(proofList(groups.map(g=>g.lines[0])));
+function choices(paths){
+    if(paths.length===1)return exercises(paths[0]);
+    if(paths.every(path=>path.length===1))return exercises(paths.flat(),true);
+    const row=el('li','任选一条路线'),list=el('ol',null,'requirements');
+    for(const path of paths)list.append(exercises(path));
     row.append(list);
     return row;
 }
-function purchaseConditions(gate,alternative){
-    const {after=[],afterAny=[],requirements=[]}=gate;
+function appendRequirements(list,requirements){
+    const groups=displayProofGroups(requirements);
+    const required=groups.filter(g=>!g.paths&&g.lines.length===1).flatMap(g=>g.lines);
+    if(required.length)list.append(exercises(required));
+    for(const group of groups){
+        if(group.paths)list.append(choices(group.paths));
+        else if(group.lines.length>1)list.append(exercises(group.lines,true));
+    }
+}
+function proofConditions(routes){
     const list=el('ul',null,'requirements');
-    if(gate.requires)list.append(el('li','先取得'+toolTitle(gate.requires)));
-    for(const group of requirements)list.append(proofList(group.lines,true));
-    if(after.length||afterAny.length||gate.instead||gate.insteadToll){
-        const row=proofList(after);
-        if(after.length>1)row.prepend('全部通过　');
-        for(const line of afterAny)row.append(row.childNodes.length?' 或 ':'',questionLink(questions.get(line)));
-        if(gate.instead)row.append(' 或取得'+toolTitle(gate.instead));
-        if(gate.insteadToll)row.append(' 或已支付「'+allTolls.find(t=>t.sourceLine===gate.insteadToll).title+'」');
+    if(routes.length>1)list.append(choices(routes.flatMap(proofPaths)));
+    else{
+        const route=routes[0];
+        appendRequirements(list,route.requirements||route.lines.map(n=>({lines:[n]})));
+    }
+    return list;
+}
+function prerequisiteName(id){
+    return individualTitle(id)||access.origins.get(id).title;
+}
+function purchaseConditions(gate,purchase){
+    const list=el('ul',null,'requirements');
+    if(gate.requires)list.append(el('li','先解锁「'+prerequisiteName(gate.requires)+'」'));
+    appendRequirements(list,gate.requirements||[]);
+    const paths=[...(gate.after?.length?[gate.after]:[]),...(gate.afterAny||[]).map(n=>[n])];
+    if(paths.length||gate.instead||gate.insteadToll){
+        const row=paths.length?choices(paths):el('li');
+        if(gate.instead)row.append((paths.length?' 或 ':'')+'已解锁「'+prerequisiteName(gate.instead)+'」');
+        if(gate.insteadToll)row.append((paths.length?' 或 ':'')+'已付过「'+allTolls.find(t=>t.sourceLine===gate.insteadToll).title+'」的入口费');
         list.append(row);
     }
     if(gate.approaches){
-        const paths=el('ol',null,'requirements');
-        for(const path of gate.approaches)paths.append(proofList(path));
-        const row=el('li','另选一条支路，完成该支路的全部练习');
-        row.append(paths);list.append(row);
+        const row=choices(gate.approaches);
+        const selected=gate.approaches.findIndex(path=>purchase?.approach?.length===path.length&&path.every(n=>purchase.approach.includes(n)));
+        if(selected>=0)row.querySelectorAll('ol>li')[selected].append('（本攻略采用）');
+        list.append(row);
     }
-    const price=(alternative?'也可花 ':'花 ')+mass(gate.cost,3)+' 购买';
-    if(!list.childElementCount)return el('div',price);
-    const box=el('details',null,'purchase-access');
-    box.append(el('summary',price+' · 须满足以下条件'),list);
+    return list;
+}
+function accessEntry(entry){
+    const {title,items,gate,pack,routes,gates,index}=entry;
+    const box=el('div',null,gate?'route-purchase':'route-unlock');
+    box.dataset.access=index;
+    const entrance=gate&&!gate.grants.length;
+    if(entrance)box.append('练习入口　');
+    box.append(el('strong',title));
+    if(entry.exercise)box.append('　「',questionLink(questions.get(entry.exercise)),'」');
+    if(gate)box.append('　'+mass(gate.cost,3));
+    if(pack)box.append('（'+pack.rules.length+' 条'+(pack.id==='.zfc'?'简写':'定理')+'）');
+    else{
+        const names=items.filter(x=>title!==x&&!title.endsWith(' '+x))
+            .map(x=>x.startsWith(title+'（')?x.slice(title.length):x);
+        if(names.length)box.append(el('span',(names[0].startsWith('（')?'':'　')+names.join('、'),'tool-items'));
+    }
+    if(entrance&&gate.bypass)box.append('（通过「',questionLink(questions.get(gate.bypass)),'」可免入口费）');
+    function condition(label,list,cls){
+        const details=el('details',null,cls);
+        details.append(el('summary',label));
+        if(list.childElementCount>1)details.append(el('small','以下条件都要满足'));
+        details.append(list);
+        box.append(details);
+    }
+    if(gate){
+        const list=purchaseConditions(gate,entry.purchase);
+        if(list.childElementCount)condition(entrance?'进入条件':'购买条件',list,'purchase-access');
+    }
+    if(routes.length&&(routes.length>1||routes[0].lines.length>1||gate)){
+        condition(gate?'也可通过练习免费解锁':'解锁条件',proofConditions(routes),'proof-access');
+    }
+    if(!gate)for(const other of gates){
+        const list=purchaseConditions(other),label='也可花 '+mass(other.cost,3)+' 购买';
+        if(list.childElementCount)condition(label,list,'purchase-access');
+        else box.append(el('small','　'+label));
+    }
+    if(entry.ids.includes('mcpt'))box.append(el('p','mcpt 接收一个命题逻辑公式和一个新名字。公式恒真时，它把规则直接放进列表，不占推理表的行号。'));
+    return box;
+}
+function routeEvents(line,before){
+    const entries=access.events.get(line)?.filter(e=>!!e.gate===before);
+    if(!entries?.length)return;
+    const box=el('section',null,'route-events');
+    box.append(el('h3',before?'做题前支付':'按攻略顺序，通过本题后解锁'));
+    for(const entry of entries)box.append(accessEntry(entry));
+    if(before)box.append(el('small','按攻略从新档开始且未买提示，付款前余额为 '+mass(guide.stepByLine.get(line).balanceBefore,3)+'。'));
     return box;
 }
 function requirementSection(q,recipe){
-    const list=el('ul',null,'requirements'),toolList=el('ul',null,'requirements');
-    const add=(name,content)=>{const li=el('li');li.append(name,content);list.append(li)};
+    const links=access.earlier(q,recipe);
     const entrance=guide.library.prerequisites.get(q.section)||[];
     const definitions=guide.library.namedInputs.get(q.id)||[];
     const deps=new Set([...entrance.map(id=>guide.library.byId.get(id)?.sourceLine),...definitions.map(q=>q.sourceLine),...(recipe.requires||[])]);
-    for(const line of deps)if(line!==q.sourceLine&&questions.has(line))add('先完成　',questionLink(questions.get(line)));
-    for(const gate of tollsFor(q))add('练习入口　',gate.title+'（'+mass(gate.cost,3)+'）');
-    const step=guide.stepByLine.get(q.sourceLine);
-    const tools=visibleTools([...new Set([...requiredProofTools(q),...(recipe.tools||[]).flat(Infinity)])]);
-    for(const tool of tools){
-        const li=el('li',toolTitle(tool));
-        const pack=packById.get(tool);
-        const routes=pack?(pack.route?[pack.route]:[]):proofSources.filter(r=>r.tools.includes(tool));
-        const gates=pack?[pack.fee||pack.shortcut].filter(Boolean):allTolls.filter(g=>g.grants.includes(tool));
-        const origin=guide.origins.find(o=>hasProofTool(tool,id=>id===o.id));
-        if(origin?.line&&origin.line!==q.sourceLine&&origin.number<=(step?.number??Infinity)){
-            li.append('　攻略在 ',questionLink(questions.get(origin.line)),origin.purchase?' 前购买':' 后取得');
-        }
-        for(const route of routes)li.append(proofConditions(route));
-        for(const gate of gates)li.append(purchaseConditions(gate,routes.length>0));
-        toolList.append(li);
+    const lines=(guide.stepByLine.get(q.sourceLine)?.prerequisites||[...deps]).filter(n=>n!==q.sourceLine&&questions.has(n));
+    if(!lines.length&&!links.length)return;
+    const box=el('details',null,'course-gates');
+    box.append(el('summary',links.length?(lines.length?'前置练习和工具来源':'工具来源'):'前置练习'));
+    if(lines.length){
+        const p=el('p','前置练习　');
+        lines.forEach((n,i)=>p.append(i?'、':'',questionLink(questions.get(n))));
+        box.append(p);
     }
-    if(!list.childElementCount&&!toolList.childElementCount)return;
-    const box=el('details',null,'course-gates');box.append(el('summary','进入本题需要哪些工具和练习'));
-    if(list.childElementCount)box.append(list);
-    if(toolList.childElementCount){
-        const details=el('details');details.append(el('summary','所需工具及取得方法（'+toolList.childElementCount+'）'),toolList);box.append(details);
+    if(links.length){
+        const p=el('p','工具来源　');
+        links.forEach((entry,i)=>p.append(i?'、':'',accessLink(entry)));
+        box.append(p);
     }
     return box;
 }
@@ -438,7 +470,7 @@ let plans;
 function upstreamSection(line,bySource){
     const path=el('details',null,'reference-path');
     path.append(el('summary','按攻略顺序查看上游证明（含间接引用）'),
-        el('p','只需保留本题用到的规则和定义，无须做完列出的每道题。解锁条件见下方的工具和练习。'));
+        el('p','只需保留本题用到的规则和定义，无须做完列出的每道题。'));
     onExpand(path,()=>{
         const sources=new Map();
         // The continuous plan follows individual rules and declarations.
@@ -482,7 +514,7 @@ function upstreamSection(line,bySource){
     return path;
 }
 function notebookSection(q,recipe){
-    const box=el('section',null,'notebook'),line=q.sourceLine,step=guide.stepByLine.get(line);
+    const box=el('section',null,'notebook'),line=q.sourceLine;
     box.append(el('h2','本题用到的定理与定义'));
     const bySource=new Map();
     for(const item of recipe.imports||[]){
@@ -493,55 +525,7 @@ function notebookSection(q,recipe){
     if(bySource.size){
         box.append(sourceGroups(q,recipe,bySource),upstreamSection(line,bySource));
     }else box.append(el('p',recipe.complete||recipe.partialSections?'本题需要写的命令都在本页。':'这道题的分析可以独立阅读。'));
-    if(step?.purchases.length){
-        box.append(el('h3','做题前要付的推理素'));
-        const list=el('ul',null,'requirements');
-        for(const purchase of step.purchases){
-            const item=el('li',purchase.title+'　'+mass(purchase.cost,3));
-            if(purchase.approach){
-                const path=el('details',null,'reference-path');
-                path.append(el('summary','本攻略采用的两条解锁支路'));
-                for(const [label,lines] of [['逆否与分类讨论',purchase.after],['另一条路线，本攻略依次通过',purchase.approach]]){
-                    const row=el('p',label+'　');
-                    lines.forEach((n,i)=>row.append(i?'、':'',questionLink(questions.get(n))));
-                    path.append(row);
-                }
-                item.append(path);
-            }
-            if(!purchase.approach){
-                const gate=allTolls.find(g=>g.id===purchase.id);
-                const used=new Set(purchase.after);
-                for(const {lines} of gate.requirements||[]){
-                    const done=lines.find(n=>guide.positions.get(n)<guide.positions.get(line));
-                    if(done)used.add(done);
-                }
-                if(used.size){
-                    const branch=el('details',null,'reference-path');
-                    branch.append(el('summary','攻略采用的购买条件'));
-                    const row=el('div');
-                    [...used].sort((a,b)=>guide.positions.get(a)-guide.positions.get(b))
-                        .forEach((n,i)=>row.append(i?'、':'',questionLink(questions.get(n))));
-                    branch.append(row);
-                    item.append(branch);
-                }
-            }
-            list.append(item);
-        }
-        box.append(list,el('p','从新档按本攻略做题、只支付入口和工具费用，到这里付款前会有 '+step.balanceBefore.toLocaleString('zh-CN')+' µg。'));
-    }
-    const access=guide.route.appendixAccess.get(line);
-    const missing=access?.toolSources.filter(({tool})=>visibleTools([tool]).length)||[];
-    if(missing.length){
-        const note=el('div',null,'note');
-        note.append('做完连续攻略后，复现本页全部代码还缺以下工具。');
-        const list=el('ul');
-        for(const {tool,exercises} of missing){
-            const li=el('li',toolTitle(tool));
-            for(const n of new Set(exercises.flat()))li.append('　完成 ',questionLink(questions.get(n)),' 后取得');
-            list.append(li);
-        }
-        note.append(list);box.append(note);
-    }
+    const paid=routeEvents(line,true);if(paid)box.append(paid);
     const gates=requirementSection(q,recipe);if(gates)box.append(gates);
     return box;
 }
@@ -686,7 +670,7 @@ function appendCommandRows(box,part,formal,start,end,tableRow,context){
         if(part.results?.[j]&&!(note&&cmd==='hyp '+part.results[j]))row.append(el('div',part.results[j],'line-result'));
         if(!context&&!formal&&j===part.commands.length-1){
             const record=guide.records[active.sourceLine],tactic=tacticFor(active,record);
-            if(tactic&&part===record.sections.at(-1))row.append(tacticPanel(tactic,copy));
+            if(tactic&&part===record.sections.at(-1))row.append(tacticPanel(tactic,copy,tacticOrigins,active.sourceLine));
         }
         steps.append(row);
     }
@@ -947,8 +931,9 @@ function citationBar(destination){
     label.textContent=text;label.title=text;
 }
 function display(focus=false){
+    const targetAccess=location.hash.match(/^#q-(\d+)\/(?:access\/(\d+)|tactic)$/);
     const match=/^#q-(\d+)(?:\/def\/([^/]+)|\/use\/(\d+)\/(\d+))?$/.exec(location.hash);
-    active=questions.get(Number(match?.[1]))||questions.get(guide.order[0]);
+    active=questions.get(Number(targetAccess?.[1]??match?.[1]))||questions.get(guide.order[0]);
     const q=active,line=q.sourceLine,s=guide.library.sectionMap.get(q.section),ch=guide.chapters.find(c=>c.id===s.chapter);
     const recipe=guide.records[line]||{},challenge=explorationFor(q),formal=isFormal(q);
     const article=byId('solution');article.replaceChildren();
@@ -962,9 +947,6 @@ function display(focus=false){
     if(experiment(q))article.append(el('p',experiment(q)==='extensionality'?
         '这道题有单独的类型笔记。进入题卡后选择「'+(recipe.route==='ua'?'从泛等 ua 构造':'从区间 I 构造')+'」，再输入下面的代码。离开实验会回到平时的笔记。':
         '这道题有单独的推理表和规则库。进入题卡后在实验中录下引理，离开实验会回到平时的推理表。','note'));
-    for(const pack of packsFor(q)){
-        article.append(el('p',pack.fee?'通过本题后，可花 '+mass(pack.fee.cost)+' 购买「'+pack.title+'」。':'通过本题即可取得「'+pack.title+'」。','pack-note'));
-    }
     article.append(notebookSection(q,recipe));
     if(challenge){
         const box=el('section');box.append(el('h2','探索题的条件'),el('p',challenge.assessment),el('p',challenge.reason));article.append(box);
@@ -1001,9 +983,6 @@ function display(focus=false){
             '在原来的类型笔记末尾接着写。下面每条代码占一行，按顺序输入即可。'));
         else proof.append(el('p','前题写下的定义已经满足这道题的要求。保留这些行，回到教材点「'+(q.kind==='t:='?'检查定义':'验证证明')+'」。'));
         if(recipe.budget>10000)proof.append(el('p',timeoutHelp,'note'));
-        if(formal&&recipe.sections.some(p=>p.commands.some(cmd=>cmd.startsWith('mcpt ')))){
-            proof.append(el('p','mcpt 接收一个命题逻辑公式和一个新名字。它检查公式是否恒真，成功后直接把规则放进列表，不占 p 行。下一张表用 d 和这个名字代入具体命题。','note'));
-        }
         appendProof(proof,recipe.sections,formal,true);
         article.append(proof);
     }else if(recipe.partialSections?.length){
@@ -1024,6 +1003,7 @@ function display(focus=false){
         }
         article.append(proof);
     }else if(!challenge)article.append(el('p','这道题目前只有证明思路，还缺逐行通过工作台的解法。','note'));
+    const granted=routeEvents(line,false);if(granted)article.append(granted);
     const kept=keepSection(line);if(kept)article.append(kept);
     const n=guide.positions.get(line),footer=el('nav',null,'navlinks');
     if(n>0){
@@ -1043,7 +1023,14 @@ function display(focus=false){
     }
     const destination=citationDestination(match,recipe,formal);
     citationBar(destination);
-    if(destination){
+    const tool=targetAccess&&article.querySelector('[data-access="'+targetAccess[2]+'"]');
+    if(targetAccess&&!targetAccess[2]){
+        article.querySelector('.tactic-jump')?.click();
+    }else if(tool){
+        tool.classList.add('cited-tool');
+        for(const detail of tool.querySelectorAll('details'))detail.open=true;
+        tool.scrollIntoView({block:'center'});
+    }else if(destination){
         revealCommand(article.querySelectorAll('.proof-part')[destination.i],destination.j,true);
     }else if(focus){article.focus({preventScroll:true});article.scrollIntoView({block:'start'});}
     if(history.state?.bookmark)restoreBookmark(article,history.state.bookmark);
@@ -1061,11 +1048,8 @@ try{
             book.focus();
         }catch(error){if(error.name!=='SecurityError')throw error;}
     };
-    guide.origins=initialTools.map(id=>({id,number:0}));
-    for(const [i,step] of guide.route.steps.entries()){
-        for(const purchase of step.purchases)for(const id of purchase.grants)guide.origins.push({id,number:i+1,line:step.sourceLine,purchase});
-        for(const id of step.grants)guide.origins.push({id,number:i+1,line:step.sourceLine});
-    }
+    access=guideAccess(guide);
+    tacticOrigins=tacticSources(guide);
     for(const ch of guide.chapters)byId('chapter').add(new Option(ch.label+' · '+ch.title,ch.id));
     byId('find').oninput=index;byId('chapter').onchange=index;byId('coverage').onchange=index;
     history.scrollRestoration='manual';

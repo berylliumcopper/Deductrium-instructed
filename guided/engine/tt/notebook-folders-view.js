@@ -28,6 +28,11 @@ export class NotebookFoldersView {
             if(button)this.toggle(button);
         },options);
         this.bindDrag(options);
+        this.lane.addEventListener('contextmenu',event=>{
+            if(this.dragged||event.target.closest('textarea,input,a,button:not(.inhabitat-modify),[contenteditable]'))return;
+            const row=event.target.closest('#inhabit-list>.wrapper');
+            if(row)gui.folders.rowMenu(event,row.querySelector('.type-source'),this.lane);
+        },options);
         this.observer=new MutationObserver(records=>{
             let changed=false;
             for(const {addedNodes,removedNodes} of records){

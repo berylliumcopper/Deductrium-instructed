@@ -46,6 +46,7 @@ try {
         const after=(await backup()).current;
         assert.equal(after.fs,before.fs,line);
         assert.deepEqual(after.favorites,before.favorites,line);
+        assert.deepEqual(after.hsTable.ruleComments,before.hsTable.ruleComments,line);
         const refs=s=>s.hsTable.classic.sheets.map(({rows,lastDeduction})=>[rows,lastDeduction]);
         assert.deepEqual(refs(after),refs(before),line);
         await input.press('Escape');
@@ -183,6 +184,22 @@ try {
     await reject('rename PairRule Other bogus');
     const context=frame.locator('.rule-context-menu');
     const menuRename=context.getByRole('button',{name:'重命名'});
+    const note=name=>row(name).locator('.theorem-comment');
+    const annotate=async(name,text)=>{
+        await row(name).click({button:'right'});
+        renameTo=text;
+        await context.getByRole('button',{name:'注释'}).click();
+        renameTo=undefined;
+    };
+    const original='合取 <b>保留原文</b> -(=)-';
+    const beforeNotes=(await backup()).current.fs;
+    await annotate('PairRule',' '+original+' ');
+    await annotate('>PairRule','保留第一层前件');
+    assert.equal(await note('PairRule').textContent(),original);
+    assert.equal(await note('PairRule').locator('b').count(),0);
+    assert(await row('PairRule').evaluate(el=>el.querySelector('.theorem-comment').getBoundingClientRect().bottom<=el.querySelector('.rule-formula').getBoundingClientRect().top));
+    assert.equal((await backup()).current.fs,beforeNotes);
+    await reject('rename PairRule Other bogus');
     const viaMenu=async(from,to)=>{
         await row(from).click({button:'right'});
         assert(await menuRename.isEnabled());
@@ -206,12 +223,23 @@ try {
     await restore(renamed);
     assert.deepEqual(await readChain('set.='),chain);
     const derived=row('>set.=');
+    assert.equal(await note('set.=').textContent(),original);
+    assert.equal(await note('>set.=').textContent(),'保留第一层前件');
     await derived.click({button:'right'});
     assert(await menuRename.isDisabled());
     await context.press('Escape');
     await frame.locator('#organize').click();
     await derived.click();
     assert(await frame.locator('#rename-item').isDisabled());
+    const editComment=frame.locator('#annotate-item');
+    assert(await editComment.isEnabled());
+    renameTo='   ';
+    await editComment.click();
+    renameTo=undefined;
+    assert.equal(await note('>set.=').count(),0);
+    await row('set.=').click({modifiers:['Control']});
+    assert(await editComment.isDisabled());
+    await derived.click();
     const before=prompts;
     await shelf.press('F2');
     assert.equal(prompts,before);
@@ -236,6 +264,21 @@ try {
     await input.press('Escape');await input.press('Escape');
     assert.equal((await sheet()).rows[2][1][0],'PairAgain');
     console.log('PASS: renamed formula chain, disabled actions, macro dependencies, meta macros and expansion views');
+
+    await rpc('import',{code:await rpc('export')});
+    await search.fill('保留原文');
+    assert.equal(await note('PairAgain').textContent(),original);
+    assert.equal(await note('>PairAgain').count(),0);
+    await restore(state);
+    await run('d a1 A B m ShortLemma');
+    await search.fill('ShortLemma');
+    await annotate('ShortLemma','临时标注');
+    await reject('del ShortLemma bogus');
+    await run('del ShortLemma','d a1 C D m ShortLemma');
+    assert.equal(await row('ShortLemma').count(),1);
+    assert.equal(await note('ShortLemma').count(),0);
+    assert.equal((await backup()).current.hsTable.ruleComments,undefined);
+    console.log('PASS: rule annotations, rollback, rename, search, import and name reuse');
 
     // A replacement can be saved before Enter, or pasted and executed immediately.
     await restore(state);

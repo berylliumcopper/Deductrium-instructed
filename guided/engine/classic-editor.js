@@ -14,7 +14,7 @@ export function createClassicGUI(creative) {
     );
 }
 
-export function attachClassicEditor(gui, {favorites, changed, fsData, creative, onRuleUsed, inactiveSheets, proofDrafts}) {
+export function attachClassicEditor(gui, {favorites, ruleComments, changed, fsData, creative, onRuleUsed, inactiveSheets, proofDrafts}) {
     const panel = gui.propositionList.closest('#panel-1');
     const events = new AbortController();
     const listen = (node, type, callback, options = {}) =>
@@ -32,7 +32,7 @@ export function attachClassicEditor(gui, {favorites, changed, fsData, creative, 
             for (const name of library.favorites) favorites.add(name);
         }
         notify();
-    }, inactiveSheets, proofDrafts);
+    }, inactiveSheets, proofDrafts, ruleComments);
 
     gui.cmd.deleteFromLibrary = name => library.deleteItems([name]);
     gui.cmd.renameInLibrary = (name,title) => library.renameItem(library.tree.nodes.get(name),title);
@@ -104,6 +104,7 @@ export function attachClassicEditor(gui, {favorites, changed, fsData, creative, 
     }
     return {
         refresh,
+        get ruleComments() { return [...library.comments]; },
         closeOrganizer: () => library.setEditing(false),
         dispose() {
             events.abort();

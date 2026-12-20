@@ -18,6 +18,20 @@
 /* Only the visual order changes. Indent the entire grid so the input and
    its syntax overlay always have the same width. */
 #inhabit-list[data-file-order] { reading-flow: flex-visual; }
+#inhabit-list > .wrapper > .theorem-comment {
+    grid-area: 1 / 2 / 2 / -1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+#inhabit-list > .wrapper:has(> .theorem-comment) > :is(.inhabitat-modify, .type-source, .type-source-colors, .inhabitat-div, .type-row-actions) {
+    grid-row: 2;
+}
+.type-folder-files [role=option] > .theorem-comment {
+    display: block;
+    margin-inline-start: 24px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
 #inhabit-list[data-file-order] > :is(.type-folder-node, .wrapper) {
     flex: none;
     min-width: 0;

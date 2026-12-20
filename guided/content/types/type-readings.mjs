@@ -8,7 +8,7 @@ export const readings=[
     '令 f 为基点取 b、生成环取 l 的递归函数。基点的像可以直接算出。生成环的像和 l 虽有相同的端点，却仍需要一条路径把它们联系起来。若已有环计算律 ap_loop，就能用它给出这条路径。区分这两种计算，在比较由不同数据定义的函数时尤其有用。'
   ],example:'ap_loop l : ap (rec_S1 b l) loop = l'},
   {section:'tt-circle',exercise:1425,title:'早期证明 · 用布尔翻转区分两条环',paragraphs:[
-    '完成「从 apd 恢复 ap」可取得圆周归纳原理（circle induction）ind_S1 及其环计算律 apd_loop。完成「反转一个等价」可取得泛等公理（univalence）ua。这份证明还用到布尔归纳、路径归纳（path induction）、依赖对及投影、等价、路径作用 ap 和 apd、传输 trans 与 transconst，以及路径的复合与取逆。通过本题「区分 loop 与自反环」后，可使用圆周递归器 rec_S1。',
+    '取得圆周 S1 时，工作台就有圆周归纳原理（circle induction）ind_S1 和环计算律 apd_loop。这条路线还需要泛等公理（univalence）ua 和往返律 id2eqv_ua。这份证明还用到布尔归纳、路径归纳（path induction）、依赖对及投影、等价、路径作用 ap 和 apd、传输 trans 与 transconst，以及路径的复合与取逆。通过本题「区分 loop 与自反环」后，可使用圆周递归器 rec_S1。',
     '先定义布尔翻转，交换 0b 和 1b。分别在两个布尔值上验证翻转两次会回到原值，这份往返证据可同时用于左逆和右逆。这样翻转就是 Bool 的自等价（self-equivalence），即一个从 Bool 到自身的等价。ua 把它变成 Bool=Bool 的路径。',
     '用 ind_S1 定义 guideCircleBool : S1→U。基点取 Bool。由于返回族恒为 U，环分支的起点是沿 loop 传输后的 Bool。先用 transconst 回到 Bool，再接上翻转对应的路径。apd_loop 算出同一条复合路径。用路径归纳把 apd 写成 transconst 接普通的 ap，再消去等式两端共有的前段，就得到 ap guideCircleBool loop = ua guideCircleBoolFlipEq。',
     'id2eqv_ua 把翻转对应的路径还原为原来的等价。取正向函数在 0b 处的值，就算出 loop 把 0b 送到 1b。自反环送回 0b。若 p 说两条环相等，就能推出 0b=1b，让 True 的元素 true 沿这条等式传到 False。',
@@ -31,7 +31,7 @@ export const readings=[
     '固定一个有指定元素 a 的类型 A，总可以把所有输入都送到 a。若 A 也由调用者提供，就不能事先选好这样一个常值。还有一层约束容易忽略，沿类型之间的路径传输输入后再作选择，所得结果应当与原选择沿同一路径传输的结果相等。'
   ]},
   {section:'tt-trunc',exercise:1375,title:'翻转与统一选择的矛盾',paragraphs:[
-    '假设有这样的程序 choose。取 A=Bool，给出 h:isSet Bool，令 b=choose Bool h [0b]。布尔翻转 flip 是一个自等价。用泛等公理得到它对应的路径 p:Bool=Bool。工作台的 ua 来自「反转一个等价」。',
+    '假设有这样的程序 choose。取 A=Bool，给出 h:isSet Bool，令 b=choose Bool h [0b]。布尔翻转 flip 是一个自等价。有了泛等公理，就能用 ua 把它变成路径 p:Bool=Bool。',
     '沿 p 传输时，h 也要跟着变。传输后的 h 仍是 Bool 的集合性证明。要把它与 h 认作相等，还需用到“是集合”这个性质本身是纯命题。另一个输入 [0b] 传输后仍属于 [[Bool]]，也与原输入相等。',
     '因此对传输后的输入作选择，结果等于 b。另一方面，依赖函数与传输相容，结果又等于 flip b。对 b 的两个取值分别检查，就会得到 0b=1b 或它的逆。'
   ]},
@@ -76,7 +76,7 @@ export const readings=[
   {section:'tt-interval',exercise:1410,title:'把一族逐点路径合成一条函数路径',paragraphs:[
     '已知 m(x):f(x)=g(x)。固定 x，用区间消去定义 hₓ:I→B。左端点取 f(x)，右端点取 g(x)。若使用 ind_I，还要在路径分支中把常类型族的传输路径接在 m(x) 前面。',
     '把两个参数的顺序交换，定义 H(i)=λx.hₓ(i)。这样每个区间点都对应一个从 A 到 B 的函数。由端点计算规则，H(0I)(x) 化成 f(x)，H(1I)(x) 化成 g(x)。',
-    '用 ap H segI 把区间本身的路径送入函数类型，就得到 f=g。这个构造可以在禁用内置 fnext 与 ua 的路线中使用。若题目进一步要求等价，还要验证将得到的函数路径再逐点作用时恢复原来那族路径。'
+    '用 ap H segI 把区间本身的路径送入函数类型，就得到 f=g。这个构造可以在禁用内置 fnext 与 ua 的路线中使用。若要证明这两种路径等价，还得检查两个方向。逐点路径拼成函数路径再拆开，要恢复原来那族路径。函数路径拆开再拼回去，也要恢复原来的函数路径。'
   ],example:'hₓ(0I)=f(x)　 hₓ(1I)=g(x)\nH : I → (A → B)'},
   {section:'tt-higher',title:'两道球面题里的“三维”',paragraphs:[
     '在 S² 内，refl base2 是一条路径，refl (refl base2) 是一张面。把这张面同时当作起点和终点，连接它与自身的路径就是三维环（3-loop）。这里的维数来自反复取路径的次数。',

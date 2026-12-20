@@ -1,3 +1,5 @@
+import {editAnnotation,createContextMenu,openContextMenu} from '../library/annotations.js';
+
 function make(tag,text){
     const el=document.createElement(tag);
     if(text)el.textContent=text;
@@ -7,11 +9,23 @@ function action(label,run){
     const button=make('button',label);
     button.type='button';button.onclick=run;return button;
 }
+function displayComment(row,text){
+    let note=row.querySelector(':scope > .theorem-comment');
+    if(!text){note?.remove();return}
+    if(!note){
+        note=make('span');
+        note.className='theorem-comment';
+        row.prepend(note);
+    }
+    note.textContent=text;
+}
 export class TypeFolders{
     folders=new Map();
     active='';
     destination='';
     ranks=new WeakMap();
+    // The editor survives preview replacement, rechecks and changes in visual order.
+    comments=new WeakMap();
     selection=new Set();
     anchor=null;
     cutRows=[];
@@ -38,8 +52,10 @@ export class TypeFolders{
     snapshot(){
         const files=this.gui.getInhabitatArray();
         const viewFolder=this.gui.folderView?this.gui.folderView.folder:'';
-        if(!this.folders.size&&!files.some(el=>this.ranks.has(el))&&viewFolder==='')return;
+        const annotated=files.some(el=>this.comments.has(el));
+        if(!this.folders.size&&!files.some(el=>this.ranks.has(el))&&!annotated&&viewFolder==='')return;
         const result={folders:[...this.folders.values()],rows:files.map(input=>input.dataset.folder||null)};
+        if(annotated)result.comments=files.map(el=>this.comments.get(el)??null);
         if(this.destination)result.destination=this.destination;
         if(viewFolder!=='')result.viewFolder=viewFolder;
         const expanded=[...(this.gui.folderView?.expanded??[])].filter(id=>this.folders.has(id));
@@ -50,11 +66,18 @@ export class TypeFolders{
     restore(data){
         this.folders.clear();this.active='';this.destination='';this.selection.clear();this.anchor=null;
         this.ranks=new WeakMap();
+        const inputs=this.gui.getInhabitatArray();
+        const notes=Array.isArray(data?.comments)&&data.comments.length===data.rows?.length&&data.comments.length===inputs.length
+            ?data.comments:null;
+        inputs.forEach((input,i)=>{
+            const text=typeof notes?.[i]==='string'?notes[i].trim():'';
+            if(text||this.comments.has(input))this.setComment(input,text);
+        });
         this.cutRows=[];this.dragged=null;
         this.scrollByFolder.clear();
         this.renderedFolder=undefined;
         if(!Array.isArray(data?.folders)||!Array.isArray(data.rows)){
-            for(const el of this.gui.getInhabitatArray())delete el.dataset.folder;
+            for(const el of inputs)delete el.dataset.folder;
             this.gui.folderView?.open('',{restore:true});
             this.updateDestination();
             return;
@@ -69,7 +92,7 @@ export class TypeFolders{
             }
         }while(count!==this.folders.size);
         if(this.folders.has(data.destination))this.destination=data.destination;
-        this.gui.getInhabitatArray().forEach((input,i)=>{
+        inputs.forEach((input,i)=>{
             if(this.folders.has(data.rows[i]))input.dataset.folder=data.rows[i];
             else delete input.dataset.folder;
             if(Number.isSafeInteger(data.ranks?.[i]))this.ranks.set(input,data.ranks[i]);
@@ -77,6 +100,51 @@ export class TypeFolders{
         const viewFolder=data.viewFolder===null||this.folders.has(data.viewFolder)?data.viewFolder:'';
         this.gui.folderView?.open(viewFolder,{restore:true,expanded:data.expanded});
         this.updateDestination();
+    }
+    matches(input,needle){
+        return input.value.toLowerCase().includes(needle)||!!this.comments.get(input)?.toLowerCase().includes(needle);
+    }
+    setComment(input,text){
+        if(text)this.comments.set(input,text);
+        else this.comments.delete(input);
+        displayComment(input.parentElement,text);
+    }
+    annotate(input){
+        if(!this.gui.inhabitList.contains(input)||!input.value.trim())return;
+        const current=this.comments.get(input)??'';
+        const text=editAnnotation(current);
+        if(text===null||text===current)return;
+        this.setComment(input,text);
+        if(this.dialog.open){
+            displayComment(this.rowButtons.get(input),text);
+            this.dialog.querySelector('input[type=search]').oninput();
+        }
+        this.gui.refreshNotebookSearch();
+        this.gui.onStateChange();
+    }
+    removeRows(selected){
+        const all=this.gui.getInhabitatArray();
+        const first=all.findIndex(el=>selected.has(el));
+        if(first<0||!window.confirm('删除这 '+selected.size+' 行证明？后面用过这些定义的行将重新检查。'))return;
+        for(const el of all.reverse())if(selected.has(el)){el.value='';el.onblur({batch:true})}
+        // A removed suffix can have renamed variables in a surviving definition.
+        const remaining=this.gui.getInhabitatArray();
+        const next=remaining[first]??remaining[this.gui.firstDeferredRow()];
+        if(next)this.gui.invalidateAfter?.(next);
+        this.selection.clear();this.anchor=null;this.changed();
+        if(this.dialog.open)this.render();
+    }
+    rowMenu(event,input,host){
+        if(event.defaultPrevented||!input?.value.trim()||this.dragged)return;
+        const selection=document.getSelection();
+        if(selection?.rangeCount&&!selection.isCollapsed&&selection.getRangeAt(0).intersectsNode(event.target))return;
+        event.preventDefault();
+        const menu=createContextMenu(host,'类型证明行操作',['注释','删除']);
+        const [edit,remove]=menu.querySelectorAll('button');
+        edit.onclick=()=>{menu.hidePopover();this.annotate(input)};
+        remove.onclick=()=>{menu.hidePopover();this.removeRows(new Set([input]))};
+        menu.ontoggle=e=>{if(e.newState==='closed')menu.remove()};
+        openContextMenu(menu,event.clientX,event.clientY);
     }
     path(id){
         const result=[];
@@ -290,19 +358,11 @@ export class TypeFolders{
         });
         const paste=action('粘贴',()=>this.move(here,null,{inputs:this.cutRows}));
         paste.title='粘贴到当前目录';
-        const remove=action('删除所选证明行',()=>{
-            if(!this.selection.size||!window.confirm('删除这 '+this.selection.size+' 行证明？后面用过这些定义的行将重新检查。'))return;
-            const all=this.gui.getInhabitatArray();
-            const first=all.findIndex(el=>this.selection.has(el));
-            for(const el of all.reverse())if(this.selection.has(el)){el.value='';el.onblur({batch:true})}
-            // A removed suffix can have renamed variables in a surviving definition.
-            const remaining=this.gui.getInhabitatArray();
-            const next=remaining[first]??remaining[this.gui.firstDeferredRow()];
-            if(next)this.gui.invalidateAfter?.(next);
-            this.selection.clear();this.anchor=null;this.changed();this.render();
-        });
+        const annotate=action('注释',()=>this.annotate(this.selection.values().next().value));
+        annotate.title='选择一行证明，添加或修改注释';
+        const remove=action('删除所选证明行',()=>this.removeRows(this.selection));
         operations.prepend(selectAll,cut,paste);
-        operations.append(remove);
+        operations.append(annotate,remove);
         const refresh=()=>{
             const clipped=new Set(this.cutRows);
             for(const [el,button] of buttons){
@@ -311,6 +371,7 @@ export class TypeFolders{
             }
             selectAll.disabled=!matches.length;
             paste.disabled=!this.cutRows.length;
+            annotate.disabled=this.selection.size!==1;
             move.disabled=remove.disabled=cut.disabled=!this.selection.size;
             message.textContent='显示 '+matches.length+' / '+buttons.size+' 行，已选 '+this.selection.size+' 行';
         };
@@ -333,6 +394,8 @@ export class TypeFolders{
                 refresh();
             });
             line.prepend(check);
+            if(this.comments.has(el))displayComment(line,this.comments.get(el));
+            line.oncontextmenu=e=>this.rowMenu(e,el,d);
             line.setAttribute('role','option');line.title=el.value;
             line.ondblclick=e=>{if(e.target!==check)this.reveal(el)};
             line.draggable=true;
@@ -349,7 +412,7 @@ export class TypeFolders{
             const query=search.value.trim().toLowerCase();
             matches=[];
             for(const [el,button] of buttons){
-                button.hidden=!!query&&!el.value.toLowerCase().includes(query);
+                button.hidden=!!query&&!this.matches(el,query);
                 if(!button.hidden)matches.push(el);
             }
             const visible=new Set(matches);
@@ -389,6 +452,7 @@ export class TypeFolders{
             }
         };
         d.onkeydown=e=>{
+            if(d.querySelector(':popover-open'))return;
             if(e.key==='Escape'&&!e.target.closest('input,select')&&(this.cutRows.length||this.selection.size)){
                 e.preventDefault();
                 this.cutRows=[];this.selection.clear();this.anchor=null;refresh();

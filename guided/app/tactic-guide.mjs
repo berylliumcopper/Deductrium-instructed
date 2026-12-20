@@ -1,6 +1,8 @@
 import {recipes,optionalTolls} from '../solutions/tactic-recipes.mjs';
 import {traces} from '../solutions/tactic-traces.mjs';
 import {tolls} from '../course/economy.mjs';
+import {gateTitle} from '../course/unlock-cards.mjs';
+import {unlockItems} from '../content/unlock-items.mjs';
 import {mass} from './mass.mjs';
 
 export function tacticFor(q,record){
@@ -16,7 +18,17 @@ function node(tag,cls,text){
     return item;
 }
 
-export function tacticPanel(recipe,copy){
+// These tools belong to the optional tactic route. They are not charged
+// to the direct proof, even if the same tactic appears on many pages.
+export function tacticSources(guide){
+    const sources=new Map();
+    for(const line of guide.order){
+        const recipe=tacticFor({sourceLine:line},guide.records[line]);
+        if(recipe)for(const id of optionalTolls(recipe))if(!sources.has(id))sources.set(id,line);
+    }
+    return sources;
+}
+export function tacticPanel(recipe,copy,sources,line){
     const box=node('details','tactic-recipe');
     const summary=node('summary',null,'证明助手 · '+recipe.trace.length+' 步');
     summary.append(node('span',null,recipe.title));
@@ -24,12 +36,12 @@ export function tacticPanel(recipe,copy){
     box.addEventListener('toggle',function init(){
         if(!box.open)return;
         box.removeEventListener('toggle',init);
-        fill(box,recipe,copy);
+        fill(box,recipe,copy,sources,line);
     });
     return box;
 }
 
-function fill(box,recipe,copy){
+function fill(box,recipe,copy,sources,line){
     const {target,cmd,trace,steps}=recipe;
     const name=cmd.match(/^(\w+)\s*:=/)?.[1];
     const top=node('div','tactic-start');
@@ -45,8 +57,16 @@ function fill(box,recipe,copy){
         snippet(target,'复制目标'));
     const extras=optionalTolls(recipe).map(id=>tolls.find(t=>t.sourceLine===id));
     if(extras.length){
-        const note=node('div','tactic-cost','在教材顶部检索工具名，选择「解锁方式」可查看取得条件');
-        for(const item of extras)note.append(node('span',null,'「'+item.title+'」'+mass(item.cost)));
+        const note=node('div','tactic-cost','本示范用到的选购策略');
+        for(const item of extras){
+            const first=sources.get(item.sourceLine),label=unlockItems(item.grants).join('、');
+            if(first===line)note.append(node('span',null,gateTitle(item)+'　'+label+' · '+mass(item.cost)));
+            else{
+                const a=node('a','tactic-source',label);
+                a.href='#q-'+first+'/tactic';a.title='查看首次使用和费用';
+                note.append(a);
+            }
+        }
         top.append(note);
     }
     if(name){

@@ -105,23 +105,91 @@ try{
     }
     assert.equal(await page.locator('.proof-part').getByText(/mf pick x z/).count(),0);
     await page.locator('#find').fill('');
+    // Walk the displayed articles, including the lazily loaded assistant.
+    // Each newly available command is explained once and later links must
+    // resolve to an actual earlier award, independently of the search index.
+    const accessReport=await page.evaluate(async()=>{
+        const {loadGuide}=await import('/solutions/catalog.mjs');
+        const {visibleTools}=await import('/course/proof-unlocks.mjs');
+        const {unlockItems}=await import('/content/unlock-items.mjs');
+        const {packById}=await import('/course/pack-access.mjs');
+        const g=await loadGuide(),destinations=new Set(),seen=new Set(),titles=new Set();
+        let purchases=0,links=0,panels=0,charges=0;
+        for(const a of [...document.querySelectorAll('#index a')]){
+            if(location.hash!==a.hash)await new Promise(resolve=>{
+                addEventListener('hashchange',resolve,{once:true});location.hash=a.hash;
+            });
+            const n=Number(a.hash.slice(3)),step=g.stepByLine.get(n);
+            const article=document.querySelector('#solution'),rows=[...article.querySelectorAll('[data-access]')];
+            const paid=rows.filter(el=>el.matches('.route-purchase'));
+            if(paid.length!==(step?.purchases.length||0))throw Error('购买次数不符 '+n);
+            purchases+=paid.length;
+            const ids=visibleTools([...(step?.grants||[]),...(step?.purchases||[]).flatMap(g=>g.grants)]);
+            const next=[...ids.map(id=>packById.get(id)?.title).filter(Boolean),...unlockItems(ids)];
+            const presented=rows.map(el=>[...el.childNodes].filter(node=>node.nodeName!=='DETAILS').map(node=>node.textContent).join('')).join(' ');
+            for(const name of next){
+                if(!seen.has(name)&&!presented.includes(name))throw Error('缺少新工具 '+n+' '+name);
+                seen.add(name);
+            }
+            if(article.querySelector('.pack-note,.course-gates .proof-access,.course-gates .purchase-access'))
+                throw Error('重复列出取得方式 '+n);
+            for(const el of article.querySelectorAll('.tool-source')){
+                if(!destinations.has(el.hash))throw Error('工具来源无法回查 '+n+' '+el.hash);
+                links++;
+            }
+            for(const el of rows){
+                const title=el.querySelector('strong').textContent;
+                if(titles.has(title))throw Error('重复列出同一工具 '+n+' '+title);
+                titles.add(title);destinations.add(a.hash+'/access/'+el.dataset.access);
+            }
+            article.querySelector('.tactic-jump')?.click();
+            const panel=article.querySelector('.tactic-recipe');
+            if(!panel)continue;
+            panels++;
+            panel.open=true;panel.dispatchEvent(new Event('toggle'));
+            for(const el of panel.querySelectorAll('.tactic-source')){
+                if(!destinations.has(el.hash))throw Error('策略来源无法回查 '+n+' '+el.hash);
+                links++;
+            }
+            const count=panel.querySelectorAll('.tactic-cost span').length;
+            if(count)destinations.add(a.hash+'/tactic');
+            charges+=count;
+        }
+        return {titles:titles.size,links,purchases,panels,charges};
+    });
+    assert.equal(accessReport.charges,3,'三笔选购策略费用各说明一次');
+    assert.equal(accessReport.panels,81);
+    assert(accessReport.links>0);
+    console.log('逐页核对攻略工具来源',accessReport);
     // A route can combine choices, shared groups and a separately gated
     // purchase. Compare question links, not just the prose around them.
     const checkAccess=async(line,label,proof,paid)=>{
         await page.goto('http://guide.test/guide.html#q-'+line);
         await page.locator('.return[href="index.html#q-'+line+'"]').waitFor();
-        const item=page.locator('.course-gates > details > ul > li').filter({hasText:label});
+        const item=page.locator('.route-events [data-access]').filter({hasText:label});
         const rows=selector=>item.locator(selector).evaluateAll(nodes=>nodes.map(row=>
             [...row.querySelectorAll('a')].map(link=>Number(link.hash.slice(3)))));
         assert.deepEqual(await rows('.proof-access>ul>li'),proof);
         assert.deepEqual(await rows('.purchase-access>ul>li'),paid);
         return item;
     };
-    const prop=await checkAccess(116,/^命题逻辑定理包/,[[326],[371],[418,678],[682,684],[686],[687,689]],[]);
+    for(const [line,other] of [[1385,1388],[1337,1305]]){
+        const simple=await checkAccess(line,/^(计算两端|比较沿两条路径)/,[[line,other]],[]);
+        assert.match(await simple.textContent(),/通过「.+」或「.+」/);
+        assert.doesNotMatch(await simple.textContent(),/组|任选/);
+    }
+    const circle=await checkAccess(1139,/^圆周归纳练习/,[[1136,1138,1139]],[]);
+    assert.equal(await circle.locator('[href="#q-1471"]').count(),1);
+    assert.doesNotMatch(await circle.textContent(),/ind_S1|apd_loop/);
+    const shared=await checkAccess(443,/^分离公理模式与子集记号/,[],[[]]);
+    assert.equal((await shared.textContent()).match(/166 µg/g)?.length,1);
+    assert.match(await shared.textContent(),/aSep、d</);
+    assert.match(await shared.textContent(),/先解锁「外延公理」/);
+    const prop=await checkAccess(116,/^命题逻辑定理包/,[[326,371,686],[418,678],[682,684],[687,689]],[]);
     assert.match(await prop.textContent(),/101 µg/);
-    const quantifiers=await checkAccess(420,/^一阶逻辑定理包/,
-        [[363],[385,402],[390,391],[390,392],[392,393],[392,397],[397,398]],[[],[385,402],[363]]);
-    assert.match(await quantifiers.textContent(),/先取得一阶逻辑量词与公理/);
+    const quantifiers=await checkAccess(392,/^一阶逻辑定理包/,
+        [[363],[385,402],[390,391],[390,393,397,392],[397,398]],[[],[385,402],[363]]);
+    assert.match(await quantifiers.textContent(),/先解锁「一阶逻辑的量词与公理」/);
     const automatic=await checkAccess(674,/^命题逻辑自动推理/,[],
         [[229,237,242,243,287,288,289,290],[120,153,137,139,141,143,145,147,149,151,153,120,177,179,181,183,185,187,189,191,193]]);
     assert.equal(await automatic.locator('.purchase-access ol>li').count(),3);
@@ -133,7 +201,15 @@ try{
             .filter(a=>/^#q-\d+$/.test(a.hash));
         return links.map(a=>({text:a.textContent,title:titles.get(a.hash),hash:a.hash}));
     });
-    assert(studentSources.some(({hash})=>hash==='#q-555'),'像集记号的取得条件应链接到笛卡尔积练习');
+    const sourceLink=page.locator('.course-gates .tool-source').filter({hasText:'像集记号'});
+    assert.match(await sourceLink.getAttribute('href'),/^#q-555\/access\/\d+$/);
+    await page.locator('.course-gates summary').click();
+    await sourceLink.click();
+    await page.locator('.route-unlock.cited-tool').waitFor();
+    assert.match(await page.locator('.cited-tool .tool-items').textContent(),/d\{\|@\}/);
+    await page.locator('#citation-back').click();
+    await page.locator('.return[href="index.html#q-559"]').waitFor();
+    assert(await sourceLink.isVisible(),'返回后保留工具来源的展开状态');
     for(const {text,title} of studentSources)assert.equal(text,title,'攻略来源应显示题名');
     assert.match(await page.locator('.course-gates').textContent(),/像集记号/);
     assert.doesNotMatch(await page.locator('.course-gates').textContent(),/d\{\|@\}|教材\s*\d+|第\s*\d+\s*题/);

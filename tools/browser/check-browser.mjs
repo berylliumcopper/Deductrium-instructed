@@ -210,6 +210,8 @@ try{
   assert(await searchSheet.locator('section#unlock-sheet').isVisible());
   assert.equal(await page.locator('#route-tabs [data-mode=costs]').count(),0);
   const macroEntrance=page.locator('#unlock-routes [data-gate="43"]');
+  const macroRoute=page.locator('#unlock-routes > .unlock-route').filter({has:page.locator('[data-gate="43"]')});
+  await macroRoute.locator(':scope > summary').click();
   await macroEntrance.locator('summary').first().click();
   await macroEntrance.locator('.income-options summary').click();
   assert.match(await macroEntrance.locator('.income-options button').first().textContent(),/1 µg/);
@@ -616,7 +618,8 @@ try{
   const how=page.locator('#unlock-routes .unlock-route').filter({has:page.locator('summary').filter({hasText:'凭证明解锁'})});
   assert.equal(await how.count(),1);
   assert(await how.evaluate(card=>card.open));
-  assert.equal(await how.locator('.proof-choices').count(),3);
+  assert.equal(await how.locator('.proof-choices').count(),2);
+  assert.equal(await how.locator('.proof-path').count(),2);
   const source=how.locator('.proof-choices').last().locator('button.proof-link');
   assert.equal(await source.count(),1);
   await source.click();await waitText('#target .primary','验证证明');

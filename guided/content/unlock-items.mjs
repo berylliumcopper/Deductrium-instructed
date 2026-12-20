@@ -137,7 +137,9 @@ const items={
   'ttisProp': ['isProp'],
   'ttisSet': ['isSet'],
   'ttJoin': ['Join'],
-  'ttlazy': ['自动抄写类型目标'],
+  // The workbench offers the current goal with intro. This later save flag
+  // adds no command, button or type to the guided workbench.
+  'ttlazy': [],
   'ttleZ': ['leZ'],
   'ttLiftU': ['LiftU','liftU','lowerU'],
   'ttList': ['List','nil','cons','ind_List'],

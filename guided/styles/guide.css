@@ -125,5 +125,11 @@ button.lemma-mention:hover{text-decoration:underline}
   .lemma-body .step-code{white-space:pre-wrap;overflow-wrap:anywhere}
 }
 
-.course-gates :is(.proof-access,.purchase-access){font-size:.92em;margin:.25em 0 .45em}
-.course-gates :is(.proof-access,.purchase-access) summary{font-size:1em}
+.route-events{border-top:1px solid var(--line);margin:1.1em 0;padding:.65em 0}
+.route-events h3{font-size:1rem;margin:0 0 .45em}
+.route-events :is(details,small),.course-gates p{font-size:.93rem;margin:.25em 0}
+.route-events summary{font-size:1em}
+.route-events .requirements{margin:.25em 0}
+.route-events>div{margin:.55em 0;overflow-wrap:anywhere;scroll-margin-top:4em}
+.route-events>div.cited-tool{outline:2px solid var(--green);outline-offset:.35em;border-radius:.15em}
+.tool-items{color:var(--green);font-size:.94em}

@@ -18,6 +18,16 @@ const page=await ctx.newPage(),errors=[];
 page.on('pageerror',e=>errors.push(String(e)));
 page.setDefaultTimeout(15000);
 const click=s=>page.locator(s).first().click();
+async function checkSwitch(enabled){
+    const control=page.getByRole('switch',{name:'作弊模式',checked:enabled});
+    await control.waitFor();
+    const state=await control.evaluate(el=>{
+        const thumb=getComputedStyle(el,'::after');
+        const x=parseFloat(thumb.left)+new DOMMatrixReadOnly(thumb.transform==='none'?undefined:thumb.transform).m41;
+        return {text:el.textContent,right:x+parseFloat(thumb.width)/2>el.clientWidth/2};
+    });
+    assert.deepEqual(state,{text:'',right:enabled});
+}
 const ready=()=>page.waitForFunction(()=>document.querySelector('#sync')?.textContent==='已保存到本机'&&!document.body.hasAttribute('aria-busy'));
 const bind=async()=>page.evaluate(()=>{
     window.testRpc=(action,payload={})=>new Promise((resolve,reject)=>{
@@ -242,7 +252,9 @@ try{
     assert.equal(await page.locator('.complete-question').count(),0);
     assert.match(await page.locator('#wallet').innerText(),/∞/);
     assert.ok((await rpc('status')).tools.includes('mcpt'));
-    await click('#open-save');await click('#cheat-switch');await click('#cheat-cancel');
+    await click('#open-save');await checkSwitch(false);
+    await page.locator('#cheat-switch').press('Space');await click('#cheat-cancel');
+    await checkSwitch(false);
     assert.deepEqual(await rpc('snapshot'),before);
     await click('#cheat-switch');
     const backup=page.waitForEvent('download');
@@ -358,7 +370,9 @@ try{
         await page.reload();await ready();await bind();
         assert.equal(await workbench.locator('#action-input').inputValue(),'hyp Fresh');
         assert((await rpc('status')).cheat);
-        await click('#open-save');await click('#cheat-switch');await ready();
+        await click('#open-save');await checkSwitch(true);
+        await click('#cheat-switch');await ready();
+        await click('#open-save');await checkSwitch(false);await click('#save-dialog .close');
         const after=await rpc('status');
         assert(!after.cheat&&after.tools.includes('mcpt'));
         assert.equal(await page.locator('.complete-question').count(),0);

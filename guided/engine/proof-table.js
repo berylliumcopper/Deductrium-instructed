@@ -20,6 +20,10 @@ export function writeSavedTable(global,saved){
 }
 export function validateTable(saved){
   if(saved==null)return;
+  const notes=saved.ruleComments;
+  if(notes!==undefined&&(!Array.isArray(notes)||!notes.every(pair=>Array.isArray(pair)&&pair.length===2&&
+    pair.every(text=>typeof text==='string'&&text.trim()))||new Set(notes.map(([name])=>name)).size!==notes.length))
+    throw Error('推理规则注释格式错误。');
   if(saved.reconciledPacks!==undefined && (!Array.isArray(saved.reconciledPacks)||!saved.reconciledPacks.every(id=>typeof id==='string')))throw Error('定理包记录格式错误。');
   if(saved.classic){
     const {sheets,index}=saved.classic;

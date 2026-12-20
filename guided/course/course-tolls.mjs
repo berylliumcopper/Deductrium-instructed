@@ -63,7 +63,7 @@ export const courseTolls = [
     toll(424, '在共同条件下概括', [], ['mcvt'], {requires:'1st',near:[397,398,437]}),
     toll(427, '全称概括与量词交换', [], ['mvt'], {after:[431],instead:'mcvt',requires:'1st',near:[431,432,433,435]}),
     toll(468, '配对公理', [], ['aPair'], {after:[460],afterAny:[494],requires:'aExt',near:[479,504,505],
-        description:'配对公理先给一个同时装得下 x、y 的集合。要写 {x,y}，还要证明恰好由它们组成的集合唯一；要用有序对 (a,b)，还要证明能从编码中读回两个坐标。'
+        description:'配对公理给出的集合至少含有 x、y，也可能含有别的元素。无序对 {x,y} 的成员恰好是 x 和 y。证明这样的集合存在且唯一，就能使用这个记号。通过「容纳两个对象的集合」后，也可以直接购买无序对记号。'
     }),
     toll(474, '在唯一存在量词内作互推替换', [], ['ifft-EU'], {after:[472],requires:'mifft',near:[470,472]}),
     toll(480, '特称元定理', [], ['met'], {after:[403],requires:'1st',near:[472,479,678]}),
@@ -117,7 +117,7 @@ export const courseTolls = [
 export const shortcutRoutes=[
     toll(272,'命题逻辑定理包',[],['.prop'],{guidePurchase:true,near:[208,219,129]}),
     toll(401,'一阶逻辑定理包',[],['.1st'],{after:[363],requirements:groups([385,402]),requires:'1st',near:[397,398],guidePurchase:true}),
-    toll(411,'分离公理与包含记号',[],['aSep','d<'],{extraTolls:[415],requires:'aExt',near:[443]}),
+    toll(411,'分离公理模式与子集记号',[],['aSep','d<'],{extraTolls:[415],requires:'aExt',near:[443]}),
     toll(465,'交集记号',[],['dI'],{requires:'aSep',near:[463]}),
     toll(495,'空集常量',[],['d{}'],{after:[494],requires:'dE!',near:[494],guidePurchase:true}),
     toll(506,'无序对记号',[],['d{..}'],{after:[504],near:[505]}),

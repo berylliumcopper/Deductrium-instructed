@@ -34,7 +34,10 @@ for(const id of ids){
     continue;
   }
   const shown=names(id);
-  assert(shown.length,'缺少解锁内容 '+id);
+  if(id==='ttlazy'){
+    assert.deepEqual(shown,[]);
+    assert.equal(unlock.ttGui.enablecopygate,true);
+  }else assert(shown.length,'缺少解锁内容 '+id);
   assert.doesNotMatch(shown.join(' '),/\btt[a-z]+\b|\b(?:andor|sysrule|copygateD|natop|dZop)\b/);
   if(id==='dZop'){
     assert.equal(rules.length,numberMacros.length);

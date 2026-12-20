@@ -10,12 +10,17 @@ function occurrences(rows){
     return index;
 }
 export function writeTypeFolders(global,saved,tt){
-    if(!saved?.folders?.length&&!saved?.ranks?.some(Number.isSafeInteger)&&saved?.viewFolder!==null)return global;
+    const comments=Array.isArray(saved?.comments)&&saved.comments.length===saved.rows.length
+        ?saved.comments.map(text=>typeof text==='string'?text.trim()||null:null):null;
+    if(!saved?.folders?.length&&!saved?.ranks?.some(Number.isSafeInteger)&&!comments?.some(Boolean)&&saved?.viewFolder!==null)return global;
     const lines=[];
     for(const [text,indices] of occurrences(JSON.parse(tt))){
         const assigned=indices.map(i=>saved.rows[i]||null);
         const ranks=indices.map(i=>saved.ranks?.[i]??null);
-        if(ranks.some(Number.isSafeInteger))lines.push([text,assigned,ranks]);
+        // Keep the first three fields readable by earlier folder saves.
+        const notes=comments&&indices.map(i=>comments[i]??null);
+        if(notes?.some(Boolean))lines.push([text,assigned,ranks.some(Number.isSafeInteger)?ranks:null,notes]);
+        else if(ranks.some(Number.isSafeInteger))lines.push([text,assigned,ranks]);
         else if(assigned.some(Boolean))lines.push([text,assigned]);
     }
     const bytes=new TextEncoder().encode(JSON.stringify({folders:saved.folders,destination:saved.destination,viewFolder:saved.viewFolder,expanded:saved.expanded,lines}));
@@ -33,14 +38,17 @@ export function readTypeFolders(entries,tt){
     const terms=JSON.parse(tt),index=occurrences(terms);
     const rows=terms.map(()=>null);
     const ranks=terms.map(()=>null);
-    for(const [text,assigned,order] of lines){
+    const comments=terms.map(()=>null);
+    for(const [text,assigned,order,notes] of lines){
         const indices=index.get(text);
         // A renamed expression or a changed number of identical rows no
         // longer identifies the original member. Keep those rows unfiled.
         if(!Array.isArray(assigned)||indices?.length!==assigned.length)continue;
+        const hasNotes=Array.isArray(notes)&&notes.length===indices.length;
         assigned.forEach((id,n)=>{
             if(typeof id==='string')rows[indices[n]]=id;
             if(Number.isSafeInteger(order?.[n]))ranks[indices[n]]=order[n];
+            if(hasNotes&&typeof notes[n]==='string')comments[indices[n]]=notes[n].trim()||null;
         });
     }
     const metadata={folders,rows};
@@ -52,5 +60,6 @@ export function readTypeFolders(entries,tt){
     if(viewFolder===null||(typeof viewFolder==='string'&&folders.some(f=>f?.id===viewFolder)))metadata.viewFolder=viewFolder;
     if(typeof destination==='string'&&folders.some(f=>f?.id===destination))metadata.destination=destination;
     if(ranks.some(Number.isSafeInteger))metadata.ranks=ranks;
+    if(comments.some(Boolean))metadata.comments=comments;
     return metadata;
 }

@@ -12,7 +12,7 @@
 .tactic-snippet button{flex:none}
 .tactic-snippet .copy-result:empty{display:none}
 .tactic-save,.tactic-cost{color:var(--soft,#795225);margin:.25em 0}
-.tactic-cost span{display:inline-block;margin-right:.5em;max-width:100%}
+.tactic-cost :is(span,a){display:block;width:fit-content;max-width:100%;margin:.15em 0}
 .tactic-instruction{color:var(--soft,#58695f)}
 .tactic-body{display:grid;grid-template-columns:minmax(0,27%) minmax(0,1fr)}
 .tactic-rail{position:relative;padding:.65rem .5rem}

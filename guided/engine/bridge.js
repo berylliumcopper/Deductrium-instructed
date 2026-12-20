@@ -89,6 +89,8 @@ function getRaw(){
         input:byId('tactic-input').value
     }:null;
     const hsTable=proofTable?.save();
+    const comments=editor?.ruleComments;
+    if(hsTable&&comments?.length)hsTable.ruleComments=comments;
     if(hsTable&&creativeSession&&!zone.startsWith('extensionality'))hsTable.creativeLibrary=true;
     if(hsTable && !zone){
         const packs=theoremPacks.filter(pack=>unlock.hasReward(pack.id)).map(pack=>pack.id);
@@ -417,7 +419,7 @@ function boot(raw){
         rowObserver.observe(tt.inhabitList,{childList:true});
         markPending();
         setLayer(raw.layer);
-        editor=attachClassicEditor(fs,{favorites,fsData:raw.fs,creative,changed,proofDrafts,
+        editor=attachClassicEditor(fs,{favorites,ruleComments:raw.hsTable?.ruleComments,fsData:raw.fs,creative,changed,proofDrafts,
             inactiveSheets:()=>proofTable.sheets.filter((_,i)=>i!==proofTable.current),onRuleUsed:()=>{
                 if(narrowWorkbench.matches){byId('panel-1').classList.remove('mobile-reference');refreshReferenceButtons();}
             }});

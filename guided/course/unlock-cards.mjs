@@ -1,3 +1,4 @@
+import {sectionForLine} from '../content/curriculum.mjs';
 import {formalUnlockCards} from '../content/formal-unlock-cards.mjs';
 import {typeUnlockCards} from '../content/type-unlock-cards.mjs';
 import {visibleTools,proofSources} from './proof-unlocks.mjs';
@@ -29,41 +30,45 @@ const copy={...typeUnlockCards,...formalUnlockCards,
   ttTrunc:['命题截断','只保留一个类型是否有元素的信息。']
 };
 const forSale=id=>allTolls.filter(t=>t.grants.includes(id));
-const proofCards=new Map();
+export const proofCards=[];
 export const cardsByLine=new Map();
 export const cardForTool=new Map();
+// When a condition requires just one member of a combined grant, use
+// that member's name, not the title of the whole bundle.
+const memberTitles={aExt:'外延公理',peano:'自然数公理',ttZ:'整数类型 Z'};
+export const individualTitle=id=>memberTitles[id]??copy[id]?.[0];
 
 function note(ids,lines,gates,route){
   const [title,purpose]=copy[ids.join(' ')];
-  const card={ids,lines,gates,route,title,purpose};
+  // ind_S1 and apd_loop are already in S1. The extra requirement
+  // gates the exercise, not a second copy of those constants.
+  const exercise=ids.includes('ttindS1')?1471:undefined;
+  const card={ids,lines,gates,route,title,purpose,exercise};
   for(const id of ids)cardForTool.set(id,card);
   return card;
 }
-// A single proof can introduce several operations. Keep them together only
-// when they have the same proof and purchase conditions.
-for(const route of proofSources){
-  const groups=new Map();
-  for(const id of visibleTools(route.tools)){
-    if(packById.has(id))continue;
-    const signature=JSON.stringify([forSale(id).map(t=>t.id),proofSources.filter(r=>r.tools.includes(id)).map(r=>r.lines)]);
-    if(!groups.has(signature))groups.set(signature,[]);
-    groups.get(signature).push(id);
-  }
-  for(const ids of groups.values()){
-    const key=ids.join(' ');
-    let card=proofCards.get(key);
-    if(!card){
-      card=note(ids,[],forSale(ids[0]),route);
-      proofCards.set(key,card);
-    }
-    for(const line of route.lines)if(!card.lines.includes(line))card.lines.push(line);
-  }
+// A proof and a construction can live in separate catalogues but grant
+// their tools together. Compare every route, including the paid alternatives.
+// The original sources remain separate for validation and save compatibility.
+const groups=new Map();
+for(const id of new Set(visibleTools(proofSources.flatMap(r=>r.tools)))){
+  if(packById.has(id))continue;
+  const gates=forSale(id),routes=proofSources.filter(r=>r.tools.includes(id));
+  const signature=JSON.stringify([gates.map(g=>g.id),routes.map(r=>[
+    r.requirements??r.lines.map(n=>({lines:[n]})),r.rewardGroup?.sourceLine
+  ])]);
+  if(!groups.has(signature))groups.set(signature,{ids:[],gates,routes});
+  groups.get(signature).ids.push(id);
+}
+for(const {ids,gates,routes} of groups.values()){
+  const lines=[...new Set(routes.flatMap(r=>r.lines))];
+  proofCards.push(note(ids,lines,gates,routes[0]));
 }
 function place(line,card){
   if(!cardsByLine.has(line))cardsByLine.set(line,[]);
   cardsByLine.get(line).push(card);
 }
-for(const card of proofCards.values()){
+for(const card of proofCards){
   card.any=card.lines.length>1&&card.route.lines.length===1;
   for(const line of card.lines)place(line,card);
 }
@@ -75,4 +80,29 @@ for(const gate of allTolls){
   const card=note(ids,[],[gate],null);
   const exits=new Set([gate.after.at(-1),...(gate.approaches||[]).map(path=>path.at(-1))]);
   for(const line of exits)place(line,card);
+}
+
+// Each cross-section card has one place in the reading order. A line
+// points to the lesson that introduces the material. Other contributing
+// exercises still expose the full conditions in their statement and search.
+const introducedAt={
+  '.prop':208, mct:208, mcpt:153, mifft:687,
+  '.1st':385, aPair:403, met:403, 'ifft-EU':470,
+  'kit+*':722, natop:761,
+  ttAleph:1058, ttList:1669, ttpow:1672, ttmulZ:1242,
+  tteqv:1154, tteqprop1:1155, ttacticFnext:1187, ttpseudoeqv:1189,
+  ttfnext:1163, ttua:1423, ttisProp:1429, ttI:1150,
+  'ttloop^':1257, ttTrunc:1515
+};
+export function inCardSection(card,section){
+  const line=introducedAt[card.id??card.ids[0]];
+  return line==null||sectionForLine.get(line)===section;
+}
+
+// A purchase can include additional tools. Reuse a card title only for
+// the very same contents. Keep the original offer title as a search alias.
+export function gateTitle(gate){
+  const ids=visibleTools(gate.grants);
+  const card=cardForTool.get(ids[0]);
+  return card&&card.ids.length===ids.length&&ids.every(id=>card.ids.includes(id))?card.title:gate.title;
 }

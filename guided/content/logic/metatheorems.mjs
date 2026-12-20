@@ -35,7 +35,7 @@ export const metatheorems = [
     aliases:['mcpt','重言式','真值表','命题演算','命题骨架','自动证明'],
     when:'命题逻辑完备性（completeness of propositional logic）保证每种真假取值都成立的命题公式有形式证明。这个工具可以把这样的证明保存成规则。',
     example:'规则名可自选。以 leftpart 为例，输入 mcpt ($0&$1)>$0 leftpart。再输入 d leftpart p q，证明表就会新增一行 (p∧q)→p。若选了别的名字，两条命令都使用你选的名字。',
-    pitfall:'若输入 p>q，取 p 真、q 假就失败。带量词或等号的数学事实需要另证；可先用命题字母代表这些子式，只提交连接词构成的那一层。'
+    pitfall:'若输入 p>q，取 p 真、q 假就失败。带量词或等号的数学事实需要另证。可先用命题字母代表这些子式，只提交联结词构成的那一层。'
   },
   {
     id:'q', unlock:'1st', name:'一阶逻辑公理模式',prefix:'v',
@@ -70,7 +70,7 @@ export const metatheorems = [
     aliases:['mifft','等价替换','等价置换','局部改写','出现位置','ifft-EU','唯一存在'],
     when:'你已有一条无前提的 A↔B，想在一个较大公式中把 A 换成 B，同时保留整个公式改写前后的等价。',
     example:'规则 d& 给出 A∧B↔¬(A→¬B)。输入 mifft d& ((p&q)>r) 1 rewritten，规则库会新增 (p∧q)→r 与 ¬(p→¬q)→r 的互推定理。数字 1 选中第一处匹配。末尾的 rewritten 是示例名，可换成任意未占用的宏名。',
-    pitfall:'mifft 要用规则库里无前提的互推规则，从左式向右式替换。序号 1 选第一处，0 表示全部。若所选位置在量词之内，还须检查代入的变量会不会被捕获。'
+    pitfall:'mifft 要用规则库里无前提的互推规则，从左式向右式替换。序号 1 选第一处，0 表示全部。在量词内替换时，要检查变量会不会被捕获。要在 ∃! 内替换，还须取得 ifft-EU。'
   },
   {
     id:'c', unlock:'mc', name:'常数定义公理模式',
@@ -84,13 +84,13 @@ export const metatheorems = [
     aliases:['mf','函数定义','选择见证','全称存在','函数值','df'],
     when:'对象随输入而变。你想把“对每个 x 选一个满足 P(x,y) 的 y”写成一个可反复使用的函数（function）。',
     example:'输入 mf sameval x y y=x，生成 dfsameval。它的蕴含式以前件 ∀x:∃y:y=x 起步。任取 x，用 x 自己作见证，剩下 x=x。证出这个前件，再用 mp 就可推出 ∀x:sameval(x)=x。',
-    pitfall:'这个模式给出带存在性前件的公理。若某个输入没有解，就不能据此断言函数处处满足性质。描述还含独立参数时，也要在输入列表中声明。'
+    pitfall:'这个模式给出带存在性前件的公理。若某个输入没有解，就不能据此断言函数处处满足性质。若有多个解，不能断言每个解都等于 f(x)。描述里的独立参数都要列在输入中。'
   },
   {
     id:'prd', unlock:'mprd', name:'谓词定义公理模式',
     aliases:['mprd','谓词定义','性质简写','关系定义','dv'],
     when:'同一个条件写了许多遍，希望用一个带参数的短名字代表它，以后仍能按谓词定义（predicate definition）展开。',
-    example:'输入 mprd apart x,y ~(x=y)，生成 dvapart。用它可在 apart(x,y) 与 ¬(x=y) 之间改写。后面的 Prime(n) 也是这样的简写，展开后就能看见对因子和商的要求。',
+    example:'输入 mprd apart x,y ~(x=y)，生成 dvapart。用它可在 apart(x,y) 与 ¬(x=y) 之间改写。已经见过的 Prime(n) 也把一串因子条件收在一个名字里。',
     pitfall:'新名字在定义式中不能引用自己。定义式的自由变量要列在参数中。一个谓词只表达条件，∃x apart(x,y) 的见证仍需另找。'
   }
 ];

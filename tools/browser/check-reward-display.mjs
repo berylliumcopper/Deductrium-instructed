@@ -7,6 +7,8 @@ import {groupSpecs} from '../../guided/content/curriculum.mjs';
 import {readFile,mkdir} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
+import {cardForTool} from '../../guided/course/unlock-cards.mjs';
+import {theoremPacks} from '../../guided/course/pack-access.mjs';
 import {directRewardsFor} from '../../guided/course/economy.mjs';
 
 const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_PACKAGE||'playwright');
@@ -328,9 +330,17 @@ try{
     frames+=data.states;
     assert.deepEqual(data.broken,[],section);
     assert.equal(data.hidden,null,section);
-    for(const [title,names] of data.names)contents.set(title,names);
+    for(const [title,names] of data.names){
+      assert(!contents.has(title),'教材正文重复出现同一张解锁卡 '+title+' / '+section);
+      contents.set(title,names);
+    }
     cards+=data.count;
   }
+  for(const card of [...new Set(cardForTool.values()),...theoremPacks]){
+    assert(contents.has(card.title),'正文缺少解锁卡 '+card.title);
+  }
+  assert.equal(contents.get('分离公理模式与子集记号'),'aSep、d<');
+  assert.equal(contents.get('有序对、二元关系与集合等势'),'d()、dRel、dEquiv');
   assert.equal(contents.get('合取与析取'),'d&、d|');
   assert.equal(contents.get('命题逻辑自动推理'),'mcpt（含 mcdt、midt）');
   assert.equal(contents.get('从数对取出分量'),'pr0、pr1、prd1');

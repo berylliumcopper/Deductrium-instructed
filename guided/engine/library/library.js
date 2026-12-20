@@ -4,6 +4,7 @@ import {ROOT, RuleTree, isFolder} from './rule-tree.mjs';
 import {RuleViewport} from './rule-viewport.js';
 import {RuleParser} from '../fs/metarule.js';
 import {bindTouchDrag} from './library-touch.js';
+import {createContextMenu, editAnnotation, openContextMenu} from './annotations.js';
 
 const byId = id => document.getElementById(id);
 const element = (tag, className, content) => {
@@ -15,13 +16,15 @@ const element = (tag, className, content) => {
 const modified = ev => ev.ctrlKey || ev.metaKey;
 
 export class Library {
-    constructor(gui, favorites, notify, inactiveSheets = () => [], proofDrafts = () => []) {
+    constructor(gui, favorites, notify, inactiveSheets = () => [], proofDrafts = () => [], comments = []) {
         this.gui = gui;
         this.notify = notify;
         this.inactiveSheets = inactiveSheets;
         this.proofDrafts = proofDrafts;
         // Preserve older save records through rename/delete without changing the visible shelf.
         this.favorites = new Set(favorites);
+        const names = new Set(gui.deductions);
+        this.comments = new Map(comments.filter(([name]) => names.has(name) && !isFolder(name)));
         this.selected = new Set();
         this.cached = new WeakMap();
         this.index = new Map();
@@ -44,21 +47,14 @@ export class Library {
         byId('destination').onchange = () => this.paintSelection();
         byId('new-folder').onclick = () => this.createFolder();
         byId('rename-item').onclick = () => this.rename();
+        byId('annotate-item').onclick = () => this.annotate();
         byId('delete-rules').onclick = () => this.deleteSelection();
         byId('locate-item').onclick = () => this.locate();
         byId('cut-rules').onclick = () => this.cut();
         byId('paste-rules').onclick = () => this.paste();
         byId('select-rules').onclick = () => this.selectAll();
         this.shelf.onkeydown = ev => this.keydown(ev);
-        this.contextMenu = element('div','rule-context-menu');
-        this.contextMenu.tabIndex = -1;
-        this.contextMenu.setAttribute('popover','auto');
-        this.contextMenu.setAttribute('aria-label','规则操作');
-        const rename = element('button','','重命名');
-        const remove = element('button','','删除');
-        rename.type = remove.type = 'button';
-        this.contextMenu.append(rename, remove);
-        this.shelf.append(this.contextMenu);
+        this.contextMenu = createContextMenu(this.shelf, '规则操作', ['重命名', '注释', '删除']);
         this.list.oncontextmenu = ev => {
             const row = ev.target.closest('.rule-row');
             if (ev.pointerType === 'touch' || ev.sourceCapabilities?.firesTouchEvents || !row) return;
@@ -172,6 +168,7 @@ export class Library {
             for (const node of parent.children) {
                 node.depth = depth;
                 if (!this.query || node.title.toLowerCase().includes(this.query)
+                    || this.comments.get(node.key)?.toLowerCase().includes(this.query)
                     || (!node.children && this.lookup(node.key)?.keywords.includes(this.query))) this.results.push(node);
                 if (node.children && (this.searching || (this.editing ? this.expanded.has(node.key) : node.state !== '+'))) visit(node, depth+1);
             }
@@ -322,6 +319,8 @@ export class Library {
                 formula.addEventListener('pointerenter',interactive,{once:true});
                 formula.addEventListener('touchstart',interactive,{once:true,passive:true});
             }
+            const comment = this.comments.get(node.key);
+            if (comment) row.append(element('div', 'theorem-comment', comment));
             row.append(identity, formula);
         }
         if (this.editing && this.searching) {
@@ -351,6 +350,7 @@ export class Library {
         byId('cut-rules').disabled = !any;
         byId('move').disabled = !any || !byId('destination').value;
         this.configureRename(byId('rename-item'), single);
+        byId('annotate-item').disabled = !single || Boolean(single.children);
         byId('delete-rules').disabled = !any;
         byId('delete-rules').textContent = any && [...this.selected].every(key => this.tree.nodes.get(key)?.children) ? '解散文件夹' : '删除所选';
         byId('locate-item').disabled = !single || (!this.searching && single.parent === this.current);
@@ -429,7 +429,7 @@ export class Library {
     // library state. The command bar restores the actual rules and shelf.
     commandCheckpoint() {
         const state = {
-            favorites:new Set(this.favorites), selected:new Set(this.selected),
+            favorites:new Set(this.favorites), comments:new Map(this.comments), selected:new Set(this.selected),
             clipboard:this.clipboard && new Set(this.clipboard), index:new Map(this.index),
             focused:this.focused, anchor:this.anchor, directory:this.directory
         };
@@ -463,6 +463,17 @@ export class Library {
         const reason = this.renameError(node);
         button.disabled = Boolean(reason);
         button.title = reason || '重命名（F2）';
+    }
+    annotate(node = this.selected.size === 1 ? this.tree.nodes.get([...this.selected][0]) : null) {
+        if (!node || node.children) return;
+        const current = this.comments.get(node.key) ?? '';
+        const next = editAnnotation(current);
+        if (next === null || next === current) return;
+        if (next) this.comments.set(node.key, next);
+        else this.comments.delete(node.key);
+        this.viewport.heights.delete(node.key);
+        this.render();
+        this.notify();
     }
     rename(node = this.selected.size === 1 ? this.tree.nodes.get([...this.selected][0]) : null) {
         if (!node) return;
@@ -506,6 +517,10 @@ export class Library {
             for (const [i,view] of views.entries()) view.item=viewNames[i];
             for (const [item,key] of shelfChanges) {
                 if (this.favorites.delete(item.key)) this.favorites.add(key);
+                if (this.comments.has(item.key)) {
+                    this.comments.set(key, this.comments.get(item.key));
+                    this.comments.delete(item.key);
+                }
                 if (this.selected.delete(item.key)) this.selected.add(key);
                 if (this.focused===item.key) this.focused=key;
                 if (this.anchor===item.key) this.anchor=key;
@@ -544,8 +559,9 @@ export class Library {
         if (!node || this.dragKeys) return false;
         const keys = this.editing && this.selected.has(key) ? new Set(this.selected) : new Set([key]);
         const menu = this.contextMenu;
-        const [rename, remove] = menu.children;
+        const [rename, annotate, remove] = menu.children;
         this.configureRename(rename,node);
+        annotate.hidden = Boolean(node.children);
         const folders = [...keys].filter(key => this.tree.nodes.get(key).children).length;
         remove.textContent = !folders ? (keys.size === 1 ? '删除规则' : '删除所选规则')
             : folders === keys.size ? (folders === 1 ? '解散文件夹' : '解散所选文件夹') : '删除规则及解散文件夹';
@@ -553,14 +569,15 @@ export class Library {
             menu.hidePopover();
             this.rename(this.tree.nodes.get(key));
         };
+        annotate.onclick = () => {
+            menu.hidePopover();
+            this.annotate(this.tree.nodes.get(key));
+        };
         remove.onclick = () => {
             menu.hidePopover();
             this.deleteSelection(new Set([...keys].filter(key => this.tree.nodes.has(key))));
         };
-        if (!menu.matches(':popover-open')) menu.showPopover();
-        menu.style.left = Math.max(0, Math.min(x, innerWidth-menu.offsetWidth))+'px';
-        menu.style.top = Math.max(0, Math.min(y, innerHeight-menu.offsetHeight))+'px';
-        (rename.disabled ? menu : rename).focus({preventScroll:true});
+        openContextMenu(menu, x, y);
         return true;
     }
     deleteItems(keys) {
@@ -651,6 +668,7 @@ export class Library {
             const node = tree.nodes.get(key);
             if (node) tree.remove(node);
             this.favorites.delete(key);
+            this.comments.delete(key);
             this.clipboard?.delete(key);
             this.index.delete(key);
         }

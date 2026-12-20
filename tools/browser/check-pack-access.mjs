@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {readFile} from 'node:fs/promises';
+import {guide} from '../fixtures/continuous-guide.mjs';
 import {theoremPacks} from '../../guided/course/pack-access.mjs';
 import {sections,lessonFor} from '../../guided/content/logic/fs.mjs';
 import {sections as types,lessonFor as lessonType} from '../../guided/content/types/tt.mjs';
@@ -52,23 +53,36 @@ try{
     const card=page.locator('#pack-content .pack-card');
     for(const pack of theoremPacks){
         const q=[...library.byId.values()].find(q=>q.sourceLine===pack.line);
+        const homeLine=({'.prop':208,'.1st':385})[pack.id]??pack.line;
+        const home=[...library.byId.values()].find(q=>q.sourceLine===homeLine);
         const offer=page.locator('#page .pack-offer[data-pack="'+pack.id+'"]');
         const open=()=>offer.locator('.pack-name').click();
         await editor.locator('#find').fill(pack.title,{timeout:120000});
-        const entry=editor.locator('#index a[href="#q-'+pack.line+'"]');
+        const origin=guide.route.steps.find(s=>s.grants.includes(pack.id)||s.purchases.some(g=>g.grants.includes(pack.id)));
+        const entry=editor.locator('#index a');
+        assert.equal(await entry.count(),1,'搜索定理包只定位到攻略中首次取得的地方');
+        assert.equal(await entry.getAttribute('href'),'#q-'+origin.sourceLine);
         await entry.click({timeout:120000});
-        await editor.locator('#solution h1').filter({hasText:q.title}).waitFor();
-        assert((await editor.locator('.pack-note').innerText()).includes(pack.title));
-        await start(q,false,5000);
+        await editor.locator('#solution h1').filter({hasText:origin.question.title}).waitFor();
+        assert.equal(await editor.locator('.route-events').getByText(pack.title,{exact:true}).count(),1);
+        await start(home,false,5000);
         const anchor=await offer.evaluate(el=>el.previousElementSibling.dataset.questionId);
         const first=library.byId.get(anchor);
-        assert(first&&pack.lines.includes(first.sourceLine),'包卡应跟在本节首个关联题之后');
+        assert(first&&[...pack.lines,...pack.shortcut?.near||[]].includes(first.sourceLine),'包卡应跟在本节首个关联题之后');
         assert.equal(await offer.locator('.condition-label').textContent(),'解锁条件');
         const summary=await offer.locator('.unlock-items').textContent();
         assert(summary.includes(pack.rules.length+' 条'+(pack.id==='.zfc'?'简写':'定理')));
         assert(await offer.locator('.pack-source, .proof-link').filter({hasText:q.title}).count());
         assert.equal(await offer.locator('.pack-status').innerText(),pack.id==='.prop'?'可购买':'未解锁');
-        if(pack.route)assert.equal(await offer.locator('.gate-exercises .proof-choices').count(),pack.route.requirements.length);
+        if(pack.route){
+            const exercises=offer.locator('.gate-exercises');
+            assert.equal(await exercises.locator('.proof-choices').count(),pack.id==='.1st'?5:6);
+            assert.equal(await exercises.locator('.proof-path').count(),pack.id==='.1st'?2:0);
+            for(const line of pack.lines){
+                const source=[...library.byId.values()].find(item=>item.sourceLine===line);
+                assert(await exercises.locator('button.proof-link span:first-child').filter({hasText:source.title}).count(),source.title);
+            }
+        }
         assert((await offer.locator('.condition-body').textContent()).includes(pack.id==='.prop'?'101 µg':'5 mg'));
         await open();
         assert((await card.locator('.condition-body').innerText()).includes(q.title));
@@ -94,12 +108,14 @@ try{
         await close('search-dialog');
         if(pack.lines.length>1){
             const alt=[...library.byId.values()].find(q=>q.sourceLine===pack.lines[1]);
-            await start(q,false,5000);await open();
+            await start(home,false,5000);await open();
             assert((await card.textContent()).includes(alt.title));
             await close('pack-sheet');
         }
         if(!pack.fee){
-            await start(q,true,0);await open();
+            await start(q,true,0);
+            assert.equal(await offer.count(),0,'其他参与解锁的小节保留题面入口，不再插入相同的包卡');
+            await page.locator('#target .pack-name').filter({hasText:pack.title}).click();
             assert.equal(await card.getByRole('button',{name:'从已通过的练习取得'}).count(),0,'只过一题不可领整包');
             assert(await card.locator('button.primary').isDisabled());
             await close('pack-sheet');

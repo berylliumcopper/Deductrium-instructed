@@ -26,6 +26,8 @@ input[type=text],input[type=search],.inhabitat input:not([type]),#tactic-input{b
 .rule-context-menu{inset:auto;margin:0;min-width:8rem;padding:4px;border:1px solid var(--line);border-radius:6px;background:var(--paper,#fafcf9);color:var(--ink);box-shadow:0 4px 18px #0003}
 .rule-context-menu:popover-open{display:grid;gap:2px}
 .rule-context-menu button{text-align:left}
+.theorem-comment{display:block;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--blue,#43617b);font:13px/1.5 "Segoe UI","Microsoft YaHei",system-ui,sans-serif}
+.rule-row>.theorem-comment{flex:0 0 100%;padding-inline:4px}
 .rule-row{display:flex;flex-wrap:wrap;align-items:baseline;min-height:30px;gap:1px 4px;border-bottom:1px solid #e8ece8;padding:3px 0}
 .rule-row:nth-child(even){background:#f8faf8}
 .rule-name,.folder{border:0;background:transparent;padding:1px 4px;color:#275f49}
@@ -103,7 +105,7 @@ body{padding:0}
 #rule-path button[aria-current]{font-weight:650}
 .path-divider{color:#829389}
 .library-summary{grid-column:2;display:flex;align-items:center;gap:6px;margin:2px 0;white-space:nowrap}
-#rename-item{font-size:12px;padding:2px 6px}
+#rename-item,#annotate-item{font-size:12px;padding:2px 6px}
 #selection-count{color:#296343}
 #rule-status:not(:empty){grid-column:1/-1;font:12px/1.5 system-ui;color:#31563f;margin:2px 0;max-height:3em;overflow:auto;overflow-wrap:anywhere}
 .rule-empty{margin:0;padding:8px 2px;color:#637569;font:13px/1.5 system-ui}

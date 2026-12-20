@@ -50,6 +50,56 @@ try {
     const check=()=>rpc('check',{id:'ttrue'});
     const feedback=i=>row(i).locator('.tt-row-feedback').textContent();
 
+    // Notes follow a proof row, including two rows with the same expression.
+    const note=i=>row(i).locator('.theorem-comment');
+    const menu=loc('.rule-context-menu:popover-open');
+    const context=async i=>row(i).locator('.inhabitat-div').click({button:'right'});
+    const dialog=async(button,next,expected)=>{
+        const handled=page.waitForEvent('dialog').then(async d=>{
+            const previous=d.defaultValue();
+            await (next===null?d.dismiss():d.accept(next));
+            if(expected!==undefined)assert.equal(previous,expected);
+        });
+        await button.click();
+        await handled;
+    };
+    await reset(['foo:=true','foo:True','foo:True']);
+    const annotate=menu.getByRole('button',{name:'注释'});
+    const remove=menu.getByRole('button',{name:'删除'});
+    const text='第二次检查 <foo>';
+    await context(2);await dialog(annotate,text,'');
+    await context(2);await dialog(annotate,null,text);
+    assert.equal(await note(2).textContent(),text);
+    assert(await row(2).evaluate(el=>el.querySelector('.theorem-comment').getBoundingClientRect().bottom<=el.querySelector('.inhabitat-div').getBoundingClientRect().top));
+    await edit(0,'foo:=False');
+    assert.doesNotMatch(await feedback(2),/已检查/);
+    await edit(0,'foo:=true');
+    assert.match(await feedback(2),/已检查/);
+    await rpc('restore',{state:await rpc('snapshot')});await settle();
+    assert.equal(await note(2).textContent(),text);
+    await rpc('import',{code:await rpc('export')});
+    await rpc('select',{id:'ttrue'});await settle();
+    assert.equal(await note(1).count(),0);
+    assert.equal(await note(2).textContent(),text);
+    const manager=loc('dialog.type-folders');
+    await frame.getByRole('button',{name:'整理证明'}).click();
+    const file=manager.locator('[role=option]').nth(2);
+    const editNote=manager.getByRole('button',{name:'注释',exact:true});
+    assert(await editNote.isDisabled());
+    await file.click();
+    await dialog(editNote,'  ',text);
+    assert.equal(await file.locator('.theorem-comment').count(),0);
+    await dialog(editNote,'跟随最后一行','');
+    await manager.getByRole('button',{name:'关闭',exact:true}).click();
+    await context(1);await dialog(remove,null);
+    assert.equal(await rows.count(),3);
+    await context(1);await dialog(remove,undefined);await settle();
+    assert.equal(await rows.count(),2);
+    assert.equal(await note(1).textContent(),'跟随最后一行');
+    assert.deepEqual(JSON.parse((await rpc('snapshot')).current.tt),['foo:=true','foo:True']);
+    assert(await check());
+    console.log('PASS: type row annotations, recheck, identical terms, both save formats and deletion');
+
     // Both a previously blocked definition and a previously valid reference must change.
     for(const [tail,passed] of [['foo:=true',true],['foo:True',false]]){
         await reset(['foo:=true',tail]);
