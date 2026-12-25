@@ -25,7 +25,68 @@ function binaryTable(title,labels,captions,rows){
   return [title,labels,captions,i=>rows.map((row,j)=>label(74,31+j*33,row[0])+
     row[1].split('').map((b,k)=>box(125+k*53,10+j*33,45,29,b,i===j)).join('')).join('')];
 }
+const blueEdge='var(--blue,#245ca0)',redEdge='var(--danger,#bc3830)';
+function branch(x,y,u,v,blue){
+  return '<line x1="'+x+'" y1="'+y+'" x2="'+u+'" y2="'+v+'" stroke="'+(blue?blueEdge:redEdge)+'" stroke-width="5" stroke-linecap="round"/>';
+}
+function colouredPair(x,flipped){
+  return line(x-27,104,x+42,104)+branch(x,104,x,71,!flipped)+branch(x,71,x,38,flipped)+
+    label(x+22,92,flipped?'红':'蓝')+label(x+22,59,flipped?'蓝':'红');
+}
+function redLeaves(x,count){
+  return branch(x,101,x,65,true)+branch(x,65,x+23,37,false)+
+    (count===2?branch(x,65,x-23,37,false):'');
+}
+function oneMoveBoard(x,name){
+  const doors={X:[59],Y:[39,79],Z:[22,59,96]}[name];
+  return doors.map(y=>line(x+25,59,x+81,y)+line(x+81,y,x+145,59)+box(x+66,y-13,30,26,'门')).join('')+
+    node(x+25,59,name,17)+box(x+119,42,52,34,'终点');
+}
 const configs = {
+  gameDoors:['两扇门通向同一间屋子',['走 0b','走 1b'],[
+    '走法用 Bool 编号。选 0b 穿过上门，就到没有出口的终点。',
+    '改选 1b，经过另一扇门，去处仍是同一个终点。走法有两种，余局只有一种。'
+  ],i=>[0,1].map(j=>{
+    const y=j?89:30,c=j===i?amber:muted;
+    return line(83,59,156,y,c)+line(224,y,297,59,c)+box(156,y-17,68,34,j+'b',j===i);
+  }).join('')+box(9,40,74,38,'起点')+box(297,40,74,38,'终点')],
+  gameRelay:['三盘棋，每次只摆两盘',['摆 X 和 Y','摆 Y 和 Z','摆 X 和 Z'],[
+    'X 有一扇门，Y 有两扇门，每扇都直通终点。先手只能走完其中一盘，后手走完另一盘就赢了。所以 X ≈ Y。',
+    '重新开局，这次摆 Y 和 Z。Z 多了一扇门，走进去仍然只需一步。两盘合玩还是后手赢，所以 Y ≈ Z。',
+    '再开一局，只摆 X 和 Z。这里也有 X ≈ Z。若三盘棋都换成更深的游戏树，知道前两场的后手胜法，还能保证这一场也有吗？'
+  ],i=>oneMoveBoard(0,['X','Y','X'][i])+label(190,65,'⊕',21)+oneMoveBoard(200,['Y','Z','Z'][i])],
+  gameCut:['同一条链的两种砍法',['蓝砍底边','红砍顶边'],[
+    '蓝方砍最下方的蓝边。红边失去了地面支撑，两条边都消失。',
+    '红方砍最上方的红边。蓝边仍接在地面上，留在原处。'
+  ],i=>{
+    const y=i?37:76;
+    return line(25,97,145,97)+line(244,97,364,97)+branch(87,97,87,56,true)+branch(87,56,87,16,false)+
+      label(54,42,'红')+label(54,82,'蓝')+line(77,y-6,97,y+6,ink)+line(77,y+6,97,y-6,ink)+
+      label(185,48,i?'红砍':'蓝砍')+label(185,77,'→',27)+
+      (i?branch(303,97,303,56,true)+label(273,82,'蓝'):label(303,68,'空局'));
+  }],
+  gameShift:['换边以后，树干归谁砍？',['看左边的 z','把 z 移到右边','摆出比较用的棋盘'],[
+    '先看 x+z ≥ y。取一棵蓝干红顶的树作 z。它在比较号左边，蓝方能砍树干。',
+    '把 z 移到右边，写成 −z。树的形状没变，树干变红，顶边变蓝。现在看到的是比较式，右边还没有按对局规则换色。',
+    '比较 x 和 y+(−z) 时，要把右边整盘换色再合玩。y 变成 −y，−z 的红干又变回蓝干。蓝方现在能砍 z 的哪条边？'
+  ],i=>label(190,20,['x + z ≥ y','x ≥ y + (−z)','x − (y + (−z))'][i],18)+
+    box(38,52,60,40,'x')+(i===0?
+      label(120,79,'+',21)+colouredPair(159,false)+label(236,79,'≥',21)+box(269,52,60,40,'y'):
+      label(128,79,i===1?'≥':'+',21)+box(158,52,60,40,i===1?'y':'−y')+label(247,79,'+',21)+colouredPair(296,i===1))],
+  gameLeaves:['一棵树和两棵树怎样比？',['看原局','红剪一片叶','改让蓝砍树干'],[
+    '一根蓝干托着一片红叶，记作 S₁。右边两棵树各有两片红叶，记作 S₂ + S₂。先只看右边，两棵树都接在地面上。',
+    '红方剪去右边第一棵树的一片叶子。它变成了 S₁，旁边还有一棵完整的 S₂。左边那棵 S₁ 留作对照。',
+    '从原局重新开始。蓝方砍掉右边第一棵树的树干，两片红叶一起掉落。右边只剩一棵 S₂。为什么这一刀没有让另一棵树也消失？'
+  ],i=>label(79,20,'S₁',18)+label(278,20,['S₂ + S₂','S₁ + S₂','只剩 S₂'][i],18)+
+    line(164,8,164,110,muted,'5 4')+line(15,101,143,101)+line(181,101,367,101)+
+    redLeaves(72,1)+(i===2?'':redLeaves(229,i===1?1:2)+label(277,81,'+',20))+redLeaves(321,2)],
+  gameChain:['从地面往上读一条链',['读第一个标记','再读一个','读到链尾'],[
+    '编号从 0 开始。第一个标记是蓝，蓝边直接接地。',
+    '第二个标记是红。把红边接在第一条边的上端。',
+    '第三格已经是“停”。即使第四格写着蓝，也不会再长出一条边。'
+  ],i=>['蓝','红','停','蓝'].map((v,j)=>label(45+55*j,38,String(j))+box(23+55*j,49,44,36,v,i===j)).join('')+
+    line(247,101,368,101)+branch(306,101,306,61,true)+label(343,86,'蓝')+
+    (i>=1?branch(306,61,306,22,false)+label(343,47,'红'):'')+(i===2?label(306,15,'停',13):'')],
   contrapositive:compare('两次否定与箭头方向',['看前提','看结论'],['¬P → ¬Q','Q → P'],
     ['先读出两个否定分别作用于哪一整段公式。','去掉两端的否定后，Q 成为前件，P 成为后件。']),
   equivalent:compare('互推需要两个方向',['正向','反向'],['P → Q','Q → P'],

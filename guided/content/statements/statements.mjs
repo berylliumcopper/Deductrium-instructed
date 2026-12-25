@@ -89,5 +89,5 @@ const definitionStatements = {
 
 const layouts = {...formalStatementLayouts,...earlyTypeStatementLayouts,...lateTypeStatementLayouts,...definitionStatements};
 export function questionStatement(q) {
-    return layouts[q.sourceLine]?.map(line=>line.trim()).join('\n') ?? q.statement ?? q.target;
+    return (layouts[q.sourceLine]??q.targetLines)?.map(line=>line.trim()).join('\n') ?? q.statement ?? q.target;
 }

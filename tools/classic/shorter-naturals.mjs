@@ -206,19 +206,8 @@ export function shortenNaturals(line, parts, source) {
         if (line===780) commonMultiple(sheet,parts);
         adjacent(sheet,source,line===780);
         if (line===780) {
-            reflexive(sheet,true);
-            // Keep all original paragraph anchors in the 556-row argument.
-            const last=parts.at(-1);
-            const commands=primeFactorInputs(last.commands);
-            sheet('先找素因子，再证明它不小于指定的数',
-                '对上界 i 归纳，同时处理所有不超过 i 且异于 0、1 的自然数。合数的真因子落在旧范围内。取得素因子定理后，把它用在非零公倍数 M 的后继上。若这个素因子不超过给定的 a，它就会同时整除 M 和 M+1。',d=>{
-                for(const row of commands)d(...row.split(' ').slice(1));
-            });
-            const result=finish();
-            const proof=result.at(-1);
-            if(proof.results.some((value,i)=>value!==last.results[i]))throw Error('素因子证明的行号或公式发生变化');
-            proof.groups=last.groups;
-            return result;
+            reflexive(sheet);
+            primeFactors(sheet);
         }
         return finish();
     }
@@ -233,35 +222,6 @@ export function shortenNaturals(line, parts, source) {
     if (line===721 || line===722) return multiply(line,parts);
     if ([707,709,710,711,712,713,717,719,720,728,729,730,732,715].includes(line)) return early(line,parts);
     return parts;
-}
-
-// The long induction carries these hypotheses through many nested cases.
-// Match whole argument tokens by their legacy parse, so an arithmetic term
-// or a proposition number can never be mistaken for part of a hypothesis.
-function primeFactorInputs(rows) {
-    const spellings=new Map();
-    function prefer(input) {
-        const key=tight(parser.parse(input));
-        if(input.length<key.length)spellings.set(key,input);
-    }
-    const factorOf=(p,n)=>p+'@N&~('+p+'=0)&~('+p+'=1)&Prime('+p+')&'+p+'/|'+n;
-    for(const k of ['i','k'])prefer('Vm:(m@N&m<='+k+'&~(m=0)&~(m=1)>Ep:('+factorOf('p','m')+'))');
-    for(const bound of ['0','S(i)']) {
-        prefer('num@N&num<='+bound+'&~(num=0)&~(num=1)');
-        prefer('diff@N&num+diff='+bound);
-    }
-    for(const n of ['factor','multiple+1'])prefer(factorOf('prime',n));
-    for(const arg of [
-        'factor@N&~(factor=1)&~(factor=num)&Ey:(y@N&factor*y=num)',
-        'quotient@N&factor*quotient=num','quotient=S(prec)&prec@N',
-        'diff=S(prev)&prev@N','diff@N&factor+diff=S(i)','qd@N&prime*qd=factor',
-        'multiple@N&(~(multiple=0)&Vz:(z@N&~(z=0)&z<=a>z/|multiple))',
-        'Ex:(x@N&~(x=1)&~(x=num)&Ey:(y@N&x*y=num))','Ep:('+factorOf('p','num')+')'
-    ])prefer(arg);
-    return rows.map(row=>{
-        const [cmd,name,...args]=row.split(' ');
-        return [cmd,name.replace('book780L50','book779L2'),...args.map(t=>spellings.get(t)??t)].join(' ');
-    });
 }
 
 // The route buys natop at 761, but kit+* only at 735, after both proofs.
@@ -571,9 +531,51 @@ function monotoneProduct(sheet) {
         'hyp a@N; hyp b@N; hyp c@N; hyp a<=b; <a6 0 p; <a6 1 p; <a6 2 p; v>book751L1 4 5 6; d<=; <a4 8 a; <a4 9 b; mp 10 0; mp 11 1; <<.<>1 12 3; .Ecn 13 p; :.Emp,.Ee 7 14; m book751L2');
 }
 
-function reflexive(sheet,record) {
+function reflexive(sheet) {
     const program='vd+1 x x; d<=; v<a4 1 x; v:#:.i,cmp 2; vapn1 x; v:<a1,c.& 4 0; vc<.Eirp 5 z 0; vc<<.<>2 3 6; <a4 7 $x';
-    sheet('取零作差','由 x+0=x 直接引入差的存在命题，倒用 ≤ 的定义。',program+(record?'; m book780L48':''));
+    sheet('取零作差','由 x+0=x 直接引入差的存在命题，倒用 ≤ 的定义。留下这条规则，找素因子时可用它判断一个数落在以自身为上界的区间内。',program+'; m book739Le');
+}
+
+function translateOrder(sheet, cancel) {
+    sheet('交换后两个加数','把 (a+c)+z 中的 c 和 z 对调。这样既能把差 z 送到 a 旁边，也能让公共加数 c 留在等号两侧的末尾。',
+        'hyp a@N; hyp c@N; hyp z@N; <<<.+a 0 1 2; <<.+s 1 2; <<a8 4 3 0; <<<.+a 0 2 1; .=s 6; .=t 5 7; m bookNatSwapTail');
+    if(cancel){
+        sheet('消去共同加数','已知 (a+c)+z=b+c。用交换后两项的引理把左边写成 (a+z)+c，两边消去 c。原来的差 z 仍可用。',
+            'hyp a@N; hyp b@N; hyp c@N; hyp z@N&((a+c)+z=b+c); .&1 3; .&2 3; bookNatSwapTail 0 2 4; <<a8 6 5 1; <<.+@N 0 4; <<<<.+e 8 1 2 7; .& 4 9; m book747L1');
+    }else{
+        sheet('同加 c 后仍取原来的差','把 (a+c)+z 写成 (a+z)+c。代入已知的 a+z=b，便有 (a+c)+z=b+c。',
+            'hyp a@N; hyp b@N; hyp c@N; hyp z@N&(a+z=b); .&1 3; .&2 3; bookNatSwapTail 0 2 4; <<a8 5 6 0; .& 4 7; m book745L1');
+    }
+    sheet('把差的等式写回次序',cancel?'从 a+c≤b+c 取差，消去 c 后用同一个差证明 a≤b。':'从 a≤b 取差。对每个这样的差，上表都给出了同加 c 以后的等式。',d=>{
+        const a=d('hyp','a@N'), b=d('hyp','b@N'), c=d('hyp','c@N');
+        const h=d('hyp',cancel?'(a+c)<=(b+c)':'a<=b');
+        const law=d('d<=');
+        const original=()=>d('mp',d('mp',d('<a4',d('<a4',law,'a'),'b'),a),b);
+        const shifted=()=>{
+            const rule=d('<a4',d('<a4',law,'a+c'),'b+c');
+            return d('mp',d('mp',rule,d('<<.+@N',a,c)),d('<<.+@N',b,c));
+        };
+        const gap=open(d,cancel?shifted():original(),h);
+        const forward=d(cancel?'v>book747L1':'v>book745L1',...lift(d,'z',a,b,c));
+        const witness=d('.Emp',forward,gap);
+        close(d,cancel?original():shifted(),witness);
+        d('m',cancel?'book747L2':'book745L2');
+    },[
+        [0,'展开题设的不等式','用 d<= 取得差 z。代入带加号的项时，先用加法封闭性说明两边仍是自然数。'],
+        [cancel?12:10,'沿用 z 作见证','把上一表对 z 概括，用 .Emp 保留存在量词。新等式两边正好是目标中的两个数，倒用 d<= 即得所需的不等式。']
+    ]);
+}
+
+function productBound(sheet) {
+    sheet('乘后继不减小','将 a×S(b) 写为 a×b+a。交换加数，便可以用 a×b 作差。',
+        `hyp a@N&b@N; .&1 0; .&2 0; <<d*2 1 2; <<.*@N 1 2; <<.+s 4 1; <<a8 5 3 0; .=s 6
+        .& 4 7; <.Eirp 8 z a*b; ${successor} 2; <<.*@N 1 10
+        d<=; <a4 12 a; <a4 13 a*S(b); mp 14 1; mp 15 11; <<.<>2 16 9; m book749L1`,[
+            [0,'算出两数的差','用递推式写出 a×S(b)=a×b+a。交换加数，使 a 出现在和的开头。'],
+            [8,'代入次序定义','乘法封闭性给出 a×b 和 a×S(b) 属于 N，差的见证取 a×b。']
+        ]);
+    sheet('对任意两个自然数录下下界','先换掉临时变量，再把题面中的两个参数代入。',
+        'vvvv>book749L1 #a# #b a b; vv<a4 0 #a#; vv<a4 1 #b; <a4 2 $x; <a4 3 $y; m book749L2');
 }
 
 function order(line,parts,source) {
@@ -582,11 +584,18 @@ function order(line,parts,source) {
         743:['不等式的传递性','把 a 到 b、b 到 c 的差 p 和 q 相加，得到 a 到 c 的差。'],
         745:['两边同加一个数','若 a+z=b，利用结合律和交换律把 (a+c)+z 化成 b+c。差仍是 z。'],
         747:['消去共同加数','把 (a+c)+z=b+c 改成 (a+z)+c=b+c，再消去 c。'],
-        749:['乘后继不减小','展开 a×S(b)，用 a×b 作差，因为 a+a×b=a×S(b)。'],
         751:['两边同乘一个数','把差乘以 c 就得到两积的差。即使 c 为零也成立。'],
         753:['消去共同的正因子','先比较两个原数。若顺序相反，两积就互相不超过对方，只能相等。']
     };
-    if (line===739) reflexive(sheet,false);
+    if (line===749) {
+        productBound(sheet);
+        sheet('提交乘积下界','把刚录下的规则用在题目指定的两个参数上。','book749L2 $x $y');
+        return finish();
+    }
+    if (line===739) {
+        reflexive(sheet);
+        sheet('任意自然数都不超过自己','将自反性用在题面指定的项上。','book739Le $x');
+    }
     else if (line===741) {
         antisymmetric(sheet);
         sheet('合并四个前提','依次把 x、y 属于 N 和两条不等式合并，得到题面中的合取。','book581L12 $x $y; .&m2 0; .&m2 1; .&m2 2; m book741L10');
@@ -595,10 +604,7 @@ function order(line,parts,source) {
         const [title,why] = labels[line];
         if (line===753) cancelProduct(sheet,source[598]);
         else if (line===751) monotoneProduct(sheet);
-        else if (line===749) sheet(title,why,reuse(parts[0]),[
-            ['算出两数的差','用递推式写出 a×S(b)=a×b+a。交换加数，使 a 出现在和的开头。'],
-            ['代入次序定义','乘法封闭性给出 a×b 和 a×S(b) 属于 N，差的见证取 a×b。']
-        ]);
+        else if (line===745 || line===747) translateOrder(sheet,line===747);
         else {
             sheet(title,why,reuse(parts[0]),[
                 ['取出差的等式',why],
@@ -611,15 +617,13 @@ function order(line,parts,source) {
             if(line===743) sheet('消去第一个差','对 a≤b 给出的每个差 p，上一表都能从 b≤c 推出 a≤c。',reuse(parts[2]));
         }
         const end = parts.length-2;
-        if(line!==749) {
-            const count = line===743?4:3;
-            const macro = line===743?'book743L3':line===753?'book753L17':'book'+line+'L2';
-            sheet('合并自然数条件和不等式','按题面中的顺序合并前提，保留刚得到的不等式。',d=>{
-                let h=d('>>>>'+macro);
-                for(let i=0;i<count;i++) h=d('.&m2',h);
-                d('m',parts[end-1].commands.at(-1).slice(2));
-            });
-        }
+        const count = line===743?4:3;
+        const macro = line===743?'book743L3':line===753?'book753L17':'book'+line+'L2';
+        sheet('合并自然数条件和不等式','按题面中的顺序合并前提，保留刚得到的不等式。',d=>{
+            let h=d('>>>>'+macro);
+            for(let i=0;i<count;i++) h=d('.&m2',h);
+            d('m',parts[end-1].commands.at(-1).slice(2));
+        });
         sheet('将变量换成任意项','先换掉临时的变量名，再逐个代入题目指定的参数。',line===753 ?
             'vvvbook753L19 a b c; .Vcn 0 #a; v.Vcn 1 #b; vv<a4 2 $z; v<a4 3 $y; <a4 4 $x; m book753L20' : reuse(parts[end]));
         sheet(title,why,reuse(parts.at(-1)));
@@ -644,13 +648,18 @@ function cancelProduct(sheet, earlier) {
         'hyp a@N; hyp b@N; hyp c@N; hyp a*S(c)<=b*S(c); <<book598L7 0 1; .i a<=b; >bookNatReverse 0 1 2 3; :.|m,mp 5 6 4; m book753L17');
 }
 
+function zeroBound(sheet) {
+    sheet('和为零时取出第一项','若 a+z=0，两个加数都得是零，特别是 a=0。',
+        'hyp a@N; hyp (z@N)&(a+z=0); .&1 1; .&2 1; <<<.+=0 0 2 3; .&1 4; m bookNatZero');
+    sheet('不超过零的自然数只能是零','从 a≤0 得到自然数 z 使 a+z=0。上表的结论只涉及 a，消去 z 就得到 a=0。',
+        'hyp a@N; hyp a<=0; d<=; <a4 2 a; <a4 3 0; mp 4 0; apn1; mp 5 6; <<.<>1 7 1; <a6 0 z; v>bookNatZero 9; :.Emp,.Ee 10 8; m bookNatLeZero');
+}
+
 function commonMultiple(sheet,parts) {
     const at = n=>parts[n-1];
-    sheet('零以内没有正因子','若 a+z=0，两项都得是零，特别是 a=0。',
-        'hyp a@N; hyp (z@N)&(a+z=0); .&1 1; .&2 1; <<<.+=0 0 2 3; .&1 4; m bookNatZero');
-    sheet('上界为零时取公倍数一','从 a≤0 取出差，得到 a=0，与 a≠0 矛盾。因此归纳起点可以取 1。',
-        `hyp (a@N&~a=0)&a<=0; .&1 0; .&1 1; .&2 1; .&2 0; d<=; <a4 5 a; <a4 6 0; mp 7 2; apn1; mp 8 9
-        <<.<>1 10 4; <a6 2 z; v>bookNatZero 12; :.Emp,.Ee 13 11; .m 14 3 a/|1; m bookNatBase`);
+    zeroBound(sheet);
+    sheet('上界为零时取公倍数一','由 a≤0 得到 a=0，与 a≠0 矛盾。这个范围里没有需要检验的正因子，因此归纳起点可以取 1。',
+        'hyp (a@N&~a=0)&a<=0; .&1 0; .&1 1; .&2 1; .&2 0; bookNatLeZero 2 4; .m 5 3 a/|1; m bookNatBase');
     sheet('把商乘以新因子','若 a×z=b，则 a×(z×c)=b×c。用 z×c 作新的商。',reuse(at(10)),[
         ['用结合律合并因子','将 b 换成 a×z，得到商 z×c。'],
         ['验证整除','核对 b×c 和 z×c 都属于 N，再把等式代入整除的定义。']
@@ -728,23 +737,26 @@ function finishCommon(sheet) {
 function adjacent(sheet,source,record) {
     comparison(sheet,source[598][5],source[598][6]);
     sheet('比较相邻倍数的两个商','沿用先前的自然数可比性，保留公倍数与素因子两题共用的记号。','book598L7 $x $y; m book779L2');
-    sheet('若积为一，正因子也只能是一','写 a=S(h)、q=S(t)。积为一就有 a×t+S(h)=S(0)，消去后继可得 a×t+h=0，于是 h=0。',
-        `hyp a@N; hyp a*q=1; hyp (a=S(h))&(h@N); hyp (q=S(t))&(t@N)
-        .&1 2; .&2 2; .&1 3; .&2 3; <<a8 6 1 0; <<d*2 0 7; <<a8 9 8 0; <<a8 4 10 2
-        <<.*@N 0 7; <<d+2 12 5; <<a8 13 11 0; :d1,<<a8 14 0; <.=Se 15; <<<.+=0 12 5 16; .&2 17; <<a8 18 4 0; ::d1,.=s,<<a8 19 0; m bookNatUnitFactor`,[
-            ['把商写成后继','在乘法递推式中取商 S(t)，只将末尾的 a 写成 S(h)。'],
-            ['消去一次后继','利用 S(0)=1 先得到 a×t+h=0，再由 h=0 认出 a=1。']
+    if(!record){
+        endpoint(sheet);
+        zeroBound(sheet);
+    }
+    productBound(sheet);
+    sheet('把商写成后继','若 y=S(t)，由 c≤c×S(t) 可得 c≤c×y。',
+        'hyp c@N; hyp y=S(t)&t@N; .&1 1; .&2 1; .& 0 3; <book749L2 4; :.=s,<<a8 2 5 0; m bookNatPositiveQuotient');
+    sheet('非零乘积不小于因子','若 y=0，就有 c×y=c×0=0。排除了 y=0，就能取 y 的前驱 t，再用上一表。',
+        `hyp c@N; hyp y@N; hyp ~(c*y=0); <d*1 0; :.=s,<<a8 3 2 -1; >:a7,.=r* y 0 c; <<.a30 5 4
+        .pred; <a4 7 y; mp 8 1; mp 9 6; .Ecn 10 t; <a6 0 t; v>bookNatPositiveQuotient 12; :.Emp,.Ee 13 11; m bookNatProductBound`);
+    sheet('让因子和商都能换元','将 c、y 概括后换成参数。接下来要用它比较 a 和 a×q，寻找素因子时还要比较真因子与原数。',
+        'vv>>>bookNatProductBound c y; .Vcn 0 #c; v<a4 1 $y; <a4 2 $c; m bookNatPositiveProduct');
+    sheet('积为一时确定正因子','若 a×q=1，就有 a≤1。a 非零，因而不能满足 a≤0。在零的后继以内只剩端点一。',
+        `hyp a@N; hyp ~a=0; hyp q@N; hyp a*q=1; :apn3,<a4 0; ::d1,.=s,<<a8 4 0; :.=s,<<a8 3 5 1
+        <<<bookNatPositiveProduct 0 2 6; <<a8 3 7 0; :d1,<<a8 8 0; >bookNatLeZero 0; <<.a30 10 1
+        vv>>>>book775L33 a c; <a4 12 0; <a4 13 a; apn1; mp 14 15; mp 16 0; mp 17 11; mp 18 9
+        .=s 19; ::d1,.=s,<<a8 20 0; m bookNatOne`,[
+            [0,'把因子夹在零和一之间','非零乘积的下界给出 a≤S(0)。由 a≤0 会推出 a=0，故 a≤0 不成立。'],
+            [12,'在上界一处应用端点引理','将端点引理的上界取作 0，待比较的自然数取作 a。由 p11 和 p9 得到 S(0)=a。']
         ]);
-    sheet('取得商的前驱','若 q=0，积将等于零，与积为一矛盾。所以可以取 q 的前驱。',
-        `hyp a@N; hyp q@N; hyp a*q=1; hyp (a=S(h))&(h@N)
-        <d*1 0; :apn3,<a4 0; ::d1,.=s,<<a8 5 0
-        :.=s,<<a8 2 6 1; :.=s,<<a8 4 7 -1; >:a7,.=r* q 0 a; <<.a30 9 8; .pred; <a4 11 q; mp 12 1; mp 13 10
-        .Ecn 14 t; <a6 0 t; <a6 2 t; <a6 3 t; v>bookNatUnitFactor 16 17 18; :.Emp,.Ee 19 15; m bookNatQuotient`,[
-            ['排除商为零','a×q=1，a×0=0，二者不相等。用乘法与等号的相容性排除 q=0。'],
-            ['取前驱 t','由 q≠0 取得 q=S(t) 的见证，代入上表消去 t。']
-        ]);
-    sheet('差为一个单位时确定除数','从 a≠0 取前驱 h。上表已把任意商 q 的情况归结为 a=1。',
-        'hyp a@N; hyp ~a=0; hyp q@N; hyp a*q=1; .pred; <a4 4 a; mp 5 0; mp 6 1; .Ecn 7 h; <a6 0 h; <a6 2 h; <a6 3 h; v>bookNatQuotient 9 10 11; :.Emp,.Ee 12 8; m bookNatOne');
     const base='hyp a@N; hyp b@N; hyp ~a=0; hyp ~a=1; hyp (u@N)&(a*u=b); hyp (v@N)&(a*v=b+1)';
     sheet('若第二个商较大或相等','写 v=u+q。展开乘积后是 b+a×q=b+1，消去 b 可知 a×q=1。这会迫使 a=1。',
         base+`; hyp (q@N)&(u+q=v); .&1 4; .&2 4; .&2 5; .&1 6; .&2 6
@@ -827,7 +839,7 @@ function smallSum(sheet,n,k,swap=false,record=false) {
 
 function fiveNotOne(sheet) {
     smallSum(sheet,5,1,false,true);
-    sheet('五的倍数从零跳到至少五','若把乘数从 x 换成 S(x)，新积就是原积加五。上表已经排除了这种和等于一的可能。',
+    sheet('五的倍数从零跳到至少五','若把乘数从 x 换成 S(x)，新积就是原积加五。把 x×5 代入加五不等于一的全称式，便能排除新积等于一。',
         'hyp x@N; hyp ~(x*5=1); :.5@N,<<:.*@N,.cs 0; bookNatPlusFive; <a4 3 x*5; mp 4 2; :.5@N,<<:.S*,.cs 0; :.=s,<<a8 6 5 0; m book757L50');
     sheet('没有自然数乘五等于一','起点 0×5=0。归纳步只需要知道前一个积是自然数。',
         ':apn3,<a4 0; ::d1,.=s,<<a8 0 0; >.=s 0 1; <<.a30 2 1; .0*5; :.=s,<<a8 4 3 1; v>>book757L50 x; apn5 ~(i*5=1) i; mp 7 5; mp 8 6; m book757L51');
@@ -857,7 +869,11 @@ function consecutive(sheet) {
 function divisibility(line,parts) {
     const {sheet,finish}=notebook(line,parts,arithmetic);
     if(line===735) consecutive(sheet);
-    if([724,725,723,737].includes(line)) smallSum(sheet,line===737?5:4,line===724?0:line===723?3:1,line!==737);
+    if([724,725,723].includes(line)) smallSum(sheet,4,line===724?0:line===723?3:1,true);
+    if(line===737){
+        smallSum(sheet,5,1,false,true);
+        sheet('加五不能得到一','用刚录下的全称式提交本题。证明五的倍数不等于一时，还要把它用在 x×5 上。','bookNatPlusFive');
+    }
     if(line===755) {
         sheet('一乘 x 仍是 x','直接把 1 写成 S(0)。左因子递推式给出 0×x+x，两个零项都可以消去。',
             'hyp x@N; :apn1,<<.S* 0; <.0* 0; <<a8 2 1 0; <.0+ 0; .=t 3 4; ::d1,.=s,<<a8 5 0; m bookNatOneTimes');
@@ -949,10 +965,9 @@ function primeTwo(parts) {
 function dividesSix(parts) {
     const {sheet,finish}=notebook(774,parts,arithmetic);
     endpoint(sheet);
-    sheet('排除上界零','若 c+t=0，由和为零可知 c=0。',
-        'hyp c@N; hyp t@N&(c+t=0); .&1 1; .&2 1; <<<.+=0 0 2 3; .&1 4; m bookNatZeroBound');
-    sheet('零以内没有正数','从 c≤0 取出差，与 c 非零矛盾。',
-        'hyp c@N; hyp ~c=0; hyp c<=0; d<=; <a4 3 c; <a4 4 0; mp 5 0; apn1; mp 6 7; <<.<>1 8 2; .Ecn 9 t; <a6 0 t; v>bookNatZeroBound 11; :.Emp,.Ee 12 10; .m 13 1 c/|6; m bookNatSix0');
+    zeroBound(sheet);
+    sheet('零以内没有正数','把上一表中的 a 换成 c。由 c≤0 得到 c=0，与 c 非零矛盾。',
+        'hyp c@N; hyp ~c=0; hyp c<=0; v>>bookNatLeZero a; <a4 3 c; mp 4 0; mp 5 2; .m 6 1 c/|6; m bookNatSix0');
     for(const k of [1,2,3]) {
         const q=6/k;
         sheet('加入因子 '+k,'若 c 已经不超过 '+(k-1)+'，沿用上一表。否则 c 就是 '+k+'，商为 '+q+'。',d=>{
@@ -990,6 +1005,106 @@ function signedProduct(parts) {
 }
 
 
+// The step only has to treat the endpoint. A proper factor lies in the
+// previous interval by the very same endpoint rule used in 775.
+function primeFactors(sheet) {
+    const eligible=n=>n+'@N&~('+n+'=0)&~('+n+'=1)';
+    const factor=(p,n)=>eligible(p)+'&Prime('+p+')&'+p+'/|'+n;
+    const exists=n=>'Ep:('+factor('p',n)+')';
+    const upto=n=>'Vm:('+eligible('m')+'&m<='+n+'>'+exists('m')+')';
+    const step='hyp a@N; hyp '+upto('a');
+    const proper='c@N&~(c=1)&~(c=S(a))';
+    const product='y@N&c*y=S(a)';
+    const multiple='b@N&(~(b=0)&Vz:(z@N&~(z=0)&z<=a>z/|b))';
+
+    sheet('对上界归纳找素因子','要给每个不超过上界且异于 0、1 的自然数找一个大于 1 的素因子。上界为零时，若 a≤0，就能取自然数 z 使 a+z=0。于是 a=0，和 a≠0 冲突。',
+        `hyp ${eligible('a')}&a<=0; .&1 0; .&1 1; .&1 2; .&2 2; .&2 0
+        bookNatLeZero 3 5; .m 6 4 ${exists('a')}; m bookNatFactorBase`);
+
+    sheet('素数可以选自己','现在把上界从 a 提高到 S(a)。若新加入的 S(a) 本身是素数，就取它作素因子，商取 S(0)。引入素因子 p 时，整除式右边的 S(a) 仍是被除数。',
+        `hyp ${eligible('S(a)')}; hyp Prime(S(a)); .&1 0; .&1 2; apn1; ${successor} 4
+        <<d*2 3 4; <d*1 3; <<a8 7 6 0; <.0+ 3; .=t 8 9; .& 5 10
+        .Erp z@N&(S(a)*z=S(a)) z S(0); mp 12 11; d/|; <a4 14 S(a); <a4 15 S(a)
+        mp 16 3; mp 17 3; <<.<>2 18 13; .& 0 1; .& 20 19
+        .Erp ${factor('p','S(a)')} p S(a); mp 22 21; m bookNatPrimeSelf`,[
+            [0,'验证商为一','由乘法递推式得到 S(a)×S(0)=0+S(a)=S(a)。'],
+            [11,'给出素因子','先用 S(0) 见证整除，再用 S(a) 见证素因子的存在。']
+        ]);
+
+    sheet('真因子不超过 a','由 c×y=S(a) 知乘积非零，故 c≤S(a)。若 c 超过 a，端点引理就给出 S(a)=c，与真因子条件冲突。',
+        `hyp a@N; hyp c@N; hyp ~(c=S(a)); hyp ${product}
+        .&1 3; .&2 3; :apn3,<a4 a; :.=s,<<a8 5 6 1; <<<bookNatPositiveProduct 1 4 7; <<a8 5 8 0
+        >>book775L33 0 1; .cs 10; mp 11 9; c.=s 12; <<.a31 13 2; m bookNatFactorSmaller`);
+
+    sheet('把素因子传给乘积','若 r 整除 c，那么 r 也整除 c×y。这正是构造公倍数时录下的规则。素性和非零、非一条件都不变。',
+        `hyp c@N; hyp ${product}; hyp ${factor('r','c')}; .&1 2; .&1 3; .&1 4; .&1 5; .&2 2
+        .&1 1; .&2 1; <<<<book775L12 6 0 8 7; <<a8 9 10 0; .& 3 11; <.Eirp 12 p r; m bookNatFactorLift`);
+    sheet('把归纳假设用在真因子上','从 c×y=S(a) 排除 c=0。真因子 c 还满足 c≠1、c≤a，因而有素因子 r。上一表把这个 r 传给 S(a)。',
+        `${step}; hyp ${proper}; hyp ${product}
+        .&1 2; .&1 4; .&2 4; .&2 2; .&1 3; .&2 3
+        :apn3,<a4 a; :.=s,<<a8 9 10 1; <.0* 8; :.=s,<<a8 12 11 -1
+        a7 y; >>.=r* c 0 y y; .cs 15; mp 16 14; <<.a30 17 13
+        bookNatFactorSmaller 0 5 7 3; .& 5 18; .& 20 6; .& 21 19; <a4 1 c; mp 23 22
+        .Ecn 24 r; <a6 5 r; <a6 3 r; v>bookNatFactorLift 26 27; :.Emp,.Ee 28 25; m bookNatFactorStep`,[
+            [0,'排除零因子','从 c×y≠0 和 0×y=0 得出 c≠0。'],
+            [19,'只对较小的数使用归纳假设','用 c≤a 取得 c 的素因子。最后消去 r，只留下 S(a) 有素因子的结论。']
+        ]);
+    sheet('先消去商','真因子条件已经给出了商 y 的存在性。把它交给上一表，结论就不再含 y。',
+        `${step}; hyp ${proper}&Ey:(${product}); .&1 2; .&2 2
+        <a6 0 y; <a6 1 y; <a6 3 y; v>bookNatFactorStep 5 6 7; :.Emp,.Ee 8 4; m bookNatProperFactor`);
+    sheet('处理新端点','若 S(a) 是素数，取它自己。否则由素数定义取得真因子 c，交给上一表。这里不能从游戏的 Prime 定义直接读出非零和非一，因此归纳命题一直保留这两个条件。',
+        `${step}; hyp ${eligible('S(a)')}; .&1 2; .&1 3
+        dPrime; <a4 5 S(a); <.<>2 6; .&m1 7; mp 8 4; <.a31 9; c.Ecn 10 c
+        <a6 0 c; <a6 1 c; v>bookNatProperFactor 12 13; >:.Emp,.Ee 14; .t 11 15
+        >bookNatPrimeSelf 2; .m2 17 16; m bookNatFactorEnd`,[
+            [0,'展开素数定义','S(a) 已经是自然数。若不存在真因子，按定义它就会是素数。取逆否命题。'],
+            [12,'合并两种情形','非素数分支取出真因子 c。素数分支用自身作为见证。']
+        ]);
+    sheet('把上界从 a 提高到 S(a)','若 c≤a，直接用归纳假设。否则由 c≤S(a) 得 S(a)=c，可以把端点的结论换到 c。这里是第二次用同一个端点引理。',
+        `${step}; hyp ${eligible('c')}&c<=S(a)
+        .&1 2; .&1 3; .&1 4; .&2 2; <a4 1 c; .&m1 7; mp 8 3
+        >>book775L33 0 5; .cs 10; mp 11 6; >bookNatFactorEnd 0 1; <:a8,.cs 13 S(a) c 0
+        .t 12 14; .cs 15; mp 16 3; .m2 9 17; m bookNatFactorRange`,[
+            [0,'先处理旧范围','暂把 c≤a 留作前件，结论是 c 有素因子。'],
+            [10,'再处理唯一的新数','由 c 不满足旧上界推出 S(a)=c。把端点规则中的 S(a) 全部换成 c。']
+        ]);
+    sheet('让 c 遍历新区间','上表对任意 c 都适用。将它全称化，再把变量改回归纳假设里的 m。',
+        `${step}; <a6 0 c; <a6 1 c; v>bookNatFactorRange 2 3; .Vcn 4 m; m bookNatFactorAll`);
+    sheet('录下素因子的存在性','将上界为零的情形与归纳步代入 apn5。给定异于 0、1 的自然数 m，把上界也取成 m，就能得到它有素因子。',
+        `v>bookNatFactorBase a; .Vcn 0 m; apn5 ${upto('i')} i; mp 2 1
+        v>>bookNatFactorAll a; .Vcn 4 x; mp 3 5; m bookNatPrimeFactor`);
+
+    euclid(sheet,multiple,factor('p','b+1'));
+}
+
+function euclid(sheet,multiple,prime) {
+    sheet('公倍数加一有素因子','给定自然数 a，取一个非零自然数 b，让每个不超过 a 的正自然数都整除 b。若 b+1 等于零或一，都能推出 b=0。',
+        `hyp ${multiple}; .&1 0; .&2 0; .&1 2; .1@N; <<.+=0 1 4; c.&1 5; <<.a30 6 3
+        apn1; <<<.+e 1 8 4; :.0+1,<<a8 9 0; <<.a30 10 3
+        <<.+@N 1 4; <book739Le 12; .& 12 7; .& 14 11; .& 15 13
+        bookNatPrimeFactor; <a4 17 b+1; mp 18 12; <a4 19 b+1; mp 20 16; m bookNatNextPrimeFactor`,[
+            [0,'排除零和一','若 b+1=0，两项都得是零。若 b+1=1，把右边的 1 写成 0+1，消去两边的 1 又得到 b=0。'],
+            [12,'让 b+1 作自己的上界','由 b+1≤b+1 得到 b+1 有素因子。即使 b+1 是合数，这个素因子也能用来完成证明。']
+        ]);
+    sheet('新素因子超过原上界','设 p 是刚找到的素因子。若 p≤a，按公倍数的性质 p 整除 b。可是 p 已经整除 b+1，相邻两数的公因子定理排除了这种可能。',
+        `hyp a@N; hyp ${multiple}; hyp ${prime}
+        .&1 1; .&2 1; .&2 4; .&1 2; .&1 6; .&1 7; .&1 8; .&2 8; .&2 7; .&2 6; .&2 2
+        <a4 5 p; .&m1 14; mp 15 8; bookInput779; <a4 17 p; <a4 18 b
+        .& 9 3; .& 20 10; .& 21 11; mp 19 22; <<.a32 23 13; <<.a30 16 24
+        <<book779L2 9 0; d| p<=a a<=p; <<.<>1 27 26; mp 28 25; d>= p a; <<.<>2 30 29
+        .& 12 31; <.Eirp 32 y p; m bookNatLargePrime`,[
+            [0,'分开两组条件','b 是非零公倍数，p 是 b+1 的非零且非一的素因子。'],
+            [14,'排除 p≤a','若 p≤a 则 p 整除 b。用相邻两数的结论与 p 整除 b+1 推出 p 不整除 b。'],
+            [26,'利用自然数可比性','只剩 a≤p。改写为 p≥a 后，用 p 作见证。']
+        ]);
+    sheet('消去素因子','对 b+1 的任一素因子都能推出存在满足要求的素数，因而可以消去这个 p。',
+        `hyp a@N; hyp ${multiple}; bookNatNextPrimeFactor 1; <a6 0 p; <a6 1 p
+        v>bookNatLargePrime 3 4; :.Emp,.Ee 5 2; m bookNatPrimeAbove`);
+    sheet('消去公倍数','对每个自然数 a，公倍数定理都给出所需的 b。消去 b 后，结论只依赖上界 a。',
+        'hyp a@N; book775L43; <a4 1 a; mp 2 0; .Ecn 3 b; <a6 0 b; v>bookNatPrimeAbove 5; :.Emp,.Ee 6 4; m bookNatPrimes');
+    sheet('任给下界，都有不小于它的素数','对 a 全称化，再把 a 改成题面中的 x。','v>bookNatPrimes a; .Vcn 0 x');
+}
+
 function primeSeven(parts) {
     const {sheet,finish}=notebook(777,parts,arithmetic+' andor');
     sheet('把自然数分成四类','从 S(S(S(x)))=3+x 出发，依次补入 2、1 和 0。这样可以单独处理小因子，其余的因子都写成 3 加一个自然数。',d=>{
@@ -1025,42 +1140,28 @@ function primeSeven(parts) {
         [18,'补入二和一','从 S(S(0))=2 起步，归纳得到所有至少为二的数的分类。再把 S(0)=1 加入。'],
         [34,'补入零','最后从 0=0 起步。每个后继的分类在前一次归纳中已经得到。']
     ]);
-    sheet('二的倍数不可能等于七','依次排除 1、3、5、7。若 2×S(x) 等于某个奇数，两边消去 2，就会落到上一次已经排除的情形。',d=>{
-        const x=d('v.i','x','x@N');
-        const prod=d('vc:.2@N,<<.*@N',x);
-        const mul=d('vc:.2@N,<<d*2',x);
-        const two=d('vc.2@N','x','x@N');
-        const zero=d('.2*0');
-        let prev;
-        for (const n of [1,3,5,7]) {
-            let no;
-            if(n===1) {
-                const plusOne=d('vc:apn1,<<:d+2,.cs',prod);
-                const next=d('vc:.1@N,<<:d+2,.cs',prod);
-                const nz=d('vc:apn3,<a4','x','x@N','2*x+0');
-                const from=d('vc'+contract(1),d('vc:.=s,<<a8',plusOne,nz,0),1);
-                const inject=d('vc.=Se','x','x@N','2*x+1','0');
-                const small=d('vc'+contract(1),d('vc<<.a30',inject,from),-1);
-                no=d('vc'+contract(2),d('vc:.=s,<<a8',next,small,1),1);
-            } else {
-                const small=d('vc.'+(n-2)+'@N','x','x@N');
-                const cancel=d('vc<<<.+e',prod,small,two);
-                no=d('vc:.'+(n-2)+'+2,<<a8',d('vc<<.a30',cancel,prev),0);
-            }
-            const step=d('vc<a1',d('vc:.=s,<<a8',mul,no,0),'~(2*x='+n+')');
-            const neq=d(contract(n),d(':apn3,<a4',n-1),0);
-            const base=d(':.=s,<<a8',zero,d('<<.a30',d('>.=s',0,n),neq),1);
-            prev=d('mp',d('mp',d('apn5','~(2*k='+n+')','k'),base),step);
-        }
-        d('.Vcn',prev,'t');
-        d('m','bookSevenOdd');
-    },[
-        [0,'二的正倍数大于一','2×S(x)=2×x+2。把加二写成两次后继，消去一次后就能排除它等于一。'],
-        [17,'完成对一的归纳','零倍等于零，所以也不等于一。配合上段的后继步，得到二的任何自然数倍都不等于一。'],
-        [25,'排除三','若某个后继倍数等于 3=1+2，消去公共加数 2，就会有前一个倍数等于一。'],
-        [39,'再排除五','用 5=3+2，把等式归结到 2×x=3。'],
-        [53,'最后排除七','由 7=5+2，最后一次消去公共加数 2 就回到了五的情形。']
-    ]);
+    sheet('二的倍数不可能等于一','先排除 2×x=1。以后每次把右边加二，都能沿用已经排除的情形。',
+        `v.i x x@N; vc:.2@N,<<.*@N 0; vc:.2@N,<<d*2 0; .2*0
+        vc:apn1,<<:d+2,.cs 1; vc:.1@N,<<:d+2,.cs 1; vc:apn3,<a4 x x@N 2*x+0
+        vc:.=s,<<a8 4 6 0; vc::d1,.=s,<<a8 7 1; vc.=Se x x@N 2*x+1 0; vc<<.a30 9 8
+        vc::d1,.=s,<<a8 10 -1; vc:.=s,<<a8 5 11 1; vc::d2,.=s,<<a8 12 1
+        vc:.=s,<<a8 2 13 0; vc<a1 14 ~(2*x=1); :apn3,<a4 0; ::d1,.=s,<<a8 16 0
+        >.=s 0 1; <<.a30 18 17; :.=s,<<a8 3 19 1; apn5 ~(2*k=1) k; mp 21 20; mp 22 15; m bookOneNotDouble`,[
+            [0,'二乘后继至少是二','2×S(x)=2×x+2。把加二写成两次后继。若它等于一，消去一次后继，就会有 2×x+1=0。'],
+            [16,'补上零倍','零倍等于零。把这个起点和刚才的后继步交给归纳公理，排除所有自然数倍。']
+        ]);
+    sheet('加二保留不能被二整除的性质','假设 k∈N，而且没有自然数 x 使 2×x=k。要对倍数的乘数 x 归纳，排除 2×x=k+2。',
+        `hyp k@N; hyp Vx:(x@N>~(2*x=k)); v.i x x@N; vc:.2@N,<<.*@N 2; vc:.2@N,<<d*2 2
+        vc.2@N x x@N; <a6 0 x; v<a1 6 x@N; vc<<<.+e 3 7 5; vc<<.a30 8 1; vc:.=s,<<a8 4 9 0; vc<a1 10 ~(2*x=k+2)
+        :.1@N,<<:d+2,.cs 0; ::d2,.=s,<<a8 12 1; :apn3,<a4 k+1; :.=s,<<a8 13 14 1; >.=s 0 k+2
+        <<.a30 16 15; .2*0; :.=s,<<a8 18 17 1; apn5 ~(2*i=k+2) i; mp 20 19; mp 21 11; m bookOddStep`,[
+            [0,'后继倍数可以消去二','若 2×S(x)=k+2，就有 2×x+2=k+2。两边消去 2 会与 p1 冲突。因此后继步只用到 p1，连归纳假设都用不着。'],
+            [12,'起点也不可能','k+2=S(k+1)，后继不等于零。因此零倍也不等于 k+2，归纳得到所求的全称式。']
+        ]);
+    sheet('让 k 可以取任意常量','结论中有 ∀x。若代入的项含自由的 x，就会被这个量词约束。用 #nf($k,x) 排除这种代入，常量 1、3、5 都满足条件。',
+        'v>>bookOddStep k; <a4 0 #nf($k,x); m bookOddPlusTwo');
+    sheet('从一逐次加二得到七','从二的倍数不等于一出发。每次用 bookOddPlusTwo 后，把 1+2、3+2、5+2 分别算成 3、5、7。',
+        'bookOneNotDouble; :.1@N,<<bookOddPlusTwo 0; :.1+2,<<a8 1 0; :.3@N,<<bookOddPlusTwo 2; :.3+2,<<a8 3 0; :.5@N,<<bookOddPlusTwo 4; :.5+2,<<a8 5 0; .Vcn 6 t; m bookSevenOdd');
     sheet('两个因子都至少是三时，乘积不可能是七',
         '把 x、y 分别写成 3+a 和 3+b。乘积等于 9 加上一个自然数 r。若等于 7，就有 (2+r)+7=0+7，消去 7 后得到 2=0。',
         `hyp a@N&x=3+a; hyp b@N&y=3+b; .&1 0; .&1 1; .3@N; <<.+@N 4 2; <<.*@N 2 4; <<.*@N 5 3
@@ -1110,9 +1211,10 @@ function primeSeven(parts) {
         vcv.i x x@N&~x=1&~x=7&Ey:(y@N&x*y=7) y y@N&x*y=7; vcvc.&1 12; vcvc.&2 12
         vcvcbookSevenFactor 11 13 14; vc.Emp 15 9; vc.Ee 16; vc.m 17 8 7=0
         .V>nf x (x@N&~x=1&~x=7&Ey:(y@N&x*y=7)) 7=0; <<.<>1 19 18
-        :apn3,<a4 6; ::d7,.=s,<<a8 21 0; <<.a30 20 22; .7@N; .& 24 23; <<.<>2 1 25`,[
+        :apn3,<a4 6; ::d7,.=s,<<a8 21 0; <<.a30 20 22; .7@N; .& 24 23; <<.<>2 1 25; m bookInput777`,[
             [0,'取出非平凡因子的条件','从反例中取出 x∈N、x≠1 和 x≠7。后两项说明 x=1 或 x=7 不成立。'],
             [10,'用乘积等式排除反例','任取一个合格的商 y。bookSevenFactor 给出 x=1 或 x=7，与前面的否定冲突。把矛盾写成 7=0，便可依次消去 y 和 x。最后合入 7∈N，用 dPrime 收尾。']
         ]);
+    sheet('提交七的素性','调用刚才录下的 Prime(7)，把七的素性留给后面的证明。','bookInput777');
     return finish();
 }

@@ -71,14 +71,6 @@
         ]
       },
       {
-        "title": "把依赖数对拆成两个投影，再原样拼回",
-        "why": "若 w 就是 pair b x u，两次投影直接算回 x 和 u。要让这条事实对任意 w 成立，使用数对的消去规则。比较两个依赖数对时先给第一分量的路径，再把第二分量沿这条路搬到同一纤维比较。",
-        "commands": [
-          "guideEta := La:U.Lb:a->U.ind_Prod b (Lw:(Sx:a,b x).w=pair b (pr0 w) (prd1 w)) (Lx:a.Lu:b x.rfl)",
-          "guideSigma := La:U.Lb:a->U.Lx:a.Ly:a.Lp:x=y.ind_eq x (Lt:a.Ls:x=t.Pu:b x,Pv:b t,(trans b s u=v)->(pair b x u=pair b t v)) (Lu:b x.Lv:b x.Lq:u=v.ap (Lw:b x.pair b x w) q) y p"
-        ]
-      },
-      {
         "title": "以恒等等价为起点对等价作归纳",
         "why": "要对任意 e:A≃B 证明 C(B,e)，用 ua e 取出 A=B 的路径，对这条路径归纳。从恒等等价的答案得到 C(B,id2eqv(ua e))，再沿 id2eqv_ua e 把答案搬到 C(B,e)。",
         "commands": [
@@ -97,20 +89,27 @@
         ]
       },
       {
-        "title": "比较一对逆数据的两个分量",
-        "why": "若 A、B 都是纯命题，两个数对 (x,y) 与 (x′,y′) 可以先把 x 换成 x′，然后把 y 换成 y′。对两个数对都做消去，分量会显式出现。",
+        "title": "何时两份依赖数据一定相等",
+        "why": "假设底类型和每条纤维都是纯命题。给定两对 u 和 v，用 h 比较第一分量，把 u 的第二分量沿这条路径传到 v 所在的纤维，再用 k 比较。将这两条路径交给 guidePairEq。",
         "commands": [
-          "guideProdProp := La:U.Lb:U.Lh:isProp a.Lk:isProp b.ind_Prod (Lx:a.b) (Lw:a X b.Pq:a X b,w=q) (Lx:a.Ly:b.ind_Prod (Lx:a.b) (Lq:a X b.(x,y)=q) (Lu:a.Lv:b.(ap (Lt:a.(t,y)) (h x u))*(ap (Lt:b.(u,t)) (k y v))))",
+          "sigProp := La:U.Lb:a->U.Lh:isProp a.Lk:Px:a,isProp (b x).Lu:Sx:a,b x.Lv:Sx:a,b x.guidePairEq a b u v (h (pr0 u) (pr0 v)) (k (pr0 v) (trans b (h (pr0 u) (pr0 v)) (prd1 u)) (prd1 v))"
+        ]
+      },
+      {
+        "title": "比较一对逆数据的两个分量",
+        "why": "取底类型为 A，让每条纤维都是 B。若 A、B 都是纯命题，sigProp 就给出 A 与 B 的积也是纯命题。",
+        "commands": [
+          "guideProdProp := La:U.Lb:U.Lh:isProp a.Lk:isProp b.sigProp a (Lx:a.b) h (Lx:a.k)",
           "guideBiId := La:U.(Lh:isProp(Sg:a->a,guideEndoLaw a g).guideProdProp (Sg:a->a,guideEndoLaw a g) (Sg:a->a,guideEndoLaw a g) h h) (Lu:(Sg:a->a,guideEndoLaw a g).Lv:(Sg:a->a,guideEndoLaw a g).(inveq (guideIdContract a u))*(guideIdContract a v))",
           "guideBiProp := La:U.Lb:U.Lf:a->b.Lu:guideInvData a b f.Lv:guideInvData a b f.guideEquivInd a (Lt:U.Le:a~=t.isProp (guideInvData a t (pr0 e))) (guideBiId a) b (pair (guideInvData a b) f u) u v"
         ]
       },
       {
         "title": "正向函数相等，逆数据怎样比较",
-        "why": "沿 p 把 e 的逆数据传到 pr0 d 上。此时两份逆数据才属于同一类型，invDataAlong 用 guideBiProp 证明它们相等。把这份比较和 p 交给 guideSigma，得到两个显式数对之间的路径。两端用 guideEta 换回 e 与 d。",
+        "why": "沿 p 把 e 的逆数据传到 pr0 d 上。此时两份逆数据才属于同一类型，invDataAlong 用 guideBiProp 证明它们相等。将 p 和这条等式交给 guidePairEq，直接得到 e 与 d 之间的路径。",
         "commands": [
           "invDataAlong := La:U.Lb:U.Le:a~=b.Ld:a~=b.Lp:(pr0 e)=(pr0 d).guideBiProp a b (pr0 d) (trans (guideInvData a b) p (prd1 e)) (prd1 d)",
-          "guideEqFromFun := La:U.Lb:U.Le:a~=b.Ld:a~=b.Lp:(pr0 e)=(pr0 d).(guideEta (a->b) (guideInvData a b) e)*(guideSigma (a->b) (guideInvData a b) (pr0 e) (pr0 d) p (prd1 e) (prd1 d) (invDataAlong a b e d p))*(inveq (guideEta (a->b) (guideInvData a b) d))"
+          "guideEqFromFun := La:U.Lb:U.Le:a~=b.Ld:a~=b.Lp:(pr0 e)=(pr0 d).guidePairEq (a->b) (guideInvData a b) e d p (invDataAlong a b e d p)"
         ]
       },
       {
@@ -398,14 +397,17 @@
         ]
       },
       {
-        "title": "零列里没有数对",
-        "why": "若有 z:A×False，取第二项 pr1 z 就得到 False。正向函数直接用这个投影，反向函数和两条往返等式都由空消去给出。",
+        "title": "把空类型的消去用在两个方向",
+        "why": "给定 e:False，guideAbsurd a e 提供 a 的一个元素。若还有 f:a→False，从 x:a 出发就能得到 f x:False。这样两个方向的往返都可用空消去证明，emptyToFalse 把它们合成等价。",
         "commands": [
-          "bkProdZeroF := La:U.Lz:aXFalse.pr1 z",
-          "bkProdZeroG := La:U.ind_False (Le:False.aXFalse)",
-          "bkProdZeroS := La:U.Lz:aXFalse.ind_False (Le:False.z=bkProdZeroG a (bkProdZeroF a z)) (pr1 z)",
-          "bkProdZeroT := La:U.ind_False (Le:False.e=bkProdZeroF a (bkProdZeroG a e))",
-          "bkProdZero := La:U.guideEqv (aXFalse) False (bkProdZeroF a) (bkProdZeroG a) (bkProdZeroS a) (bkProdZeroT a)"
+          "emptyToFalse := La:U.Lf:a->False.Lg:False->a.guideEqv a False f g (Lx:a.ind_False (Lv:False,x=g(f x)) (f x)) (ind_False (Lv:False,v=f(g v)))"
+        ]
+      },
+      {
+        "title": "零列里没有数对",
+        "why": "给 z:A×False，第二投影 pr1 z 就是 False 的证据。把这个投影和反向的 guideAbsurd (A×False) 交给 emptyToFalse，便得到 A×False 与 False 的等价。",
+        "commands": [
+          "bkProdZero := La:U.emptyToFalse (aXFalse) (Lz:aXFalse.pr1 z) (guideAbsurd (aXFalse))"
         ]
       },
       {

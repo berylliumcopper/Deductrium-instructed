@@ -4,6 +4,17 @@ const ast = new ASTMgr();
 
 // Workbench-only provenance. The native save format and proof terms stay
 // unchanged. An inline proof may contain steps not individually unlocked.
+// Inspecting a user macro may show the call, its parameters and result.
+// Stop there, including when a metarule was applied to the kit theorem.
+export function packaged(system,id){
+    if(!id)return false;
+    const atoms=[];
+    system.getAtomDeductionTokens(id,atoms);
+    return atoms.some(name=>system.deductions[name]?.packaged);
+}
+export function requireExpandable(system,id){
+    if(packaged(system,id))throw Error('数系工具只展示公式、参数和引用。');
+}
 const origins = new WeakMap();
 export function inlineProof(trial,index) {
     const invocation=trial.propositions[index];

@@ -1,0 +1,405 @@
+hyp (Vx:(Vy:((x@Q)>((y@Q)>(((x-y)@Q)&((y+(x-y))=x))))))
+hyp (Vx:(Vy:((x@Q)>((y@Q)>((x+y)@Q)))))
+hyp (Va:(Vb:((a@Q)>((b@Q)>((a+b)=(b+a))))))
+hyp (Va:(Vb:(Vc:((a@Q)>((b@Q)>((c@Q)>(((a+b)+c)=(a+(b+c)))))))))
+hyp (Va:(Vb:((a@Q)>((b@Q)>(((a+b)-a)=b)))))
+hyp (i@Q&j@Q)&h@Q
+d .&1 5
+d .&1 6
+d .&2 6
+d .&2 5
+d bIn2 0 8 9
+d .&1 10
+d .&2 10
+d bIn2 1 7 11
+d bIn3 3 9 7 11
+d .=s 14
+d bIn2 2 9 7
+d <<a8 16 15 0
+d bIn3 3 7 9 11
+d .=t 17 18
+d <<a8 12 19 0
+d bIn2 4 9 13
+d <<a8 20 21 0
+m bShiftQGiven
+
+d bRatRestoreForAllXY
+d bQaddForAllXY
+d bQaddCommForAllAB
+d bQaddAssocForAllABC
+d bQundoForAllAB
+d ubLift2 0 i j h
+d ubLift2 1 i j h
+d ubLift2 2 i j h
+d ubLift2 3 i j h
+d ubLift2 4 i j h
+d :vvv>bShiftQGiven,vvvbSplit3 5 6 7 8 9
+m bShiftQForAllIJH
+
+hyp (Va:(Vk:((a@R)>((k@a)>(k@Q)))))
+hyp (Vi:(Vj:(Vh:((i@Q)>((j@Q)>((h@Q)>(((i+j)-h)=(i+(j-h)))))))))
+hyp (Vx:(Vy:((x@R)>((y@R)>((x-y)@R)))))
+hyp (Vu:(Vv:(Vi:(Vj:((u@R)>((v@R)>((i@u)>((j@v)>((i+j)@(u+v))))))))))
+hyp (Vu:(Vv:(Vi:(Vj:((u@R)>((v@R)>((i@u)>((j@(Q\v))>((i-j)@(u-v))))))))))
+hyp (Va:(Vk:((k@(Q\a))<>((k@Q)&~(k@a)))))
+hyp ((((u@R)&(v@R))&(r@R))&(((s@(u+v))&(h@(Q\r)))&(k=(s-h))))&(((i@u)&(j@v))&(s=(i+j)))
+d .&1 6
+d .&1 7
+d .&1 8
+d .&1 9
+d .&2 9
+d .&2 8
+d .&2 7
+d .&2 6
+d .&1 13
+d .&1 15
+d .&2 15
+d .&2 13
+d .&1 14
+d .&1 19
+d .&2 19
+d .&2 14
+d bAt2 0 u i
+d bUse2 23 10 20
+d bAt2 0 v j
+d bUse2 25 11 21
+d bAt2 5 r h
+d <<.<>1 27 17
+d .&1 28
+d bIn3 1 24 26 29
+d bIn2 2 11 12
+d v.Vcn 4 #arg1
+d vv.Vcn 32 #arg2
+d vvv.Vcn 33 #arg3
+d bAt4 34 v r j h
+d bUse4 35 11 12 21 17
+d bAt4 3 u v-r i j-h
+d bUse4 37 10 31 20 36
+d <<a8 22 18 0
+d .=t 39 30
+d .=s 40
+d <<a8 41 38 0
+m bShiftRtoRightTripleGiven
+
+d bRmemberImplies
+d bShiftQForAllIJH
+d bRsubForAllXY
+d bRaddPairAllImplies
+d bRsubPairAllImplies
+d bRcomplementGiven
+d <a6 0 u
+d vubLift6 6 v r s h k i j
+d <a6 1 u
+d vubLift6 8 v r s h k i j
+d <a6 2 u
+d vubLift6 10 v r s h k i j
+d <a6 3 u
+d vubLift6 12 v r s h k i j
+d <a6 4 u
+d vubLift6 14 v r s h k i j
+d <a6 5 u
+d vubLift6 16 v r s h k i j
+d :vvvvvvvv>bShiftRtoRightTripleGiven,vvvvvvvvbSplit5 7 9 11 13 15 17
+m bShiftRtoRightTripleForAllUVRSHKIJ
+
+hyp (Vu:(Vv:(Vk:((u@R)>((v@R)>((k@(u+v))<>((k@Q)&(Em:(En:(((m@u)&(n@v))&(k=(m+n))))))))))))
+hyp (Vu:(Vv:(Vr:(Vs:(Vh:(Vk:(Vi:(Vj:((u@R)>((v@R)>((r@R)>((((s@(u+v))&(h@(Q\r)))&(k=(s-h)))>((((i@u)&(j@v))&(s=(i+j)))>(k@(u+(v-r))))))))))))))))
+hyp (((u@R)&(v@R))&(r@R))&(((s@(u+v))&(h@(Q\r)))&(k=(s-h)))
+d .&1 2
+d .&1 3
+d .&1 4
+d .&2 4
+d .&2 3
+d .&2 2
+d bAt3 0 u v s
+d bUse2 9 5 6
+d .&1 8
+d .&1 11
+d <<.<>1 10 12
+d .&2 13
+d .Ecn 14 i
+d bOpenWitness 15
+d vc.Ecn 16 j
+d vcbOpenWitness 17
+d bWithWitness 16 5
+d vcbWithWitness 18 19
+d bWithWitness 16 6
+d vcbWithWitness 18 21
+d bWithWitness 16 7
+d vcbWithWitness 18 23
+d bWithWitness 16 8
+d vcbWithWitness 18 25
+d bWithWitness 16 1
+d vcbWithWitness 18 27
+d vcvcbAt4 28 u v r s
+d vcvcbAt4 29 h k i j
+d vcvc:mp,bUse4 30 20 22 24 26 18
+d :vcbCloseWitness,bCloseWitness 31 17 15
+m bShiftRtoRightInnerGiven
+
+d bRaddInImplies
+d bShiftRtoRightTripleForAllUVRSHKIJ
+d bLift6 0 u v r s h k
+d bLift6 1 u v r s h k
+d :vvvvvv>bShiftRtoRightInnerGiven,vvvvvvbSplit4 2 3
+m bShiftRtoRightInnerForAllUVRSHK
+
+hyp (Vx:(Vy:((x@R)>((y@R)>((x+y)@R)))))
+hyp (Vu:(Vv:(Vk:((u@R)>((v@R)>((k@(u-v))<>((k@Q)&(Em:(En:(((m@u)&(n@(Q\v)))&(k=(m-n))))))))))))
+hyp (Vu:(Vv:(Vr:(Vs:(Vh:(Vk:((u@R)>((v@R)>((r@R)>((((s@(u+v))&(h@(Q\r)))&(k=(s-h)))>(k@(u+(v-r)))))))))))))
+hyp (((u@R)&(v@R))&(r@R))&(k@((u+v)-r))
+d .&1 3
+d .&1 4
+d .&1 5
+d .&2 5
+d .&2 4
+d .&2 3
+d bIn2 0 6 7
+d v.Vcn 1 #arg1
+d vv.Vcn 11 #arg2
+d bAt3 12 u+v r k
+d bUse2 13 10 8
+d <<.<>1 14 9
+d .&2 15
+d .Ecn 16 s
+d bOpenWitness 17
+d vc.Ecn 18 h
+d vcbOpenWitness 19
+d bWithWitness 18 6
+d vcbWithWitness 20 21
+d bWithWitness 18 7
+d vcbWithWitness 20 23
+d bWithWitness 18 8
+d vcbWithWitness 20 25
+d bWithWitness 18 2
+d vcbWithWitness 20 27
+d vcvcbAt2 28 u v
+d vcvcbAt4 29 r s h k
+d vcvcbUse4 30 22 24 26 20
+d :vcbCloseWitness,bCloseWitness 31 19 17
+m bShiftRtoRightGiven
+
+d bRaddForAllXY
+d bRsubInImplies
+d bShiftRtoRightInnerForAllUVRSHK
+d bLift4 0 u v r k
+d bLift4 1 u v r k
+d bLift4 2 u v r k
+d :vvvv>bShiftRtoRightGiven,vvvvbSplit4 3 4 5
+m bShiftRtoRightForAllUVRK
+
+hyp (Va:(Vk:((a@R)>((k@a)>(k@Q)))))
+hyp (Vi:(Vj:(Vh:((i@Q)>((j@Q)>((h@Q)>(((i+j)-h)=(i+(j-h)))))))))
+hyp (Vx:(Vy:((x@R)>((y@R)>((x+y)@R)))))
+hyp (Vu:(Vv:(Vi:(Vj:((u@R)>((v@R)>((i@u)>((j@v)>((i+j)@(u+v))))))))))
+hyp (Vu:(Vv:(Vi:(Vj:((u@R)>((v@R)>((i@u)>((j@(Q\v))>((i-j)@(u-v))))))))))
+hyp (Va:(Vk:((k@(Q\a))<>((k@Q)&~(k@a)))))
+hyp ((((u@R)&(v@R))&(r@R))&(((i@u)&(s@(v-r)))&(k=(i+s))))&(((j@v)&(h@(Q\r)))&(s=(j-h)))
+d .&1 6
+d .&1 7
+d .&1 8
+d .&1 9
+d .&2 9
+d .&2 8
+d .&2 7
+d .&2 6
+d .&1 13
+d .&1 15
+d .&2 15
+d .&2 13
+d .&1 14
+d .&1 19
+d .&2 19
+d .&2 14
+d bAt2 0 u i
+d bUse2 23 10 16
+d bAt2 0 v j
+d bUse2 25 11 20
+d bAt2 5 r h
+d <<.<>1 27 21
+d .&1 28
+d bIn3 1 24 26 29
+d bIn2 2 10 11
+d bAt4 3 u v i j
+d bUse4 32 10 11 16 20
+d v.Vcn 4 #arg1
+d vv.Vcn 34 #arg2
+d vvv.Vcn 35 #arg3
+d bAt4 36 u+v r i+j h
+d bUse4 37 31 12 33 21
+d <<a8 22 18 0
+d .=s 30
+d .=t 39 40
+d .=s 41
+d <<a8 42 38 0
+m bShiftRtoLeftTripleGiven
+
+d bRmemberImplies
+d bShiftQForAllIJH
+d bRaddForAllXY
+d bRaddPairAllImplies
+d bRsubPairAllImplies
+d bRcomplementGiven
+d <a6 0 u
+d vubLift6 6 v r i s k j h
+d <a6 1 u
+d vubLift6 8 v r i s k j h
+d <a6 2 u
+d vubLift6 10 v r i s k j h
+d <a6 3 u
+d vubLift6 12 v r i s k j h
+d <a6 4 u
+d vubLift6 14 v r i s k j h
+d <a6 5 u
+d vubLift6 16 v r i s k j h
+d :vvvvvvvv>bShiftRtoLeftTripleGiven,vvvvvvvvbSplit5 7 9 11 13 15 17
+m bShiftRtoLeftTripleForAllUVRISKJH
+
+hyp (Vu:(Vv:(Vk:((u@R)>((v@R)>((k@(u-v))<>((k@Q)&(Em:(En:(((m@u)&(n@(Q\v)))&(k=(m-n))))))))))))
+hyp (Vu:(Vv:(Vr:(Vi:(Vs:(Vk:(Vj:(Vh:((u@R)>((v@R)>((r@R)>((((i@u)&(s@(v-r)))&(k=(i+s)))>((((j@v)&(h@(Q\r)))&(s=(j-h)))>(k@((u+v)-r)))))))))))))))
+hyp (((u@R)&(v@R))&(r@R))&(((i@u)&(s@(v-r)))&(k=(i+s)))
+d .&1 2
+d .&1 3
+d .&1 4
+d .&2 4
+d .&2 3
+d .&2 2
+d v.Vcn 0 #arg1
+d vv.Vcn 9 #arg2
+d bAt3 10 v r s
+d bUse2 11 6 7
+d .&1 8
+d .&2 13
+d <<.<>1 12 14
+d .&2 15
+d .Ecn 16 j
+d bOpenWitness 17
+d vc.Ecn 18 h
+d vcbOpenWitness 19
+d bWithWitness 18 5
+d vcbWithWitness 20 21
+d bWithWitness 18 6
+d vcbWithWitness 20 23
+d bWithWitness 18 7
+d vcbWithWitness 20 25
+d bWithWitness 18 8
+d vcbWithWitness 20 27
+d bWithWitness 18 1
+d vcbWithWitness 20 29
+d vcvcbAt4 30 u v r i
+d vcvcbAt4 31 s k j h
+d vcvc:mp,bUse4 32 22 24 26 28 20
+d :vcbCloseWitness,bCloseWitness 33 19 17
+m bShiftRtoLeftInnerGiven
+
+d bRsubInImplies
+d bShiftRtoLeftTripleForAllUVRISKJH
+d bLift6 0 u v r i s k
+d bLift6 1 u v r i s k
+d :vvvvvv>bShiftRtoLeftInnerGiven,vvvvvvbSplit4 2 3
+m bShiftRtoLeftInnerForAllUVRISK
+
+hyp (Vx:(Vy:((x@R)>((y@R)>((x-y)@R)))))
+hyp (Vu:(Vv:(Vk:((u@R)>((v@R)>((k@(u+v))<>((k@Q)&(Em:(En:(((m@u)&(n@v))&(k=(m+n))))))))))))
+hyp (Vu:(Vv:(Vr:(Vi:(Vs:(Vk:((u@R)>((v@R)>((r@R)>((((i@u)&(s@(v-r)))&(k=(i+s)))>(k@((u+v)-r))))))))))))
+hyp (((u@R)&(v@R))&(r@R))&(k@(u+(v-r)))
+d .&1 3
+d .&1 4
+d .&1 5
+d .&2 5
+d .&2 4
+d .&2 3
+d bIn2 0 7 8
+d bAt3 1 u v-r k
+d bUse2 11 6 10
+d <<.<>1 12 9
+d .&2 13
+d .Ecn 14 i
+d bOpenWitness 15
+d vc.Ecn 16 s
+d vcbOpenWitness 17
+d bWithWitness 16 6
+d vcbWithWitness 18 19
+d bWithWitness 16 7
+d vcbWithWitness 18 21
+d bWithWitness 16 8
+d vcbWithWitness 18 23
+d bWithWitness 16 2
+d vcbWithWitness 18 25
+d vcvcbAt2 26 u v
+d vcvcbAt4 27 r i s k
+d vcvcbUse4 28 20 22 24 18
+d :vcbCloseWitness,bCloseWitness 29 17 15
+m bShiftRtoLeftGiven
+
+d bRsubForAllXY
+d bRaddInImplies
+d bShiftRtoLeftInnerForAllUVRISK
+d bLift4 0 u v r k
+d bLift4 1 u v r k
+d bLift4 2 u v r k
+d :vvvv>bShiftRtoLeftGiven,vvvvbSplit4 3 4 5
+m bShiftRtoLeftForAllUVRK
+
+hyp (Vu:(Vv:(Vr:(Vk:((u@R)>((v@R)>((r@R)>((k@((u+v)-r))>(k@(u+(v-r)))))))))))
+hyp (Vu:(Vv:(Vr:(Vk:((u@R)>((v@R)>((r@R)>((k@(u+(v-r)))>(k@((u+v)-r))))))))))
+hyp ((u@R)&(v@R))&(r@R)
+d .&1 2
+d .&1 3
+d .&2 3
+d .&2 2
+d <a6 4 k
+d <a6 5 k
+d <a6 6 k
+d <a6 0 k
+d vbAt4 10 u v r k
+d vbUse3 11 7 8 9
+d <a6 1 k
+d vbAt4 13 u v r k
+d vbUse3 14 7 8 9
+d v.<> 12 15
+d .ext k (u+v)-r u+(v-r)
+d mp 17 16
+m bShiftRassocGiven
+
+d bShiftRtoRightForAllUVRK
+d bShiftRtoLeftForAllUVRK
+d ubLift2 0 u v r
+d ubLift2 1 u v r
+d :vvv>bShiftRassocGiven,vvvbSplit3 2 3
+m bShiftRassocForAllUVR
+
+hyp (Vu:(Vv:(Vr:((u@R)>((v@R)>((r@R)>(((u+v)-r)=(u+(v-r)))))))))
+hyp (Vx:((x@R)>((x+0r)=x)))
+hyp 0r@R
+hyp x@R&y@R
+d .&1 3
+d .&2 3
+d bIn3 0 4 2 5
+d bIn1 1 4
+d <<a8 7 6 0
+m bShiftSubGiven
+
+d bShiftRassocForAllUVR
+d bRaddZeroForAllX
+d bRzeroImplies
+d bLift2 0 x y
+d bLift2 1 x y
+d bLift2 2 x y
+d :vv>bShiftSubGiven,vv.&m1 3 4 5
+m bShiftSubForAllXY
+
+hyp (Vx:(Vy:((x@R)>((y@R)>((x-y)=(x+(0r-y)))))))
+hyp (Vx:((x@R)>((x+(0r-x))=0r)))
+hyp x@R
+d bIn2 0 2 2
+d bIn1 1 2
+d .=t 3 4
+m bShiftSelfGiven
+
+d bShiftSubForAllXY
+d bRaddNegForAllX
+d <a6 0 x
+d <a6 1 x
+d v>bShiftSelfGiven 2 3
+m bShiftSelfForAllX

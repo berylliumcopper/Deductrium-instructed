@@ -123,8 +123,22 @@ function checkCourse(){
             for(const name of forbidden)assert(declaration(row)!==name&&!refs.has(name),example+' 提前使用 '+name);
         }
     }
+    // The last definition itself passes the gate. Keep its interpretation
+    // with that row instead of asking for the same result a second time.
+    for(const [line,name] of [
+        [1644,'transportFunction'],[1484,'guideSameValue'],[1514,'guideCtrProof'],
+        [1536,'guideBiProp'],[1580,'bkFinPow'],[1375,'bkSelectSetNo']
+    ]){
+        const last=plans.get(line).sections.at(-1);
+        assert.equal(declaration(last.commands.at(-1)),name,line+' 应直接用最终定义验题');
+        assert(last.why,line+' 缺少最终定义与目标的对照');
+    }
     for(const [line,name,source] of [
-        [1100,'leafBranches',1097],[1165,'emptyToFalse',1094],[1169,'emptyToFalse',1094],
+        [809,'guideReject',993],
+        [1100,'leafEquiv',1097],[1165,'emptyToFalse',1094],[1169,'emptyToFalse',1094],
+        [1486,'guideSameValue',1484],[1432,'guidePairEq',1203],[1514,'guidePairEq',1203],
+        [1453,'guidePairEq',1203],[1354,'guidePairPath',1203],[1356,'guidePairEq',1203],
+        [1558,'bkTwoBits',1578],[1558,'permFinSet',1582],[1375,'bkBoolSet',1558],
         [1432,'guideIdEquiv',1162],[1432,'guideHas',1430],[1536,'guideProdProp',1432],
         [1500,'guideNoContraction',1367],[1507,'guideNoContr',1500],
         [1235,'zTranslate',1228],[1242,'zSwap',1228],[1229,'addZ_x_neg',1224],
@@ -190,7 +204,9 @@ async function browser(){
         [1569,1570,1572,1574,1578,1580],
         [1602,1606,1622,1625,1628,1630],
         [1423,1453,1459],
-        [1423,807,809,993],
+        // The ordinary proof establishes guideReject before the refutation
+        // appendix reuses it. Replay all four in actual notebook order.
+        [1423,993,809,807].sort((a,b)=>guide.positions.get(a)-guide.positions.get(b)),
         [1356,1359]
     ];
     for(const lines of suites){

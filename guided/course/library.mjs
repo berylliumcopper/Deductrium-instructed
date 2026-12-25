@@ -70,11 +70,18 @@ export function buildLibrary(catalog,sections,fsLesson,ttLesson){
     if(!info||!bySection.has(info.section)||!info.steps?.length) throw Error('缺少教材或提示：'+q.id);
     const record={...q,...info};byId.set(q.id,record);bySection.get(info.section).push(record);
   }
+  return indexLibrary({sections,byId,bySection});
+}
+
+// The reader may insert exercises and a chapter without editing the library
+// used by the original course's progress, migration and solution replay.
+export function indexLibrary({sections,byId,bySection,chapterList=chapters,extraEntrances=[],optionalPassed=()=>[]}){
   const definitions=new Map([...byId.values()].filter(q=>q.kind==='t:=').map(q=>[q.name.slice(2),q]));
   const namedInputs=new Map(),usesOfDefinition=new Map();
   for(const q of byId.values()){
     if(!q.kind.startsWith('t'))continue;
-    const words=new Set((q.statement||q.target).match(/[A-Za-z_][A-Za-z0-9_']*/g)||[]);
+    // Optional statements can hide an original definition inside their setup.
+    const words=new Set((q.checkTarget||q.statement||q.target).match(/[A-Za-z_][A-Za-z0-9_']*/g));
     const sources=[...words].map(name=>definitions.get(name)).filter(source=>source&&source!==q);
     if(sources.length)namedInputs.set(q.id,sources);
     for(const source of sources){
@@ -92,11 +99,11 @@ export function buildLibrary(catalog,sections,fsLesson,ttLesson){
     if(!gate)throw Error('小节关键题不在本节：'+s.id+' / '+key);
     gates.set(s.id,gate);
   }
-  const byChapter=new Map(chapters.map(ch=>[ch.id,sections.filter(s=>s.chapter===ch.id)]));
+  const byChapter=new Map(chapterList.map(ch=>[ch.id,sections.filter(s=>s.chapter===ch.id)]));
   const byLine=new Map([...byId.values()].map(q=>[q.sourceLine,q]));
-  const proofIds=lines=>lines.map(line=>byLine.get(line).id);
-  const prerequisites=new Map(sectionEntrances.map(([id,lines])=>[id,proofIds(lines)]));
-  const routeSections=chapters.flatMap(ch=>byChapter.get(ch.id));
+  const proofIds=lines=>lines.map(line=>(typeof line==='number'?byLine:byId).get(line).id);
+  const prerequisites=new Map([...sectionEntrances,...extraEntrances].map(([id,lines])=>[id,proofIds(lines)]));
+  const routeSections=chapterList.flatMap(ch=>byChapter.get(ch.id));
   const routeKeys=new Set([...prerequisites.values()].flat());
   function retainPreviousAccess(book,savedRevision){
     if(savedRevision>=routeRevision)return;
@@ -124,13 +131,22 @@ export function buildLibrary(catalog,sections,fsLesson,ttLesson){
     book.routeRevision=routeRevision;
   }
   function entranceSatisfied(id,book,tools=book.legacyTools){
+    if(byId.get(id).option)return optionalPassed().includes(id);
     const done=q=>book.passed.includes(q)||book.historical.includes(q);
     const option=alternatives.get(byId.get(id).sourceLine);
     return done(id)||!!(option?.lines?.some(n=>done(byLine.get(n).id))||option?.tool&&tools?.includes(option.tool));
   }
   function isOpen(section,book,tools){
-    const required=prerequisites.get(section.id)||[];
-    return book.opened.includes(section.id)||required.every(id=>entranceSatisfied(id,book,tools));
+    const required=prerequisites.get(section.id);
+    if(!required)return false;
+    if(book.opened.includes(section.id)||required.every(id=>entranceSatisfied(id,book,tools)))return true;
+    // A partial old save can have a completed exercise without its entrance
+    // record. This restores reading access only; it grants no tools or proofs.
+    const entry=extraEntrances.find(([id])=>id===section.id);
+    if(!entry)return false;
+    const previous=entry[2];
+    return !!previous?.every(n=>book.historical.includes(byLine.get(n).id)||book.passed.includes(byLine.get(n).id))||
+      optionalPassed().some(id=>byId.get(id)?.section===section.id);
   }
   function recover(book){
     const proof=new Set([...book.historical,...book.passed]);
@@ -168,6 +184,6 @@ export function buildLibrary(catalog,sections,fsLesson,ttLesson){
     }
     return byId.get('aa');
   }
-  return {byId,bySection,sectionMap,gates,byChapter,prerequisites,routeSections,routeKeys,isOpen,alternatives,entranceSatisfied,recover,retainPreviousAccess,resumeAfterImport,
+  return {chapters:chapterList,byId,byLine,bySection,sectionMap,gates,byChapter,prerequisites,routeSections,routeKeys,isOpen,alternatives,entranceSatisfied,recover,retainPreviousAccess,resumeAfterImport,
     namedInputs,usesOfDefinition};
 }

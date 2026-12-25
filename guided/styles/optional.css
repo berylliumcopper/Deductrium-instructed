@@ -1,0 +1,45 @@
+.extra-actions{display:flex;gap:.45rem;align-items:center;flex-wrap:wrap;margin:.65rem 0}
+.extra-actions button{text-align:left;white-space:normal;overflow-wrap:anywhere}
+[data-search-offer] .route-link{display:block;max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left;margin:.25rem 0}
+.extra-card small{display:block;color:var(--soft);line-height:1.55}
+#optional-content{padding-bottom:1.5rem}
+.extra-card{margin:1rem 0;padding:1rem;border:1px solid var(--line);background:var(--paper);border-radius:10px;line-height:1.65;overflow-wrap:anywhere}
+.extra-card p{margin:.7rem 0;white-space:pre-line}
+.extra-card h3{font-family:var(--serif);font-size:1.2rem;line-height:1.55;margin:.15rem 0}
+.extra-card summary,#full-statement .stair-example summary{cursor:pointer;color:var(--green);font-weight:600;padding:.5rem 0}
+.extra-card code,.extra-formula{display:block;font: .9rem/1.55 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink);padding:.5rem .6rem;margin:.4rem 0;background:var(--wash);border-radius:5px}
+.extra-card input{display:block;box-sizing:border-box;width:100%;padding:.6rem;color:inherit;background:var(--paper);border-radius:6px;border:1px solid var(--line);font: .9rem/1.5 Consolas,monospace}
+.extra-card output{display:block;white-space:pre-wrap;margin:.65rem 0}
+.question-list>.red-blue-board,.stair-example{box-sizing:border-box;width:100%;min-width:0;max-width:100%;margin:.75rem 0}
+figure.stair-example{border:1px solid var(--line);border-radius:.6rem;padding:.8rem;background:var(--paper,#fff)}
+.stair-example figcaption{font:600 1.08rem/1.6 var(--serif);color:var(--green);margin-bottom:.55rem}
+.stair-example p{font-size:.91rem;line-height:1.65;margin:.5rem 0}
+.stair-example table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:.9rem;font-variant-numeric:tabular-nums}
+.stair-example th,.stair-example td{text-align:center;padding:.15rem 0;border:1px solid var(--line)}
+.stair-example th{background:var(--wash,#f0f5ed)}
+.stair-example th:first-child{width:3em}
+.stair-example .on-slant{background:var(--wash);color:var(--green);font-weight:700;outline:2px solid currentColor;outline-offset:-2px}
+.stair-example output{display:block;text-align:center;margin:.5rem 0;font-weight:600}
+.stair-comparison{display:grid;grid-template-columns:auto 1fr;gap:.25rem .65rem;align-items:baseline;font-size:.9rem}
+.stair-comparison code{min-width:0;overflow-wrap:anywhere;color:var(--green)}
+.extra-result{margin-top:.75rem;padding-top:.65rem;border-top:1px solid var(--line)}
+.formula .notation-link{display:inline;vertical-align:baseline;color:var(--green);text-decoration:underline dotted;text-underline-offset:.15em;font:inherit;background:none;border:0;padding:0;margin:0;min-height:0}
+.formula .notation-link:hover,.formula .notation-link:focus-visible{text-decoration-style:solid}
+.count-method,.lesson-notation{margin:.65rem 0;min-width:0;font-size:.93rem;line-height:1.7;overflow-wrap:anywhere}
+.count-method h4{margin:.55rem 0 .25rem;font:600 1.04rem/1.55 var(--serif)}
+.count-method p,.lesson-notation p{margin:.25rem 0 .4rem}
+.lesson-notation [data-symbol]{padding:.65rem 0;border-top:1px solid var(--line);scroll-margin-top:3.25rem}
+.notation-heading{font-weight:600;color:var(--green)}
+.notation-heading code{font:600 .94rem/1.5 Consolas,monospace}
+.lesson-notation summary,#full-statement .lesson-notation summary{cursor:pointer;padding:.14rem 0;color:var(--green);font-size:.83rem;font-weight:400}
+.lesson-notation pre{white-space:pre-wrap;overflow-wrap:anywhere;font:.9rem/1.65 Consolas,"Microsoft YaHei",monospace;padding:.5rem .65rem;margin:.4rem 0;background:var(--wash,#f0f5ed)}
+.lesson-notation details details{margin-left:1em}
+.lesson-helpers{margin:.8rem 0;line-height:1.7;overflow-wrap:anywhere}
+.lesson-helpers summary,#full-statement .lesson-helpers summary{cursor:pointer;font-weight:600;color:var(--green)}
+.lesson-helpers p{margin:.55rem 0}
+.formula-legend{display:block;line-height:1.55;color:var(--soft);margin-top:.2rem}
+#type-search-progress{max-width:min(30rem,95vw)}
+#optional-sheet .extra-card{padding:.8rem}
+#optional-sheet h3,#optional-sheet h4{scroll-margin-top:4rem}
+#optional-sheet .extra-card button{max-width:100%;overflow-wrap:anywhere}
+#optional-content [role=status]:not(:empty){padding:.5rem;background:var(--wash);border-radius:6px}

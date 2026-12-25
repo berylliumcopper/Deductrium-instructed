@@ -4,6 +4,10 @@
 .type-rule-family{border-bottom:1px solid var(--line)}
 .type-rule-family>summary{cursor:pointer;color:#31524b;padding:.45rem .15rem;font:600 .9rem system-ui}
 .type-rule-family>small{display:block;margin:.25rem 0 .45rem;color:#405852;overflow-wrap:anywhere}
+.type-lesson-actions{display:flex;flex-wrap:wrap;gap:.4em;align-items:center;margin:.35rem 0;font-size:.85rem}
+.type-rule-entries>small{grid-column:1/-1;margin:.45rem 0 .25rem;line-height:1.5;overflow-wrap:anywhere;white-space:pre-wrap}
+.type-rule-entries .val:is([data-symbol],[data-builtin]){overflow-wrap:anywhere}
+.type-rule-entries .val:is([data-symbol],[data-builtin]):focus{outline:2px solid var(--green);outline-offset:-2px}
 .type-rule-entries{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:stretch}
 #type-list .type-rule-entries .idx{width:auto!important;text-align:left;white-space:nowrap;font:12px/1.7 system-ui}
 #type-list [hidden]{display:none}

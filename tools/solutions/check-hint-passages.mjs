@@ -7,7 +7,7 @@ import {sections as types,lessonFor as typeLesson} from '../../guided/content/ty
 import {buildLibrary} from '../../guided/course/library.mjs';
 import {assembleSolutions,typeSolutionFiles} from '../../guided/solutions/catalog.mjs';
 import {buildContinuousGuide} from '../../guided/solutions/continuous-guide.mjs';
-import {continuousClassic} from '../../guided/solutions/continuous-classic.mjs';
+import {classicSourcePlans} from '../../guided/solutions/continuous-classic.mjs';
 import {passages,readings} from '../../guided/solutions/passages/index.mjs';
 
 const root=new URL('../../guided/',import.meta.url);
@@ -22,7 +22,7 @@ const guide=buildContinuousGuide(library,rewards,records);
 const byLine=new Map(questions.map(q=>[q.sourceLine,q]));
 const ordered=guide.order.filter(line=>raw[line]).map(line=>({line,q:byLine.get(line),recipe:records[line]}));
 const origins=new Map();
-continuousClassic(ordered,(sheet,line,i)=>origins.set(sheet,{line,i}));
+const sourcePlans=classicSourcePlans(ordered,(sheet,line,i)=>origins.set(sheet,{line,i}));
 
 // A recorded name is stable across standalone copies. An unrecorded final
 // table belongs only to its question. Neither key depends on a table number.
@@ -30,7 +30,7 @@ const keys=new Map();
 let long=0,commands=0;
 for(const [source,sheets] of Object.entries(raw))for(const sheet of sheets){
     const {line,i}=origins.get(sheet);
-    const part=guide.records[line].sections[i],id=line+'.'+i;
+    const part=sourcePlans.get(line).sections[i],id=line+'.'+i;
     const name=recordedRule(sheet.commands.at(-1))||source;
     const key=readings[id]?id:null;
     if(keys.has(name))assert.equal(keys.get(name),key,'说明来源不唯一 '+name);

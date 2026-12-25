@@ -2,8 +2,9 @@
 // 题目、段落和行号由当前攻略定位，不依赖题号或原始表的顺序。
 // 修改类型解法后运行 node tools/solutions/check-guide-references.mjs --types。
 export const typeReadings=new Map([
+    ["guideTagEqv",{meaning:"把左右两个单位标签分别对应到布尔值 0b 和 1b",signature:"((True+True)≃Bool)"}],
     ["emptyToFalse",{meaning:"若 a 能推出矛盾，给出 a 与 False 之间的等价",signature:"(Πa:U,((a→False)→((False→a)→(Σx:(a→False),((Σg:(False→a),(Πx':a,(x'=(g (x x')))))×(Σh:(False→a),(Πy:False,(y=(x (h y))))))))))"}],
-    ["leafBranches",{meaning:"固定根标签后，任意以 False 为索引的分支函数都给出同一片叶子",signature:"(Πa:U,(Πt:a,(Πf:(False→(Wu:a,False)),((sup (λu:a.False) t f)=(sup (λu:a.False) t (ind_False (λj:False.(Wu:a,False))))))))"}],
+    ["leafEquiv",{meaning:"没有分支的树等价于根标签的类型",signature:"(Πa:U,(Σx:((leafTree a)→a),((Σg:(a→(leafTree a)),(Πx':leafTree a,(x'=(g (x x')))))×(Σh:(a→(leafTree a)),(Πy:a,(y=(x (h y))))))))"}],
     ["guideCircleExtend",{meaning:"基点处的纤维是纯命题时，把基点处的值延伸到整个圆周",signature:"(Πb:(S1→U),((isProp (b base))→((b base)→(Πm:S1,b m))))"}],
     ["guideFlipZ",{meaning:"整数取负，交换正负两个分支，零保持不变",signature:"(Z→Z)"}],
     ["bkSumZeroT",{meaning:"给出任意元素到自身的自反路径",signature:"(Πa:U,(Πx:a,(x=x)))"}],
@@ -83,6 +84,7 @@ export const typeReadings=new Map([
     ["treeLeafPath",{meaning:"空类型上的分支函数可换成标准的空函数",signature:"(Πa:U,(Πk:((False→a)→a),(Πf:(False→a),((k f)=(k (ind_False (λx:False.a)))))))"}],
     ["treeBranchPath",{meaning:"单分支节点由唯一孩子的值决定",signature:"(Πa:U,(Πk:((True→a)→a),(Πf:(True→a),(Πw:a,(((f true)=w)→((k f)=(k (λx:True.w))))))))"}],
     ["treeStep",{meaning:"把树归纳的分支写成一个类型",signature:"(Πa:U,(Πb:(a→U),(((Wx:a,b x)→U)→(a→U))))"}],
+    ["guidePairPath",{meaning:"固定底空间路径和起点处的值，补上纤维等式便得到显式数对之间的路径",signature:"(Πa:U,(Πb:(a→U),(Πx:a,(Πy:a,(Πu:b x,(Πp:(x=y),(Πv:b y,(((trans b p u)=v)→((pair b x u)=(pair b y v))))))))))"}],
     ["guidePairEq",{meaning:"依赖对相等的充分条件",signature:"(Πa:U,(Πb:(a→U),(Πx:(Σx:a,b x),(Πn:(Σx:a,b x),(Πp:((pr0 x)=(pr0 n)),(((trans b p (prd1 x))=(prd1 n))→(x=n)))))))"}],
     ["guideAppend",{meaning:"沿终点路径传输，等于在原路径末尾接上这一段",signature:"(Πa:U,(Πx:a,(Πy:a,(Πz:a,(Πp:(y=z),(Πq:(x=y),((trans (eq x) p q)=(q▪p))))))))"}],
     ["guideTransJoin",{meaning:"沿拼接路径传输，等于依次沿两段传输",signature:"(Πa:U,(Πb:(a→U),(Πx:a,(Πy:a,(Πz:a,(Πp:(x=y),(Πq:(y=z),(Πu:b x,((trans b (p▪q) u)=(trans b q (trans b p u)))))))))))"}],
@@ -111,10 +113,9 @@ export const typeReadings=new Map([
     ["guideSet",{meaning:"纯命题中任意两点间的路径唯一",signature:"(Πa:U,((isProp a)→(Πx:a,(Πy:a,(Πp:(x=y),(Πq:(x=y),(p=q)))))))"}],
     ["piProp",{meaning:"每个纤维都是纯命题时，依赖函数类型也是纯命题",signature:"(Πa:U,(Πb:(a→U),((Πx:a,isProp (b x))→(Πf:(Πx:a,b x),(Πg:(Πx:a,b x),(f=g))))))"}],
     ["guideHas",{meaning:"有元素的纯命题等价于单位类型",signature:"(Πa:U,((isProp a)→(a→(Σx:(a→True),((Σg:(True→a),(Πx':a,(x'=(g (x x')))))×(Σh:(True→a),(Πy:True,(y=(x (h y))))))))))"}],
-    ["guideEta",{meaning:"用投影还原数对",signature:"(Πa:U,(Πb:(a→U),(Πx:(Σx:a,b x),(x=(pair b (pr0 x) (prd1 x))))))"}],
     ["guideSigma",{meaning:"第二分量要先移到同一纤维",signature:"(Πa:U,(Πb:(a→U),(Πx:a,(Πy:a,(Πp:(x=y),(Πu:b x,(Πv:b y,(((trans b p u)=v)→((pair b x u)=(pair b y v))))))))))"}],
     ["guideInvData",{meaning:"把左右逆的条件分开",signature:"(Πa:U,(Πb:U,((a→b)→U)))"}],
-    ["guideProdProp",{meaning:"两个纯命题的积仍是纯命题",signature:"(Πa:U,(Πb:U,((isProp a)→((isProp b)→(Πx:(a×b),(Πq:(a×b),(x=q)))))))"}],
+    ["guideProdProp",{meaning:"两个纯命题的积仍是纯命题",signature:"(Πa:U,(Πb:U,((isProp a)→((isProp b)→(Πu:(a×b),(Πv:(a×b),(u=v)))))))"}],
     ["guideBiProp",{meaning:"同一函数的两份双侧可逆数据相等",signature:"(Πa:U,(Πb:U,(Πf:(a→b),(Πu:guideInvData a b f,(Πv:guideInvData a b f,(u=v))))))"}],
     ["guideEqFromFun",{meaning:"两个等价的正向函数相等，就能比较整个等价",signature:"(Πa:U,(Πb:U,(Πe:(a≃b),(Πd:(a≃b),(((pr0 e)=(pr0 d))→(e=d))))))"}],
     ["guideNatDecQ1442",{meaning:"从比较表中的编码恢复自然数的相等证明",signature:"(Πx:nat,(Πy:nat,natDecodeCell x y))"}],
@@ -260,6 +261,7 @@ export const typeReadings=new Map([
     ["bkOnePoint",{meaning:"Fin 1 的每个元素都等于右侧的 inr true",signature:"(Πx:(False+True),(x=(inr true)))"}],
     ["bkNoInput",{meaning:"从空类型到 A 的函数类型等价于 Fin 1，只有一个函数可选",signature:"(Πa:U,(Σx:((False→a)→(Fin 1)),((Σg:((Fin 1)→(False→a)),(Πx':(False→a),(x'=(g (x x')))))×(Σh:((Fin 1)→(False→a)),(Πy:Fin 1,(y=(x (h y))))))))"}],
     ["bkNewInput",{meaning:"增加一个输入后，函数由原函数和新输入处的值决定",signature:"(Πa:U,(Πb:U,(Σx:(((a+True)→b)→((a→b)×b)),((Σg:(((a→b)×b)→((a+True)→b)),(Πx':((a+True)→b),(x'=(g (x x')))))×(Σh:(((a→b)×b)→((a+True)→b)),(Πy:((a→b)×b),(y=(x (h y)))))))))"}],
+    ["bkTwoBits",{meaning:"把布尔类型识别为两个元素的有限类型 Fin 2",signature:"(Bool=((Fin 1)+True))"}],
     ["bkFinPow",{meaning:"从 x 个位置到 y 个位置的函数类型与含 y^x 个元素的有限类型等价",signature:"(Πx:nat,(Πy:nat,(((Fin x)→(Fin y))≃(Fin (pow y x)))))"}],
     ["permGraph",{meaning:"固定输出后，收集所有输入及对应的等式",signature:"(Πa:U,(Πb:U,((a→b)→(b→U))))"}],
     ["permFiberPath",{meaning:"值域是集合时，同一纤维中两点的输入相等就足够",signature:"(Πa:U,(Πb:U,((isSet b)→(Πf:(a→b),(Πy:b,(Πz:permGraph a b f y,(Πw:permGraph a b f y,(((pr0 z)=(pr0 w))→(z=w)))))))))"}],
@@ -276,7 +278,8 @@ export const typeReadings=new Map([
     ["bkInj",{meaning:"给定函数的单射条件",signature:"(Πa:U,(Πb:U,((a→b)→U)))"}],
     ["bkNatPoint",{meaning:"用一个布尔值序列标记一个自然数",signature:"(nat→(nat→Bool))"}],
     ["bkNatSeparate",{meaning:"两个自然数的标记序列相同，原数就相等",signature:"(Πx:nat,(Πy:nat,(((bkNatPoint x)=(bkNatPoint y))→(x=y))))"}],
-    ["bkBoolSet",{meaning:"布尔数的相等证明彼此相同",signature:"(Πx:Bool,(Πy:Bool,(Πp:(x=y),(Πq:(x=y),(p=q)))))"}],
+    ["permFinSet",{meaning:"每个有限类型 Fin n 都是集合",signature:"(Πx:nat,isSet (Fin x))"}],
+    ["bkBoolSet",{meaning:"布尔数的相等证明彼此相同",signature:"(isSet Bool)"}],
     ["bkLayerSum",{meaning:"把层号 n 和该层的元素配成一对",signature:"U"}],
     ["bkSelectSetNo",{meaning:"不能为所有集合统一地从命题截断中选出元素",signature:"(bkSetPicker→False)"}],
 ]);

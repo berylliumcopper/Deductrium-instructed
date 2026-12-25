@@ -87,13 +87,21 @@ const edits={
         [1224,1,1,'d21b2bf1ffea590227efae8fab0a8d458e491e5d110f4fa157bf74e6515fd5df'],
         [1277,8,9,'b9f3c98fbaf4ea1736bb8a3f0785ed4a5521450045a996175386f9268396335e'],
     ],
+    // The library renames exact rule leaves, reporting which references moved.
+    metarule:[
+        [138,8,23,'2ffe8e1942ea8c83c78c85a4bd7fe4ee4dd9a3f50f92441e47bbd38485beeafb'],
+    ],
     // Literal and arithmetic proofs, rule lookup, copy-on-write matches and macro expansion.
     formalsystem:[
         [8,1,0,'d3dbb8db8d33d7cd85f5ed2858d638cdc47bcfce8e9db26e64f2a725f8dde1bc'],
         [23,3,6,'83498165e8b26271c05bfbebb198afa6c374b385a9b3a0f8e8103f727f70e588'],
         [28,6,0,'bd6cfbf95fb6ef09b1898728dfb3b3d9eac87856dba494e763eb0e17c615a512'],
         [35,0,1,'ca91e5104a02ac3c420588537c6ccec127054e50dd7647da2a42b2bd13cf6d12'],
+        // Packaged rules cannot be deleted or renamed. Renaming other
+        // entries stages all references (including meta macros) together.
+        [83,0,1,'40315ffdfa96337c16a060e4f0d24ae2968ae429ec52c411d08be36c97239b3d'],
         [107,0,20,'10e9efdf75aebc360827ba0c51ade39950d7340fc70ba1118b0a2c77aa07c449'],
+        [124,45,55,'96009f8d113c409c4eff21ea49438e1fd26b29f544d8d5f4d59c342768ca5e6b'],
         [230,0,1,'ca91e5104a02ac3c420588537c6ccec127054e50dd7647da2a42b2bd13cf6d12'],
         [441,0,5,'fa5c254b970c7bb7bf3bfc82373003b217f4791f4d4e44dca6885ca0f1e411b5'],
         [442,1,1,'4857cffd17b82bef8569f82bd298c609862b66d2e7f28d593c5dd906b1a3fba1'],
@@ -147,6 +155,8 @@ for(const name of coreFiles){
         return source.replaceAll('\r\n','\n').replace(/\/\/# sourceMappingURL=[^\n]+\s*$/,'').trimEnd();
     }));
     if(name==='initial')sources[0]=sources[0]
+        .replaceAll('算数','算术')
+        .replace('        "dCauchy2R": [','        "dRising": [], // defineNumbers fills this slot before the real-number folder closes.\n        "dCauchy2R": [')
         .replace('export function initFormalSystem(creative) {','import {defineNumbers} from "../number-definitions.js";\nexport function initFormalSystem(creative) {')
         .replace('    sp.deserializeArr(fs, [consts','    defineNumbers(sysAxioms,verbs);\n    sp.deserializeArr(fs, [consts');
     if(edits[name])auditEdits(...sources,edits[name]);

@@ -1,5 +1,6 @@
 import {ASTParser} from '../../guided/engine/fs/astparser.js';
 import assert from 'node:assert/strict';
+import {towerOrderSheets} from './tower-order.mjs';
 const parser=new ASTParser();
 
 // The tower construction in classic-tower produces one derivation under
@@ -85,7 +86,8 @@ export function shortenTower(q,parts,verify){
     lemma('towerRelation','把出现先后写成二元关系','从 W×W 筛出有序对。对任意两个点，若每个含第二个点的塔成员也含第一个点，就把这对点放进关系。',[],[[588,629]]);
     // For the next two proofs only the membership criterion of rr matters.
     results.set(629,results.get(629).replaceAll(graph,'rr'));
-    lemma('towerOrder','验证这个关系是序','用 rr 表示符合上述判据的关系。下文把 Rel(a,rr,b) 简写成 rr(a,b)。先从塔成员的可比性推出点的可比性，再证反对称性和传递性。',['T',101,517,587,629],[[630,1020]],true);
+    const order=towerOrderSheets(...['T',101,517,587,629].map(key=>brief(results.get(key))));
+    rest.push(...order);
     lemma('towerLeast','非空子集的第一个点','先把避开 s 的塔成员全部取并。再添一个点，这个点必在 s 中。将添点后的集合与每个遇到 s 的塔成员比较。',[3,101,517,629],[[1021,1265]],true);
 
     // Discharge the auxiliary relation first, then the tower. Keeping the
@@ -104,6 +106,7 @@ export function shortenTower(q,parts,verify){
         ...c.slice(0,2),'d vvv>>towerWell whole fresh1 tower','d vv<a4 2 '+tower,'d vvvd{@|} whole fresh1 bound bound Pow(whole) '+least,'d vvmp 3 4','d v.Emp 5 1','d v.Ee 6','d .Vcn 7 x'
     ].map(brief)});
     verify(q,rest,new Set(parts[0].tools.flat()),new Set(parts[0].requires));
+    assert.equal(order.at(-1).results.at(-2),'Order(W,rr)');
     for(const {part,links,alias} of projected)for(const [id,line] of links){
         if(typeof id!=='number'||id<4)continue;
         const expected=brief(body(id).replaceAll(graph,alias?'rr':graph));

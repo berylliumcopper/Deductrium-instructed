@@ -1,3 +1,4 @@
+import {indexSection,indexQuestion,locateQuestion,adjacentQuestions,rememberCitation,restoreBookmark,citationBar} from './guide-navigation.mjs';
 import {suffix} from '../mode.mjs';
 import {recordedRule} from '../solutions/classic-commands.mjs';
 import {packTerms} from '../course/pack-access.mjs';
@@ -10,6 +11,7 @@ import {numberNotes,numberMeaning} from '../solutions/number-notes.mjs';
 import {localTypes} from '../solutions/notebook-local-types.mjs';
 import {typeReadings} from '../solutions/notebook-types.mjs';
 import {numberStages} from '../solutions/number-outline.mjs';
+import {classicStages} from '../solutions/classic-outline.mjs';
 import {passages,passageRanges} from '../solutions/passages/index.mjs';
 import {hopfPanel} from '../solutions/passages/hopf.mjs';
 import {mfChoiceDemo} from '../solutions/passages/choice.mjs';
@@ -36,13 +38,14 @@ const ruleParser=new RuleParser();
 const ruleNames=([name,...children])=>children.length?children.flatMap(ruleNames):[name];
 const title=q=>q.title||q.target;
 const questionLink=q=>link(title(q),to(q.sourceLine));
+const byTitle=new Map();
 function questionReferences(text,element){
     if(!text)return text;
-    const pattern=/(?:教材\s*(\d{2,4})(?!\d)\s*题?|第\s*(\d{2,4})\s*题|(?<![\p{L}\p{N}])(\d{2,4})(?=\s*(?:录下|发放|的\s*(?:编码|第[一二]坐标|引理|结论|证明|book(?:Input)?\d|guide\d|b[A-Z]\w+))))/gu;
+    const pattern=/(?:教材\s*(\d{2,4})(?!\d)\s*题?|第\s*(\d{2,4})\s*题|(?<![\p{L}\p{N}])(\d{2,4})(?=\s*(?:录下|发放|的\s*(?:编码|第[一二]坐标|引理|结论|证明|book(?:Input)?\d|guide\d|b[A-Z]\w+)))|「([^「」]+)」)/gu;
     let start=0,display='';
     for(const match of text.matchAll(pattern)){
-        const [,book,number,source]=match;
-        const question=questions.get(Number(book||number||source));
+        const [,book,number,source,quoted]=match;
+        const question=quoted?byTitle.get(quoted):questions.get(Number(book||number||source));
         if(!question)continue;
         const before=text.slice(start,match.index);
         if(element)element.append(before,'「',questionLink(question),'」');
@@ -147,12 +150,9 @@ function index(){
         if(appendix&&appendix!==lastAppendix)nav.append(el('h3','附录 · '+appendix));
         const key=appendix+'/'+s.id;
         if(key!==lastKey){
-            group=el('details');group.open=Boolean(term)||filter==='tactics';
-            group.append(el('summary',s.title));nav.append(group);lastKey=key;
+            group=indexSection(nav,s.title,Boolean(term)||filter==='tactics');lastKey=key;
         }
-        const a=questionLink(q);
-        if(q===active){a.setAttribute('aria-current','true');group.open=true;}
-        group.append(a);n++;lastAppendix=appendix;
+        indexQuestion(group,questionLink(q),q===active);n++;lastAppendix=appendix;
         if(status==='steps')complete++;else if(status==='explore')explorations++;else unfinished++;
     }
     byId('count').textContent=n?'找到 '+n+' 题 · '+[complete&&('完整证明 '+complete),unfinished&&('待补 '+unfinished),explorations&&('探索题 '+explorations)].filter(Boolean).join(' · '):'没有找到题目，可以试试公式里的一个符号。';
@@ -823,8 +823,9 @@ function appendProof(proof,parts,formal,showConclusion=false){
                 stages=parts.map((part,i)=>({title:part.title,why:part.why,start:0,table:boxes[i]}));
             }
             const numbers=parts.some(part=>/^m (?:b[A-Z]|book28)/.test(part.commands.at(-1)));
-            if(numbers&&!stages.length){
-                stages=numberStages(parts).map(stage=>({...stage,start:0,table:boxes[stage.index]}));
+            if(formal&&!stages.length){
+                const outline=numbers?numberStages(parts):classicStages(active.sourceLine,parts);
+                stages=outline.map(stage=>({...stage,start:0,table:boxes[stage.index]}));
             }
             if(stages.length){
                 const outline=el('ol');
@@ -863,40 +864,9 @@ function appendProof(proof,parts,formal,showConclusion=false){
         }
     });
 }
-// Store paths within this article only. Reopen outer details first so a
-// lazy command page exists by the time we resolve its descendant links.
-function pathInArticle(node){
-    const path=[];
-    while(node&&node.id!=='solution'){
-        path.unshift(Array.prototype.indexOf.call(node.parentElement.children,node));
-        node=node.parentElement;
-    }
-    return path;
-}
 function followCitation(anchor,hash){
-    const article=byId('solution'),filter=article.querySelector('.reference-filter');
-    const bookmark={
-        y:scrollY,focus:pathInArticle(anchor),filter:filter?.value,
-        opened:[...article.querySelectorAll('details[open]')].map(pathInArticle),
-        beforeFilter:[...article.querySelectorAll('.source-group')].map(group=>group.dataset.wasOpen)
-    };
-    history.replaceState({...history.state,bookmark},'');
-    history.pushState({from:active.sourceLine},'',hash);
+    rememberCitation(anchor,hash,active.sourceLine);
     display(true);
-}
-function restoreBookmark(article,bookmark){
-    const resolve=path=>path.reduce((node,index)=>node?.children[index],article);
-    const filter=article.querySelector('.reference-filter');
-    if(bookmark.filter&&filter){
-        filter.value=bookmark.filter;filter.oninput();
-        article.querySelectorAll('.source-group').forEach((group,i)=>{
-            group.dataset.wasOpen=bookmark.beforeFilter[i];
-        });
-    }
-    for(const box of article.querySelectorAll('details[open]'))box.open=false;
-    for(const path of bookmark.opened)openPanel(resolve(path));
-    resolve(bookmark.focus)?.focus({preventScroll:true});
-    window.scrollTo(0,bookmark.y);
 }
 function citationDestination(match,recipe,formal){
     if(match?.[2]){
@@ -913,22 +883,6 @@ function citationDestination(match,recipe,formal){
         }
         return {i,j,formal,row};
     }
-}
-function citationBar(destination){
-    const bar=byId('citation-bar'),button=byId('citation-back');
-    const from=questions.get(history.state?.from);
-    // Existing code links use a separate tab (noopener). Closing that tab
-    // returns to the intact proof, even if the source and use are in one table.
-    const newTab=!from&&history.length===1&&document.referrer.split(/[?#]/)[0]===location.origin+location.pathname;
-    bar.hidden=!destination&&!from;
-    if(bar.hidden)return;
-    button.hidden=!from&&!newTab;
-    button.textContent=newTab?'关闭此页，回到引用处':'返回引用处';
-    button.title=from?'返回「'+title(from)+'」':button.textContent;
-    button.onclick=()=>newTab?window.close():history.back();
-    const text=[title(active),destination&&place(destination),destination?.meaning].filter(Boolean).join(' · ');
-    const label=byId('citation-location');
-    label.textContent=text;label.title=text;
 }
 function display(focus=false){
     const targetAccess=location.hash.match(/^#q-(\d+)\/(?:access\/(\d+)|tactic)$/);
@@ -959,7 +913,7 @@ function display(focus=false){
     }
     const readings=courseReadings.filter(r=>r.exercise===line);
     for(const [i,reading] of readings.entries()){
-        const details=readingDetails(reading),final=recipe.sections?.at(-1);
+        const details=readingDetails(reading.walkthrough?{...reading,example:reading.walkthrough}:reading),final=recipe.sections?.at(-1);
         if(i===0&&final&&!final.groups?.length&&!final.why&&recipe.sections.some(p=>p.commands.length>commandPageSize))details.open=true;
         article.append(details);
     }
@@ -1005,24 +959,12 @@ function display(focus=false){
     }else if(!challenge)article.append(el('p','这道题目前只有证明思路，还缺逐行通过工作台的解法。','note'));
     const granted=routeEvents(line,false);if(granted)article.append(granted);
     const kept=keepSection(line);if(kept)article.append(kept);
-    const n=guide.positions.get(line),footer=el('nav',null,'navlinks');
-    if(n>0){
-        const prev=questions.get(guide.order[n-1]);
-        footer.append(link('‹ '+title(prev),to(prev.sourceLine)));
-    }
-    if(n+1<guide.order.length){
-        const next=questions.get(guide.order[n+1]);
-        footer.append(link(title(next)+' ›',to(next.sourceLine)));
-    }
-    article.append(footer);index();
-    const nav=byId('index'),selected=nav.querySelector('[aria-current=true]');
-    if(selected){
-        const rect=selected.getBoundingClientRect(),bounds=nav.getBoundingClientRect();
-        if(rect.top<bounds.top)nav.scrollTop+=rect.top-bounds.top;
-        else if(rect.bottom>bounds.bottom)nav.scrollTop+=rect.bottom-bounds.bottom;
-    }
+    article.append(adjacentQuestions(guide.order,guide.positions.get(line),id=>questionLink(questions.get(id))));
+    index();
+    locateQuestion(byId('index'));
     const destination=citationDestination(match,recipe,formal);
-    citationBar(destination);
+    const from=questions.get(history.state?.from);
+    citationBar(from&&title(from),[title(active),destination&&place(destination),destination?.meaning].filter(Boolean).join(' · '),destination);
     const tool=targetAccess&&article.querySelector('[data-access="'+targetAccess[2]+'"]');
     if(targetAccess&&!targetAccess[2]){
         article.querySelector('.tactic-jump')?.click();
@@ -1033,11 +975,14 @@ function display(focus=false){
     }else if(destination){
         revealCommand(article.querySelectorAll('.proof-part')[destination.i],destination.j,true);
     }else if(focus){article.focus({preventScroll:true});article.scrollIntoView({block:'start'});}
-    if(history.state?.bookmark)restoreBookmark(article,history.state.bookmark);
+    if(history.state?.bookmark)restoreBookmark(article,history.state.bookmark,openPanel);
 }
 try{
     document.querySelector('.brand').href='index.html'+suffix;
     guide=await loadGuide();questions=new Map([...guide.library.byId.values()].map(q=>[q.sourceLine,q]));
+    // A quoted exercise title in prose still points to the original exercise.
+    // Don't guess a destination when two exercises have the same title.
+    for(const q of questions.values())byTitle.set(title(q),byTitle.has(title(q))?null:q);
     document.querySelector('.return').onclick=event=>{
         if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
         try{

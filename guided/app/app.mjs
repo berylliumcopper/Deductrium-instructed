@@ -1,3 +1,7 @@
+import {optionalReader} from './electives.mjs';
+import {electives,electiveById} from '../optional/model.mjs';
+import {purposes as extraPurposes,sectionDomain,unitFor} from '../optional/reading-order.mjs';
+import {previousGameSection,gameChapter,gameSections,gameSectionById,gameSectionFor,gameEntrance,gamePurposes,gameGroupFor} from '../optional/game-chapter.mjs';
 import {creative,suffix,modeName,otherName,assertMode,savedMode} from '../mode.mjs';
 import {hasQuestionWork,migrateQuestionDrafts} from '../engine/question-drafts.js';
 import {unlockItems} from '../content/unlock-items.mjs';
@@ -7,8 +11,12 @@ import {lessonFlow} from '../course/lesson-flow.mjs';
 import {revisits} from '../course/revisits.mjs';
 import {sections as fsSections,lessonFor as fsLesson} from '../content/logic/fs.mjs';
 import {sections as ttSections,lessonFor as ttLesson} from '../content/types/tt.mjs';
+import {buildReadingLibrary} from '../course/reading-library.mjs';
 import {chapters,chapterIntros,kindLabel,newBook,buildLibrary} from '../course/library.mjs';
 import {loadBook,storeBook,saveOnExit} from './storage.mjs';
+import {appendHelpers,notation} from '../optional/notation.mjs';
+import {statementSymbols,statementExample,linkSymbols} from '../course/notation.mjs';
+import {pageIllustration} from '../optional/illustrations.mjs';
 import {figure} from './figures.mjs';
 import {mathReference,terminology} from '../content/reference/math-reference.mjs';
 import {extraReference} from '../content/reference/reference-extra.mjs';
@@ -21,7 +29,7 @@ import {reflectionQuestions} from '../content/questions/reflection-questions.mjs
 import {explorationFor} from '../content/explorations.mjs';
 import {theoremPacks,packById,packTerms} from '../course/pack-access.mjs';
 import {mass} from './mass.mjs';
-import {classicLemmaReading,sharedRuleLabel} from '../solutions/classic-lemma-readings.mjs';
+import {classicLemmaReading} from '../solutions/classic-lemma-readings.mjs';
 import {achievementRows,unlistedAchievements} from '../course/achievements.mjs';
 import {gateProgress,gateReady,hasGateTool,allTolls as tolls,tolls as regularTolls,tollsFor,directRewardsFor,rewardFor,hintStepsFor,compareFunding} from '../course/economy.mjs';
 import {nativeRewardGroups} from '../data/economy-map.mjs';
@@ -32,7 +40,7 @@ import {questionStatement} from '../content/statements/statements.mjs';
 
 const $=id=>document.getElementById(id), sections=[...fsSections,...ttSections];
 const proofTarget=q=>q&&(q.kind==='p'||q.kind==='d')?q.target:'';
-let library, requiredSources, book=newBook(), workState=null, timer, toastTimer, currentFilter='toc', searchLimit=40;
+let baseLibrary, expandedLibrary, library, requiredSources, book=newBook(), workState=null, timer, toastTimer, currentFilter='toc', searchLimit=40;
 let engineStatus={tools:[]},examples,examplesRequest,recentTools=[];
 const byLine=new Map();
 let routeScope=null,routeMode='all';
@@ -106,8 +114,8 @@ function applyReaderWidth(value){
   $('splitter').setAttribute('aria-valuenow',String(book.readerWidth??33));
 }
 function unitsFor(section){
-  const rows=library.bySection.get(section.id),byLine=new Map(rows.map(q=>[q.sourceLine,q]));
-  return groupSpecs[section.id].map((g,i)=>({
+  const rows=sectionQuestions(section),byLine=new Map(rows.map(q=>[q.sourceLine,q]));
+  return (section.groups??groupSpecs[section.id]).map((g,i)=>({
     ...g,id:'group-'+section.id+'-'+i,questions:g.lines.map(line=>byLine.get(line))
   }));
 }
@@ -117,8 +125,8 @@ function rpc(action,payload={}){
   return new Promise((resolve,reject)=>{
     // Completion can be cancelled, and its many rows have separate time
     // limits. A three-minute RPC timer must not abandon an active proof.
-    const longCheck=action==='check'&&(engineStatus.retryBudget||0)>180000;
-    const timeout=action==='complete'||longCheck?null:setTimeout(()=>{pending.delete(requestId);reject(Error('工作台仍在计算。可保留当前输入并重试。'))},180000);
+    const longCheck=action==='check'&&((engineStatus.retryBudget||0)>180000||electiveById.get(payload.id)?.kind==='t');
+    const timeout=['complete','restore','import'].includes(action)||longCheck?null:setTimeout(()=>{pending.delete(requestId);reject(Error('工作台仍在计算。可保留当前输入并重试。'))},180000);
     pending.set(requestId,{resolve,reject,timeout});
     $('engine').contentWindow.postMessage({source:'guided-book',action,requestId,...payload},location.origin);
   });
@@ -137,9 +145,20 @@ $('engine').addEventListener('guided-proof-drafts',({detail:{zone,proofs}})=>{
 window.addEventListener('message',e=>{
   if(e.origin!==location.origin||e.source!==$('engine').contentWindow||e.data?.source!=='guided-engine')return;
   const m=e.data;
+  if(m.action==='typeSearchProgress'){
+    if(m.id!==checkingType||$('type-search-stop').disabled)return;
+    $('type-search-count').textContent=m.definition?'正在核对 '+m.definition+' 的定义。':'已检查 '+m.done+' / '+m.total+' 行。';
+    if(!$('type-search-progress').open)$('type-search-progress').showModal();
+    return;
+  }
   if(m.action==='completionProgress'){if(!$('completion-cancel').disabled)$('completion-progress').textContent=m.text;return}
   if(m.action==='ready'){ready=true;engineReady();return}
   if(m.action==='changed'){if(active){engineDirty=true;queueSave()}return}
+  if(m.action==='polynomial'&&active){
+    engineStatus=m.status;engineDirty=true;queueSave();
+    if(activeSheet==='optional-sheet')extra.open(m.status.optional.library.polys.at(-1)?.domain);
+    return;
+  }
   if(m.action==='editTimeout'){openSettings(true);return}
   if(m.action==='reference'){openTools(m.id||'',[],'meta');return}
   if(m.action==='unlocked'&&active){
@@ -155,7 +174,8 @@ function queueSave(immediate=false){
   if(immediate===true)return save();
   timer=setTimeout(save,350);
 }
-const backup=engine=>({format:'deductrium-guided',version:1,book,engine});
+const backup=engine=>({format:'deductrium-guided',version:1,
+  book:gameSectionFor.has(book.question)?{...book,gameChapter:2}:book,engine});
 function save(){
   clearTimeout(timer);
   saveQueue=saveQueue.catch(()=>{}).then(async()=>{
@@ -178,31 +198,106 @@ window.addEventListener('pagehide',event=>{
   $('engine').contentWindow.dispatchEvent(new CustomEvent('guided-exit-snapshot',{detail}));
   if(detail.state)saveOnExit(backup(detail.state));
 });
-const sec=()=>library.sectionMap.get(book.section), current=()=>library.byId.get(book.question);
+const lookup=id=>library.byId.get(id)??electiveById.get(id);
+const readingFigures=new Map();
+function clearReadingViews(){
+  readingFigures.clear();extra.demos.clear();
+  clear('full-statement');clear('optional-content');
+}
+function setReadingLibrary(){library=extra.enabled()?expandedLibrary:baseLibrary}
+const readingChapters=()=>library.chapters;
+const chapterSections=ch=>library.byChapter.get(ch.id);
+const readingSection=id=>library.sectionMap.get(id);
+const sectionQuestions=s=>library.bySection.get(s.id);
+const sec=()=>readingSection(book.section), current=()=>lookup(book.question);
+const extra=optionalReader({$,make,button,append,clear,showDialog,showSheet,closeSheet,busy,toast,
+  rpc,last:()=>book.lastOptional,status:()=>engineStatus,select:chooseFromIndex,
+  byLine,current,mobilePane,download,presentLayer,toolLink,
+  list:root=>renderContents(root,true),card:indexQuestion,conditionBlock,conditionLine,proofLink,
+  update:async status=>{
+    const previous=engineStatus.optional,q=current();
+    if(previous.enabled!==status.optional.enabled){
+      if(activeSheet==='optional-sheet'||(q?.option&&['statement-sheet','hint-sheet','challenge-sheet'].includes(activeSheet)))closeSheet(false);
+      onlyMissing=false;
+      if(!status.optional.enabled)clearReadingViews();
+    }
+    engineStatus=status;engineDirty=true;
+    setReadingLibrary();
+    if(q?.option&&!extra.enabled()){
+      book.lastOptional=q.id;
+      const outgoing=status.outgoing;
+      if(hasQuestionWork(outgoing,q.kind))book.drafts[q.id]=outgoing;
+      const anchor=byLine.get(q.anchor);
+      book.question=anchor.id;book.section=anchor.section;book.preview=true;
+      restoreLocation();
+      engineStatus=await rpc('select',{id:book.question,preview:true});
+      if(book.layer!=='progress')await presentLayer(current().kind.startsWith('t')?'tt':'fs');
+      feedback='';clearGuideLink();
+    }
+    if(!extra.enabled()&&gameSectionById.has(book.section))book.section=q.section;
+    if(!extra.enabled()&&indexScope===gameChapter.id)indexScope=null;
+    if(activeSheet==='search-dialog')searchBook(searchScope);
+    if(activeSheet==='library-dialog')renderIndex();
+    renderPage(true);renderTarget();
+    if(book.layer==='progress')renderProgress();
+    if(!await queueSave(true))throw Error('本地保存失败，请在关闭前下载完整备份。');
+  }});
+
 const isOpen=s=>creative||library.isOpen(s,book,engineStatus.tools);
 const statusLabels={verified:'已验证',historical:'已通过（存档）',pending:'未通过'};
 function proofStatus(q){
-  if(book.passed.includes(q.id))return 'verified';
+  if(q.option)return !engineStatus.optional.passed.includes(q.id)?'pending':engineStatus.verified.includes(q.id)?'verified':'historical';
+  if(book.passed.includes(q.id)){
+    if((q.kind==='t:='||library.namedInputs.has(q.id))&&!engineStatus.verified.includes(q.id))return 'historical';
+    return 'verified';
+  }
   return book.historical.includes(q.id)||engineStatus.passed?.includes(q.id)?'historical':'pending';
 }
 const hasPassed=q=>proofStatus(q)!=='pending';
-function qTitle(q){return q.title||q.name||proofTarget(q)||q.target}
+function purposeFor(q){
+  return purposes[q.sourceLine]??gamePurposes.get(q.id)??extraPurposes.get(q.id)??q.intro?.split('\n')[0];
+}
+function formulaLegend(q,symbols=statementSymbols(q,library)){
+  const text=q.legend??((q.option||symbols.size)&&purposeFor(q));
+  return text&&make('small',text,'formula-legend');
+}
+function conceptBlock(item){
+  const prose=make('div',null,'prose');
+  prose.append(make('h2',item.title));
+  for(const {text,example} of [item,...(item.continuation??[])]){
+    if(text)prose.append(make('p',text));
+    if(example)prose.append(make('pre',example,'example'));
+  }
+  return prose;
+}
+function qTitle(q){return q.title}
 function notePosition(){if(sec())book.positions[book.section]=$('book').scrollTop}
 function blocked(section){
-  const seen=new Set(), chain=[];
+  const seen=new Set(), required=new Set(),chain=[];
+  function need(q){
+    if(required.has(q.id))return;
+    required.add(q.id);
+    visit(readingSection(q.section));
+    if(q.option)for(const id of q.requires){
+      const prev=typeof id==='number'?byLine.get(id):library.byId.get(id);
+      if(prev&&!hasPassed(prev))need(prev);
+    }
+    chain.push(q);
+  }
   function visit(s){
     if(!s||isOpen(s)||seen.has(s.id))return;
     seen.add(s.id);
     for(const id of library.prerequisites.get(s.id)||[]){
       const q=library.byId.get(id);if(!q||library.entranceSatisfied(id,book,engineStatus.tools))continue;
-      visit(library.sectionMap.get(q.section));if(!chain.includes(q))chain.push(q);
+      need(q);
     }
   }
   visit(section);
   openIndex();
   const root=clear('index-results');
   $('index-title').textContent='进入条件';
-  append(root,make('h3',section.title,'section-title'),make('p','从当前进度出发，可以按下面的顺序进入本节。'));
+  append(root,make('h3',section.title,'section-title'));
+  root.append(make('p','从当前进度出发，可以按下面的顺序进入本节。'));
   for(const q of chain){
     const alternative=library.alternatives.get(q.sourceLine);
     const row=questionRow(q,()=>chooseFromIndex(q));
@@ -216,7 +311,7 @@ function blocked(section){
   root.append(button('返回目录',()=>openIndex('toc'),'anchor-btn'));
 }
 function readSection(id,remember=true){
-  const s=library.sectionMap.get(id);if(!s)return;
+  const s=readingSection(id);if(!s)return;
   if(!isOpen(s)){blocked(s);return}
   if(remember)notePosition();
   if(activeSheet)closeSheet(false);
@@ -229,7 +324,7 @@ async function busy(task){
   finally{working=false;document.body.removeAttribute('aria-busy')}
 }
 function clearGuideLink(){
-  if(/^#q-\d+$/.test(location.hash))history.replaceState(history.state,'',location.pathname+location.search);
+  if(/^#(?:q-\d+|opt\.)/.test(location.hash))history.replaceState(history.state,'',location.pathname+location.search);
 }
 async function resumeQuestionDraft(draft,protect){
   const result=await rpc('resumeDraft',{draft,protect,skipUnchanged:true});
@@ -241,9 +336,15 @@ async function resumeQuestionDraft(draft,protect){
   if(result?.id&&draft.proof)Object.assign(draft.proof,{id:result.id,name:result.name});
   delete draft.restoreFailed;
 }
+// A chapter may be readable while a particular exercise still needs a
+// symbol, a proof, or a paid entrance. Use the same test on every list.
+function readyToPractice(q){
+  if(!isOpen(readingSection(q.section)))return false;
+  return q.option?extra.ready(q):!tollsFor(q).some(tollDue)&&requiredProofTools(q).every(canUseTool);
+}
 async function selectQuestion(id,follow=false,forceLayer=true,pay=false){
-  const q=library.byId.get(id);if(!q)return;
-  const s=library.sectionMap.get(q.section);if(!isOpen(s)){blocked(s);return}
+  const q=lookup(id);if(!q||q.option&&!extra.enabled())return;
+  const s=readingSection(q.section);if(!isOpen(s)){blocked(s);return}
   return busy(async()=>{
     const changedQuestion=book.question!==id;
     const previous=engineStatus;
@@ -268,9 +369,9 @@ async function selectQuestion(id,follow=false,forceLayer=true,pay=false){
       if(!await queueSave(true))throw Error('入口已在工作台开放，本地保存失败。请在关闭前导出存档。');
       if(balance>engineStatus.amount)receipt='已支付 '+mass(balance-engineStatus.amount)+'，已开通「'+gateTitle(toll)+'」。';
     }
-    const preview=tollsFor(q).some(tollDue)||requiredProofTools(q).some(id=>!canUseTool(id));
+    const preview=!readyToPractice(q);
     const result=await rpc('select',{id,preview});
-    if(location.hash!=='#q-'+q.sourceLine)clearGuideLink();
+    if(location.hash!=='#q-'+q.sourceLine&&location.hash!=='#'+id)clearGuideLink();
     book.preview=preview;
     book.question=id;if(forceLayer)book.layer=(q.kind==='t'||q.kind==='t:=')?'tt':'fs';
     if(!preview)book.recentQuestions=[id,...book.recentQuestions.filter(other=>other!==id)].slice(0,24);
@@ -286,6 +387,7 @@ async function selectQuestion(id,follow=false,forceLayer=true,pay=false){
       }
       catch(e){book.drafts[id].restoreFailed=true;feedback+='草稿已保留。工作台提示 '+e.message}
     }
+    if(follow&&hasPassed(q))onlyMissing=false;
     if(follow&&sec()?.id!==s.id)readSection(s.id);else renderPage(true);
     await presentLayer(book.layer);
     mobilePane(true);
@@ -306,6 +408,7 @@ function badge(type,label,icon){
 function questionBadges(q,host){
   const status=proofStatus(q),tags=make('span',null,'question-badges');
   host.dataset.status=status;
+  if(q.option)tags.append(badge('optional',q.option==='algebra'?'资格练习':'选修'));
   if(!creative&&isKeyQuestion(q))tags.append(badge('key','关键题','◆'));
   else if(!creative&&earnedHere(q).length)tags.append(badge('unlock','解锁题'));
   if(q.challenge){
@@ -316,7 +419,7 @@ function questionBadges(q,host){
       link.title=meaning;link.setAttribute('aria-label','探索题说明');append(tags,append(link,tag));
     }else{tag.title=meaning;tags.append(tag)}
   }
-  if(!isOpen(library.sectionMap.get(q.section)))tags.append(badge('locked','待解锁'));
+  if(!readyToPractice(q))tags.append(badge('locked','待解锁'));
   tags.append(badge(status,statusLabels[status],status==='pending'?'○':'✓'));
   return tags;
 }
@@ -333,6 +436,7 @@ function questionRow(q,action,...description){
     row.append(amount);
   }
   row.classList.toggle('saved-question',book.markedQuestions.includes(q.id));
+  if(q.option)row.dataset.elective=q.id;
   row.dataset.questionId=q.id;row.title=questionStatement(q);return row;
 }
 function openChallenge(q){
@@ -646,6 +750,7 @@ function goToPackQuestion(q){
 }
 function openPacks(id,justEarned=false){
   const host=clear('pack-content');
+  if(extra.enabled())host.append(button('查看四个数系的运算律与化简',()=>extra.open('N')));
   const packs=id?theoremPacks.filter(pack=>pack.id===id):theoremPacks;
   host.append(make('p','取得定理包后，在推理层的规则库搜索规则名，就能在证明里引用它。'));
   for(const pack of packs){
@@ -691,8 +796,10 @@ function tollDue(toll){
 }
 const hintTollsFor=q=>tolls.filter(gate=>gate.hintFor?.includes(q.sourceLine));
 function hintPricing(q){
-  const levels=hintStepsFor(q),gates=hintTollsFor(q);
-  const read=engineStatus.mode==='creative'?levels.length:engineStatus.hintLevels?.[q.id]||0;
+  const levels=q.option?q.hints.map(h=>({cost:h.price,title:'解题提示',text:h.text})):hintStepsFor(q);
+  const gates=hintTollsFor(q);
+  const owned=q.option?engineStatus.optional.hints:engineStatus.hintLevels;
+  const read=creative?levels.length:owned?.[q.id]||0;
   const levelCost=entries=>entries.reduce((sum,entry)=>sum+entry.cost,0);
   return {levels,gates,read,total:levelCost(levels),remaining:levelCost(levels.slice(read))+levelCost(gates.filter(tollDue))};
 }
@@ -717,16 +824,36 @@ function sharedRewardNotes(q){
 function rewardAmount(items){
   const total=items.reduce((sum,c)=>sum+c.amount,0);
   if(!total)return '';
+  if(creative)return mass(total);
   const paid=items.reduce((sum,c)=>sum+(engineStatus.claimedRewards?.includes(c.id)?c.amount:0),0);
   return withStatus(mass(total),!paid?'未领':paid<total?'已领 '+mass(paid):'已领');
 }
+const individualCoins=q=>directRewardsFor(q).filter(c=>c.lines.length===1);
 function proofRewardLabel(q){
-  return rewardAmount(directRewardsFor(q).filter(c=>c.lines.length===1));
+  if(!q.option)return rewardAmount(individualCoins(q));
+  if(!q.reward)return '';
+  return creative?mass(q.reward):withStatus(mass(q.reward),hasPassed(q)?'已领':'未领');
+}
+// Only add individual awards. Shared or joint awards can span sections.
+function sectionRewards(qs){
+  let total=0,unpaid=0;
+  for(const q of qs){
+    if(q.option){
+      total+=q.reward;
+      if(!hasPassed(q))unpaid+=q.reward;
+    }else for(const coin of individualCoins(q)){
+      total+=coin.amount;
+      if(!engineStatus.claimedRewards?.includes(coin.id))unpaid+=coin.amount;
+    }
+  }
+  if(!total)return '';
+  const amount=mass(Math.round(total*10)/10);
+  if(creative)return '本节单题奖励共 '+amount;
+  return '本节单题奖励共 '+amount+(unpaid?'，未领 '+mass(Math.round(unpaid*10)/10):'，已领完');
 }
 const rewardGroupsFor=q=>nativeRewardGroups.filter(g=>g.lines.includes(q.sourceLine));
 function rewardSummary(q,groups=rewardGroupsFor(q)){
   const parts=[];
-  if(creative)return '';
   const individual=proofRewardLabel(q),shared=rewardAmount(sharedRewards(q)),joint=rewardAmount(groups);
   if(individual)parts.push('奖励：'+individual);
   if(shared)parts.push('共享奖励：'+shared);
@@ -773,8 +900,9 @@ function incomeOptions(shortfall,sectionId,exclude=[]){
   }
   for(const q of library.byId.values()){
     const section=library.sectionMap.get(q.section);
-    const amount=(rewardFor(q,engineStatus.claimedRewards)?.amount||0)+(bonuses.get(q.sourceLine)||0);
-    if(!amount||exclude.includes(q.sourceLine)||q.challenge||q.section.includes('experiment')||!isOpen(section)||tollsFor(q).some(tollDue)||!requiredProofTools(q).every(canUseTool)||
+    const amount=q.option?(!hasPassed(q)&&extra.ready(q)?q.reward:0):
+      (rewardFor(q,engineStatus.claimedRewards)?.amount||0)+(bonuses.get(q.sourceLine)||0);
+    if(!amount||exclude.includes(q.sourceLine)||q.challenge||q.section.includes('experiment')||!isOpen(section)||tollsFor(q).some(tollDue)||(!q.option&&!requiredProofTools(q).every(canUseTool))||
       !hasPassed(q)&&!(library.namedInputs.get(q.id)||[]).every(hasPassed))continue;
     choices.push({q,amount,sameChapter:section.chapter===chapter});
   }
@@ -1045,6 +1173,7 @@ function renderUnlocks(limit=Infinity){
       ...uses.map(other=>proofLink(other.sourceLine)));
     destination([]).append(card);
   }
+  if(!scope&&searchScope==='routes')count+=extra.search(host,query,limit-count,'routes');
   if(others.childElementCount)host.append(make('h3','其他匹配结果','route-section'),others);
   if(!count)host.append(make('p','没有找到匹配的解锁路线。'));
   return count;
@@ -1106,57 +1235,68 @@ function sectionEntrances(section){
   }
   return rows;
 }
+function showIllustration(section,example){
+  focusDesk(false);mobilePane(false);
+  if(activeSheet)closeSheet(false);
+  if(onlyMissing||sec()?.id!==section){
+    onlyMissing=false;
+    readSection(section);
+  }
+  const selector=example?'[data-illustration="'+example.id+'"]':'figure.visual';
+  const view=$('page').querySelector(selector);
+  if(!view)return;
+  view.tabIndex=-1;
+  view.scrollIntoView({block:'start'});
+  view.focus({preventScroll:true});
+}
 function renderPage(preserve=false){
   const s=sec();if(!s)return;
-  const scroll=$('book').scrollTop,page=clear('page'),ch=chapters.find(c=>c.id===s.chapter);
-  const siblings=library.byChapter.get(s.chapter),number=siblings.indexOf(s)+1;
+  const scroll=$('book').scrollTop,page=clear('page'),ch=readingChapters().find(c=>c.id===s.chapter);
+  const siblings=chapterSections(ch),number=siblings.indexOf(s)+1;
   $('crumb').textContent=ch.label+' · '+ch.title;
   const disclosure=(element,key)=>{
     const id=s.id+'/'+key;element.open=!!book.disclosures[id];
     element.ontoggle=()=>{if(element.isConnected&&element.open!==!!book.disclosures[id]){book.disclosures[id]=element.open;queueSave()}};
   };
   append(page,make('div',ch.label+'  /  第 '+number+' 节','folio'),make('h1',s.title),make('p',s.lead,'lead'));
-  const qs=library.bySection.get(s.id),summary=counts(qs);
+  const groups=unitsFor(s),qs=groups.flatMap(g=>g.questions),summary=counts(qs);
   function jumpToExercises(missingOnly){
     onlyMissing=missingOnly;renderPage(true);
-    ($('page').querySelector('.exercise-group')||$('page').querySelector('.practice-head'))?.scrollIntoView({block:'start'});
+    ($('page').querySelector('.exercise-group > h3')||$('page').querySelector('.practice-head'))?.scrollIntoView({block:'start'});
   }
-  const keys=unitsFor(s).flatMap(g=>g.questions).filter(q=>isKeyQuestion(q)&&!hasPassed(q)&&!replacedKey(q));
-  const key=keys.find(q=>requiredProofTools(q).every(canUseTool)&&!tollsFor(q).some(tollDue))||keys[0];
+  const keys=qs.filter(q=>isKeyQuestion(q)&&!hasPassed(q)&&!replacedKey(q));
+  const key=keys.find(readyToPractice)||keys[0];
   if(number===1){
-    const [title,intro]=chapterIntros[ch.id];
+    const [title,intro]=ch.intro??chapterIntros[ch.id];
     const opening=make('details',null,'toolbox reading');
     disclosure(opening,'chapter-intro');
     append(page,append(opening,make('summary','本章导读 · '+title),make('p',intro)));
   }
-  const flow=lessonFlow(s,courseReadings);
+  const flow=lessonFlow(s,s.readings??courseReadings);
   function explainBefore(host,line){
     if(onlyMissing)return;
     for(const {kind,item} of flow.get(line)||[]){
       if(kind==='figure'){
-        host.append(figure(item));
+        if(!readingFigures.has(item))readingFigures.set(item,figure(item));
+        host.append(readingFigures.get(item));
       }else if(kind==='reading'){
         const details=readingDetails(item);
         disclosure(details,item.title);host.append(details);
-      }else{
-        const prose=make('div',null,'prose');
-        append(prose,make('h2',item.title),make('p',item.text));
-        if(item.example)prose.append(make('pre',item.example,'example'));
-        host.append(prose);
-      }
+      }else host.append(conceptBlock(item));
     }
   }
   function references(){
     const referenceNav=make('nav',null,'section-shortcuts');referenceNav.setAttribute('aria-label','本节查阅');
     const constructionCount=new Set(qs.flatMap(q=>constructionsByLine.get(q.sourceLine)||[])).size;
     if(constructionCount)referenceNav.append(button('本节构造与记号 · '+constructionCount,()=>openUnlocks({section:s.id},'constructions'),'anchor-btn'));
+    extra.sectionTools(referenceNav,s.id);
     if(referenceNav.childElementCount)page.append(referenceNav);
     if(s.tools?.length){
       const d=make('details',null,'toolbox');disclosure(d,'tools');d.append(make('summary','本节工具与用法 · '+s.tools.length));
       const list=make('ul');for(const t of s.tools){const li=make('li');append(li,make('strong',t.name+'　'),document.createTextNode(t.text||''));if(t.example)li.append(make('div',t.example,'example'));list.append(li)}
       append(page,append(d,list));
     }
-    const related={ 'first-sub':['first-scope'],'sets-ext':['first-sub','first-quant'],'sets-pairs':['sets-build','sets-int'],
+    const related=s.related??{ 'first-sub':['first-scope'],'sets-ext':['first-sub','first-quant'],'sets-pairs':['sets-build','sets-int'],
       'sets-int':['sets-pairs','arith-rec'],'arith-prime':['arith-order','arith-ind'],'arith-signed':['sets-int','arith-rec'],
       'arith-experiment':['arith-ind'],'arith-fractions':['arith-signed','arith-prime'],
       'arith-cuts':['arith-fractions'],'arith-limits':['arith-cuts','arith-fractions'],
@@ -1164,7 +1304,10 @@ function renderPage(preserve=false){
       'tt-higher':['tt-transport','tt-circle','tt-winding'],'tt-tree':['tt-list'],'tt-infinite':['tt-equivalence','sets-infinite'] }[s.id];
     if(related){
       const nav=make('nav',null,'related');nav.setAttribute('aria-label','相关小节');nav.append(make('small','关联阅读'));
-      for(const id of related){const linked=library.sectionMap.get(id);if(linked)nav.append(button(linked.title,()=>readSection(id),'anchor-btn'))}
+      for(const id of related){
+        const linked=readingSection(id);
+        if(linked)nav.append(button(linked.title,()=>readSection(id),'anchor-btn'));
+      }
       page.append(nav);
     }
   }
@@ -1176,23 +1319,37 @@ function renderPage(preserve=false){
   filter.setAttribute('aria-pressed',String(onlyMissing));
   practice.setAttribute('aria-label','本节题目');
   append(practice,progressTally(summary),filter,button('跳到练习',()=>jumpToExercises(onlyMissing)));
+  if(s.visual)practice.append(button('本节图解',()=>showIllustration(s.id)));
+  for(const q of qs){
+    const example=q.option&&pageIllustration(q.id);
+    if(example?.id===q.id)practice.append(button(example.title,()=>showIllustration(s.id,example)));
+  }
   if(key)practice.append(button('下一道关键题',()=>selectQuestion(key.id,true)));
   page.append(practice);
+  const award=sectionRewards(qs);
+  if(award)page.append(make('small',award,'section-awards'));
   const shownUnlocks=new Set(),shownPacks=new Set(),lists=new Map();
-  for(const g of unitsFor(s)){
+  for(const g of groups){
     const remaining=g.questions.filter(q=>!hasPassed(q));
     const visible=onlyMissing?remaining:g.questions;
     if(!visible.length)continue;
-    explainBefore(page,g.lines[0]);
     const part=make('section',null,'exercise-group');part.id=g.id;part.tabIndex=-1;
-    append(part,make('h3',g.title),progressTally(counts(g.questions)),make('p',g.intro));
+    const heading=[make('h3',g.title),progressTally(counts(g.questions)),...g.intro.split('\n').map(text=>make('p',text))];
+    // When a group opens with a question, let the reader see it before
+    // introducing the notation, examples and figures that address it.
+    if(g.introFirst)append(part,...heading);
+    explainBefore(part,g.lines[0]);
+    if(!g.introFirst)append(part,...heading);
     const list=make('div',null,'question-list');
     for(const q of g.questions){
       if(q.sourceLine!==g.lines[0])explainBefore(list,q.sourceLine);
       const shown=!onlyMissing||!hasPassed(q);
       if(shown){
+        if(q.claim&&!onlyMissing)list.append(make('pre',q.target,'example'));
+        if(q.option&&!onlyMissing)extra.demos.append(list,q.id,'page');
+        const purpose=purposeFor(q);
         const row=questionRow(q,()=>selectQuestion(q.id),
-          purposes[q.sourceLine]?make('small',purposes[q.sourceLine],'question-purpose'):null);
+          purpose?make('small',purpose,'question-purpose'):null);
         list.append(row);
       }
       for(const pack of packsFor(q)){
@@ -1207,15 +1364,15 @@ function renderPage(preserve=false){
   if(onlyMissing&&!summary.pending)page.append(make('p','本节所有题目都已通过。'));
   const end=make('div',null,'page-end'),next=siblings[number];
   append(end,...sectionEntrances(s));
-  const unfinished=qs.filter(q=>q.id!==book.question&&!hasPassed(q));
+  const unfinished=qs.filter(q=>q.id!==book.question&&!hasPassed(q)&&readyToPractice(q));
   const missing=unfinished.find(q=>!q.challenge)||unfinished[0];
   if(missing)end.append(button(missing.challenge?'查看本节探索题':'继续本节未通过题',()=>selectQuestion(missing.id,true)));
-  end.append(next?button('下一节　›',()=>readSection(next.id)):button('查看全书目录',()=>openIndex()));page.append(end);
+  end.append(next?button('下一节　›',()=>readSection(next.id)):button('查看全书目录',()=>openIndex('toc')));page.append(end);
   if(preserve)$('book').scrollTop=scroll;
 }
 function hintsState(q){return book.hints[q.id]??={open:false,steps:[],details:[]}}
 function toggleIndex(arr,n,on){if(on&&!arr.includes(n))arr.push(n);if(!on&&arr.includes(n))arr.splice(arr.indexOf(n),1)}
-const hasFormalExample=q=>!q.challenge&&(q.kind==='p'||q.kind==='d');
+const hasFormalExample=q=>!q.option&&!q.challenge&&(q.kind==='p'||q.kind==='d');
 function referenceStep(q,state){
   if(!hasFormalExample(q))return null;
   if(!examples){
@@ -1224,11 +1381,14 @@ function referenceStep(q,state){
     examplesRequest??=Promise.all([
       fetch('content/classic-walkthroughs.json'),
       import('../solutions/passages/hints.mjs')
-    ]).then(async ([response,{hintSheets}])=>{
+    ]).then(async ([response,{hintSheets,hintReferences}])=>{
       if(!response.ok)throw Error('无法读取证明表');
       const raw=await response.json(),cache=new Map();
       examples=line=>{
-        if(!cache.has(line))cache.set(line,hintSheets(line,raw[line]||[]));
+        if(!cache.has(line)){
+          const sheets=hintSheets(line,raw[line]||[]);
+          cache.set(line,{sheets,...hintReferences(sheets)});
+        }
         return cache.get(line);
       };
     }).catch(error=>{examplesRequest=null;throw error;});
@@ -1239,7 +1399,7 @@ function referenceStep(q,state){
     });
     return wait;
   }
-  const sheets=examples(q.sourceLine);
+  const {sheets,titles,parts}=examples(q.sourceLine);
   if(!sheets?.length)return null;
   const d=make('details',null,'step');d.open=!!state.walkthrough;
   d.append(make('summary','逐步推演这道题'));
@@ -1276,13 +1436,17 @@ function referenceStep(q,state){
   d.append(make('p',sheets.length===1?'从一张空表起步。每次输入一行，再和下方的结果对照。':'按下拉菜单的顺序逐表推演。换表时点表签旁的加号开一张空表。同一表内换到下一段说明时，保留已经写下的行。命令 m 会把引理记入规则库，下一张表可以直接用。'));
   let sheetIndex=Math.min(Math.max(0,state.demoSheet||0),sheets.length-1);
   const picker=make('select');picker.setAttribute('aria-label','选择示范中的引理或主证明');
-  sheets.forEach((s,i)=>{
-    const title=/^引理 \d+$/.test(s.title)?sharedRuleLabel(s.rule,s.statement)||(s.groups?.length===1&&s.groups[0].title)||s.title:s.title;
+  titles.forEach((title,i)=>{
     const o=make('option',(i+1)+'. '+title);o.value=String(i);picker.append(o);
   });
   picker.value=String(sheetIndex);
   const statement=make('p',null,'progress-intro');
-  if(sheets.length>1)append(d,picker,statement);
+  const history=[];
+  const back=button('',()=>{
+    const previous=history.pop();
+    selectTable(previous.index,previous.step);
+  },'pack-name');
+  if(sheets.length>1)append(d,picker,back,statement);
   const explanation=make('p',null,'detail'),meaning=make('div',null,'progress-intro');
   d.append(explanation,meaning);
   const count=make('small'),command=make('pre',null,'example'),result=make('p'),actions=make('div',null,'target-actions');
@@ -1306,20 +1470,39 @@ function referenceStep(q,state){
   }));
   append(actions,previous,next,copy,fill);append(d,count,command,result,actions,fillStatus);
   let step=state.demoStep??-1;
-  picker.onchange=()=>{sheetIndex=Number(picker.value);state.demoSheet=sheetIndex;show(-1);queueSave()};
+  function selectTable(index,position){
+    picker.value=String(index);sheetIndex=state.demoSheet=index;
+    show(position);picker.focus();
+  }
+  picker.onchange=()=>{history.length=0;selectTable(Number(picker.value),-1)};
+  function citation(index,text){
+    if(index===sheetIndex)return text;
+    const ref=button(text,()=>{
+      history.push({index:sheetIndex,step});
+      selectTable(index,-1);
+    },'pack-name');
+    ref.title='查看表 '+(index+1)+'「'+titles[index]+'」';
+    return ref;
+  }
+  function explain(element,text){
+    element.replaceChildren(...parts(text).map(part=>typeof part==='string'?part:
+      citation(part.index,'「'+part.title+'」')));
+    element.hidden=!element.textContent;
+  }
   function show(index){
     const sheet=sheets[sheetIndex],{commands,results}=sheet;
+    picker.title=titles[sheetIndex];
+    back.hidden=!history.length;
+    if(history.length)back.textContent='返回表 '+(history.at(-1).index+1);
     statement.hidden=!sheet.statement;
     statement.textContent=sheet.statement?'本表要证　'+sheet.statement:'';
     step=Math.max(-1,Math.min(commands.length-1,index));state.demoStep=step;
     const stage=sheet.groups?.findLast(g=>g.start<=Math.max(0,step));
-    explanation.textContent=stage?stage.title+'。'+stage.why:sheet.why||classicLemmaReading(sheet.statement)?.[1]||'';
-    explanation.hidden=!explanation.textContent;
+    explain(explanation,stage?stage.title+'。'+stage.why:sheet.why||classicLemmaReading(sheet.statement)?.[1]||'');
     const note=sheet.rowNotes?.[step];
-    meaning.hidden=!note;
-    meaning.textContent=note?.text||'';
-    if(note?.source)meaning.append('　'+note.name+'（见表 '+(note.source.index+1)+'）');
-    if(note?.supply!=null)meaning.append('　由表 '+(note.supply+1)+' 的 p'+step+' 提供。');
+    explain(meaning,note?.text||'');
+    if(note?.source)meaning.append('（',citation(note.source.index,'见表 '+(note.source.index+1)),'）');
+    if(note?.supply!=null)meaning.append('　由',citation(note.supply,'表 '+(note.supply+1)),' 的 p'+step+' 提供。');
     previous.disabled=step<0;copy.disabled=step<0;
     fill.disabled=step<0||!canFill();
     fillStatus.hidden=step<0||canFill();
@@ -1336,6 +1519,7 @@ function referenceStep(q,state){
   show(step);return d;
 }
 function hintAccess(q){
+  if(q.option)return extra.ready(q)&&(creative||(engineStatus.optional.hints[q.id]||0)>=q.hints.length);
   const levels=hintStepsFor(q),gates=hintTollsFor(q);
   return engineStatus.mode==='creative'||engineStatus.legacyHintLessons?.includes(q.id)||
     (levels.length>0&&(engineStatus.hintLevels?.[q.id]||0)>=levels.length)||
@@ -1346,8 +1530,8 @@ function renderHints(){
   const state=hintsState(q);host.hidden=!state.open||!Number.isFinite(engineStatus.amount);
   if(host.hidden)return;
   append(host,make('h3',qTitle(q)),append(make('section',null,'reflection'),
-    append(make('h4','先想一想'),make('small','免费')),make('p',reflectionQuestions[q.sourceLine],'reflection-question')),
-    make('pre',questionStatement(q),'example'));
+    append(make('h4','先想一想'),make('small','免费')),make('p',q.ask||reflectionQuestions[q.sourceLine],'reflection-question')),
+    formulaLegend(q),make('pre',questionStatement(q),'example'));
   const localOpen=hintAccess(q);
   const pricing=hintPricing(q);
   if(q.challenge)host.append(button('查看探索题说明',()=>openChallenge(q),'anchor-btn'));
@@ -1355,9 +1539,15 @@ function renderHints(){
   if(rewardNote)host.append(make('p',rewardNote,'reward-summary'));
   if(pricing.remaining)host.append(make('p','未开放的提示共 '+mass(pricing.remaining)+' · 当前推理素 '+mass(engineStatus.amount),'economy-note'));
   for(const gate of pricing.gates)showToll(host,gate,passedLines(),false);
-  if(pricing.levels.length)renderPaidHints(host,q,pricing);
+  if(q.option&&!extra.ready(q)){
+    host.append(make('p','满足前置条件后可阅读本题的讲解。'));
+    extra.links(host,q);
+  }else if(pricing.levels.length){
+    if(q.option&&pricing.remaining)host.append(make('p','原课入口需预留 '+mass(engineStatus.optional.reserve)+'。','economy-note'));
+    renderPaidHints(host,q,pricing);
+  }
   if(!q.challenge&&localOpen&&q.reading&&!q.steps.some(step=>step.title===q.reading||step.hint===q.reading))host.append(make('p',q.reading,'progress-intro'));
-  if(!q.challenge&&localOpen)q.steps.forEach((step,i)=>{
+  if(!q.challenge&&localOpen)q.steps?.forEach((step,i)=>{
     const d=make('details',null,'step');d.open=state.steps.includes(i);
     const deeper=make('details');deeper.open=state.details.includes(i);
     append(deeper,make('summary','展开这一步的做法'),make('p',step.detail,'detail'));
@@ -1369,7 +1559,7 @@ function renderHints(){
     append(host,referenceStep(q,state));
     for(const reading of courseReadings.filter(r=>r.exercise===q.sourceLine))host.append(readingDetails(reading));
     const guideLink=make('a','打开本题的逐题攻略','solution-link');
-    guideLink.href='guide.html'+suffix+'#q-'+q.sourceLine;guideLink.target='_blank';guideLink.rel='opener';host.append(guideLink);
+    guideLink.href=$('guide-link').href;guideLink.target='_blank';guideLink.rel='opener';host.append(guideLink);
   }
   const note=make('textarea');note.value=book.notes[q.id]||'';note.rows=2;note.placeholder='记下已证引理或卡住的子目标…';note.setAttribute('aria-label','本题证明笔记');
   note.oninput=()=>{book.notes[q.id]=note.value;queueSave()};host.append(note);
@@ -1385,7 +1575,7 @@ function renderPaidHints(host,q,{levels,read:available}){
     const unlocked=i<available,price=level.cost;
     card.dataset.hintLevel=String(i+1);
     card.append(make('summary',(tiered?(i+1)+' · ':'')+(unlocked?level.title:level.preview||level.title)+' · '+(unlocked?'已开放':mass(price))));
-    if(!unlocked&&!tiered){
+    if(!unlocked&&!tiered&&!q.option){
       const contents=['本题的 '+q.steps.length+' 个推导要点'];
       if(level.paragraphs)contents.push('难点详解');
       if(hasFormalExample(q))contents.push('可逐行输入的推理示范');
@@ -1426,14 +1616,16 @@ function renderPaidHints(host,q,{levels,read:available}){
       }
     }else if(i===available){
       const buy=button('支付 '+mass(price)+' 阅读',()=>busy(async()=>{
-        engineStatus=await rpc('purchaseHint',{id:q.id,level:i+1});engineDirty=true;
+        engineStatus=q.option?await rpc('buyExtra',{id:q.id,step:i}):await rpc('purchaseHint',{id:q.id,level:i+1});
+        engineDirty=true;
         const stored=await queueSave(true);
         renderTarget();const opened=$('hint-pane').querySelector('[data-hint-level="'+(i+1)+'"]');
         if(!stored)throw Error('提示已在工作台开放，本地保存失败。请在关闭前导出存档。');
         if(opened)opened.open=true;toast(tiered?'这一级提示已开放。':'已购买讲解，可以随时回来读。');
       }),'primary');
-      buy.disabled=engineStatus.amount<price;
-      if(buy.disabled)append(card,make('p','还差 '+mass(price-engineStatus.amount)+'。也可以直接尝试这道题。'),incomeOptions(price-engineStatus.amount,q.section,[q.sourceLine]));
+      const shortfall=price+(q.option?engineStatus.optional.reserve:0)-engineStatus.amount;
+      buy.disabled=shortfall>0;
+      if(buy.disabled)append(card,make('p','还差 '+mass(shortfall)+'。也可以直接尝试这道题。'),incomeOptions(shortfall,q.section,[q.sourceLine]));
       card.append(buy);
     }else card.append(make('p','读过上一级后即可打开。'));
     box.append(card);
@@ -1442,10 +1634,23 @@ function renderPaidHints(host,q,{levels,read:available}){
 }
 function showStatement(q,groups,statement,showHints){
   const body=clear('full-statement');
-  append(body,make('h3',qTitle(q)),make('p',purposes[q.sourceLine],'target-purpose'),
-    make('pre',statement,'example'));
-  const reward=!creative&&proofRewardLabel(q);
-  if(reward)body.append(make('p','奖励：'+reward,'reward-summary'));
+  body.append(make('h3',qTitle(q)));
+  if(q.option){
+    for(const line of q.intro.split('\n'))body.append(make('p',line,'target-purpose'));
+    if(q.claim)for(const block of unitFor.get(q.id).blocks)body.append(conceptBlock(block));
+    if(q.claim)body.append(make('p',q.claim));
+  }else body.append(make('p',purposeFor(q),'target-purpose'));
+  const symbols=statementSymbols(q,library);
+  const reading=statementExample(q,symbols);
+  if(reading)body.append(make('p',reading,'statement-reading'));
+  body.append(make('pre',statement,'example statement-goal'));
+  if(q.setup?.length)body.append(make('small','进入本题后，在类型工作区左侧的公理表点「加入本题定义」，即可在笔记里使用这些写法。'));
+  if(q.option){
+    appendHelpers(body,q);
+    extra.lesson(body,q);
+  }
+  const reward=creative?rewardSummary(q):proofRewardLabel(q);
+  if(reward)body.append(make('p',creative?reward:'奖励：'+reward,'reward-summary'));
   for(const details of creative?[]:sharedRewardNotes(q)){
     details.open=true;
     body.append(details);
@@ -1487,14 +1692,19 @@ function setFavorite(q,saved){
   if(activeSheet==='library-dialog')renderIndex();
   queueSave();
 }
+function favoriteButton(q){
+  const mark=button('',()=>setFavorite(q,!book.markedQuestions.includes(q.id)));
+  mark.id='bookmark';updateFavoriteButton(mark,q);
+  return mark;
+}
 function renderTarget(){
   const root=clear('target'),q=current();if(!q)return;
-  $('guide-link').href='guide.html'+suffix+'#q-'+q.sourceLine;
+  $('guide-link').href=q.option?'optional-guide.html'+suffix+'#'+q.id:'guide.html'+suffix+'#q-'+q.sourceLine;
   updateWallet();
   const translated=proofTarget(q);
   const top=make('div',null,'target-top');
   const groups=creative?[]:rewardGroupsFor(q);
-  const rewards=rewardSummary(q,groups);
+  const rewards=rewardSummary(q);
   const statement=questionStatement(q);
   function openStatement(){
     showSheet('statement-sheet');
@@ -1506,16 +1716,19 @@ function renderTarget(){
   append(top,heading,questionBadges(q,root));
   if(rewards){
     const summary=button(rewards,openStatement,'target-reward reward-summary');
-    summary.title='查看奖励条件和领取记录';
+    summary.title=creative?'查看奖励金额':'查看奖励条件和领取记录';
     top.append(summary);
   }
   if(activeSheet==='statement-sheet')showStatement(q,groups,statement,showHints);
   const actions=make('div',null,'target-actions');
   const toll=tollsFor(q).find(tollDue);
-  const missing=requiredProofTools(q).find(id=>!canUseTool(id)&&!toll?.grants.includes(id));
+  const missing=!q.option&&requiredProofTools(q).find(id=>!canUseTool(id)&&!toll?.grants.includes(id));
   let submit,canSubmit=true;
   const notice=make('div',null,'economy-note');
-  if(missing){
+  if(q.option&&!extra.ready(q)){
+    extra.links(notice,q);
+    submit=button('查看前置条件',openStatement,'primary');
+  }else if(missing){
     const source=sourcesFor(missing)[0],choices=hasChoices(missing);
     const prerequisite=!choices&&source?.lines.map(line=>byLine.get(line)).find(other=>!hasPassed(other));
     if(cardForTool.get(missing)?.exercise===q.sourceLine)notice.append('还未满足「',toolLink(missing),'」的进入条件。');
@@ -1546,27 +1759,44 @@ function renderTarget(){
   }
   const hintButton=button(activeSheet==='hint-sheet'?'收起提示':'分步提示',showHints);
   hintButton.title='先看本题的免费设问';
-  append(actions,submit,engineStatus.cheat&&button('一键完成',()=>busy(completeQuestion),'complete-question'),hintButton,button('回到题目',()=>goToQuestion(q)));
+  append(actions,submit,engineStatus.cheat&&button('一键完成',()=>busy(completeQuestion),'complete-question'),
+    hintButton,button('回到题目',()=>goToQuestion(q)));
+  const example=q.option&&pageIllustration(q.id);
+  if(example)actions.append(button(example.title,()=>showIllustration(q.section,example)));
+  if(extra.enabled()&&q.kind[0]!=='t'){
+    actions.append(button('数系工具',()=>extra.open(sectionDomain[q.section]??'N')));
+  }
   for(const pack of packsFor(q))actions.append(button(packLabel(pack),()=>openPacks(pack.id),'pack-name'));
-  const mark=button('',()=>setFavorite(q,!book.markedQuestions.includes(q.id)));
-  mark.id='bookmark';
-  updateFavoriteButton(mark,q);
-  actions.append(mark);
+  actions.append(favoriteButton(q));
   const typeSymbols={'->':' → ','~=':' ≃ ','===':' ≡ '};
   const math=q.kind==='t'?statement.replace(/===|->|~=/g,t=>typeSymbols[t]):statement;
   const formula=make('div',math,'formula');formula.title=statement;
+  const symbols=statementSymbols(q,library);
+  linkSymbols(formula,symbols,{
+    available:!q.option||extra.ready(q),
+    source:source=>chooseFromIndex(source),
+    reference:card=>openTools(card.id,[],q.kind.startsWith('t')?'types':'rules'),
+    definition:(name,card)=>busy(async()=>{
+      if(card&&(book.preview||!canUseTool(card.unlock)))return openTools(card.id,[],'types');
+      if(book.layer!=='tt')await presentLayer('tt');
+      if(await rpc('showDefinition',{id:q.id,name}))mobilePane(true);
+      else if(card)openTools(card.id,[],'types');
+    })
+  });
   if(q.kind==='t:='||math.length>100||math.includes('\n')){
     formula.classList.add('long-formula');formula.tabIndex=0;
   }
-  append(root,top,formula,notice.hasChildNodes()?notice:null,actions,
+  const caption=formulaLegend(q,symbols);
+  append(root,top,caption,formula,notice.hasChildNodes()?notice:null,actions,
     feedback?make('p',feedback,'feedback'):null);
+  if(q.name===':=Combin')root.append(make('small','阶乘公式用于 k≤n。k>n 时，Combin n k 应算得 0。','economy-note'));
   if(q.kind.startsWith('t')&&/类型推断超时|本次验算超时/.test(feedback)){
     root.querySelector('.feedback').append(button('修改超时',()=>openSettings(true),'edit-timeout'));
   }
   const namedInputs=library.namedInputs.get(q.id);
   if(namedInputs){
     const prior=make('div',null,'target-actions');prior.append(make('small','本题用到你在类型层写的定义'));
-    for(const source of namedInputs)prior.append(button(source.name.slice(2)+' · 查看定义题',()=>chooseFromIndex(source),'anchor-btn'));
+    for(const source of namedInputs)prior.append(button(qTitle(source)+' · 查看定义题',()=>chooseFromIndex(source),'anchor-btn'));
     root.append(prior);
   }
   if(toll&&!missing&&engineStatus.amount<toll.cost)append(root,incomeOptions(toll.cost-engineStatus.amount,q.section));
@@ -1574,7 +1804,7 @@ function renderTarget(){
   if(hasPassed(q)){
     const peers=unitsFor(library.sectionMap.get(q.section)).flatMap(g=>g.questions);
     const index=peers.indexOf(q);
-    const remaining=[...peers.slice(index+1),...peers.slice(0,index)].filter(other=>!hasPassed(other));
+    const remaining=[...peers.slice(index+1),...peers.slice(0,index)].filter(other=>!hasPassed(other)&&readyToPractice(other));
     const next=remaining.find(other=>!other.challenge)||remaining[0];
     if(next)actions.append(button(next.challenge?'查看下一道探索题':'下一道未通过题',()=>selectQuestion(next.id,true)));
     if(remaining.length&&remaining.every(other=>revisits.has(other.sourceLine))){
@@ -1672,9 +1902,9 @@ function renderTools(limit=Infinity){
     host.append(d);
   }
   if(!referenceIds.length||query){
-    for(const section of sections){
-      const typeSection=ttSections.includes(section);
-      for(const item of section.tools){
+    for(const section of library.routeSections){
+      const typeSection=ttSections.some(s=>s.id===section.id)||section.chapter===gameChapter.id;
+      for(const item of section.tools??[]){
         if(['录制宏','类型断言'].includes(item.name))continue;
         const categories=item.referenceCategory?.split(' ')??(typeSection?[]:['rules']);
         if(referenceCategory!=='all'&&!(typeSection&&referenceCategory==='types')&&!categories.includes(referenceCategory))continue;
@@ -1687,6 +1917,7 @@ function renderTools(limit=Infinity){
       }
     }
   }
+  if(query||!referenceIds.length)matches+=extra.search(host,query,limit-matches,referenceCategory);
   $('tool-count').textContent='共 '+matches+' 条';
   if(!matches){
     host.append(make('p','没有找到匹配的条目。'));
@@ -1701,20 +1932,41 @@ function openTools(query='',ids=[],category=ids.length||query?'all':referenceCat
   if(!library)return;
   referenceCategory=category;referenceIds=ids;$('search').value=query;searchBook('tools');
 }
+let checkingType=null;
+function stopTypeSearch(){
+  $('type-search-stop').disabled=true;
+  $('type-search-count').textContent='正在停止验题…';
+  $('engine').contentWindow.postMessage({source:'guided-book',action:'cancelTypeSearch'},location.origin);
+}
+$('type-search-stop').onclick=stopTypeSearch;
+$('type-search-progress').oncancel=e=>{e.preventDefault();stopTypeSearch()};
 async function check(){
   const q=current();
   const previous=engineStatus;
   feedback=q.kind==='t:='?'正在检查定义…':'正在验证证明…';renderTarget();
-  const ok=await rpc('check',{id:q.id,explain:true});
+  let ok;
+  if(q.kind.startsWith('t')){
+    checkingType=q.id;
+    $('type-search-stop').disabled=false;
+  }
+  try{ok=await rpc('check',{id:q.id,explain:true})}
+  finally{checkingType=null;$('type-search-progress').close()}
   if(ok===true||ok?.passed===true){
-    const before=new Set(sections.filter(isOpen).map(s=>s.id));
+    const before=new Set(library.routeSections.filter(isOpen).map(s=>s.id));
     engineStatus=await rpc('status');
-    if(!book.passed.includes(q.id))book.passed.push(q.id);
-    const unlocked=sections.filter(s=>isOpen(s)&&!before.has(s.id));
+    if(!q.option&&!book.passed.includes(q.id))book.passed.push(q.id);
+    const unlocked=library.routeSections.filter(s=>isOpen(s)&&!before.has(s.id));
     const earned=engineStatus.amount-previous.amount;
     feedback=(q.kind==='t:='?'定义已通过本题的计算检查。':'证明已验证。')+(earned>0?'本次已领 '+mass(earned)+'。':'')+achievementNotice(previous,engineStatus)+(unlocked.length?'已解锁 '+unlocked.map(s=>s.title).join('、')+'。':'');
-    toast(feedback);engineDirty=true;queueSave();renderPage(true);if(activeSheet==='library-dialog')renderIndex();
-  }else feedback=ok?.reason||{p:'尚未找到此次目标的无假设推导。检查定理表中的结论及假设行。',d:'尚未找到结论和条件都匹配的自录规则。检查前提次序，并把推演录成宏。',t:'暂未找到具有该类型的完整证据。检查类型、尚未解决的目标及依赖行。','t:=':'定义尚未通过本题的计算检查。核对定义名称、输入顺序与边界例子。'}[q.kind];
+    toast(feedback);engineDirty=true;queueSave();renderPage(true);
+  }else{
+    if(q.kind.startsWith('t')&&hasPassed(q)){
+      engineStatus=await rpc('status');renderPage(true);
+    }
+    feedback=ok?.reason||{p:'尚未找到此次目标的无假设推导。检查定理表中的结论及假设行。',d:'尚未找到结论和条件都匹配的自录规则。检查前提次序，并把推演录成宏。',t:'暂未找到具有该类型的完整证据。检查类型、尚未解决的目标及依赖行。','t:=':'定义尚未通过本题的计算检查。核对定义名称、输入顺序与边界例子。'}[q.kind];
+  }
+  if(activeSheet==='library-dialog')renderIndex();
+  if(activeSheet==='optional-sheet')extra.refresh();
   renderTarget();
 }
 async function presentLayer(layer){
@@ -1730,7 +1982,7 @@ async function presentLayer(layer){
   renderHints();if(progress){await rpc('layer',{layer:'fs'});engineStatus=await rpc('status');renderProgress()}else await rpc('layer',{layer});queueSave();
 }
 function renderProgress(){
-  const host=clear('progress'),done=new Set([...book.passed,...book.historical].filter(id=>library.byId.has(id)));
+  const host=clear('progress'),done=[...library.byId.values()].filter(hasPassed);
   const earned=new Set(engineStatus.achievements||[]);
   const chapterPanel=make('section'),achievementPanel=make('section'),nav=make('nav',null,'progress-tabs');
   chapterPanel.id='chapter-progress';achievementPanel.id='achievement-progress';
@@ -1768,26 +2020,27 @@ function renderProgress(){
   const extras=unlistedAchievements.filter(name=>earned.has(name));
   if(extras.length)achievementPanel.append(make('p','其他已获成就 · '+extras.join('、'),'progress-intro'));
   const metrics=make('div',null,'metrics');
-  for(const [n,title,tone] of [[done.size,'已通过','done'],[library.byId.size-done.size,'未通过','pending'],[sections.filter(isOpen).length+' / '+sections.length,'已开放小节','active']]){
+  for(const [n,title,tone] of [[done.length,'已通过','done'],[library.byId.size-done.length,'未通过','pending'],[library.routeSections.filter(isOpen).length+' / '+library.routeSections.length,'已开放小节','active']]){
     const tile=make('div');
     tile.dataset.tone=tone;
     metrics.append(append(tile,make('strong',n),make('small',title)));
   }
+  if(extra.enabled())chapterPanel.append(make('p','统计含原课 '+baseLibrary.byId.size+' 题、选修与资格练习 '+electives.length+' 题。关闭选修后仍保留进度。','progress-intro'));
   chapterPanel.append(metrics);
-  const imported=[...done].filter(id=>!book.passed.includes(id)).length;
+  const imported=done.filter(q=>proofStatus(q)==='historical').length;
   if(imported)chapterPanel.append(make('p','已通过的题目中，有 '+imported+' 题沿用存档中的通过记录。','progress-intro'));
   if(current()){
-    const q=current(),unit=library.sectionMap.get(q.section);
+    const q=current(),unit=readingSection(q.section);
     const continuation=make('div',null,'continuation');
     append(continuation,make('small','可从这里继续'),make('h3',unit.title),make('p',qTitle(q)),button('进入这道练习',()=>selectQuestion(q.id,true),'primary'));
     chapterPanel.append(continuation);
   }
-  for(const chapter of chapters){
-    const units=library.byChapter.get(chapter.id);
-    const questions=units.flatMap(s=>library.bySection.get(s.id));
+  for(const chapter of readingChapters()){
+    const units=chapterSections(chapter);
+    const questions=units.flatMap(sectionQuestions);
     const gates=questions.filter(isKeyQuestion);
-    const passedGates=gates.filter(q=>done.has(q.id)).length;
-    const remaining=questions.filter(q=>!done.has(q.id));
+    const passedGates=gates.filter(hasPassed).length;
+    const remaining=questions.filter(q=>!hasPassed(q));
     const passedQuestions=questions.length-remaining.length;
     const explorations=remaining.filter(q=>q.challenge).length;
     const row=make('div',null,'progress-line'),bar=make('progress');
@@ -1799,7 +2052,7 @@ function renderProgress(){
     const pending=pendingButton(remaining.length,()=>openIndex('pending',chapter.id));
     const exploreLabel='其中探索题 '+explorations;
     append(figures,make('span','已通过 '+passedQuestions+' / '+questions.length,'chapter-passed'),pending,
-      explorations?button(exploreLabel,()=>openIndex('pending',chapter.id,'explore'),'explore-count'):make('span',exploreLabel,'explore-count'));
+        explorations?button(exploreLabel,()=>openIndex('pending',chapter.id,'explore'),'explore-count'):make('span',exploreLabel,'explore-count'));
     append(row,make('strong',chapter.label+'　'+chapter.title),make('span','关键题 '+passedGates+' / '+gates.length),bar,figures);
     chapterPanel.append(row);
   }
@@ -1876,25 +2129,64 @@ function goToQuestionIfDesktop(q){
 }
 function openSectionFromIndex(s,group){
   if(!isOpen(s))return blocked(s);
+  onlyMissing=false;
   closeSheet(false);readSection(s.id);
   if(!group){$('book').scrollTop=0;$('page').focus({preventScroll:true})}
   if(group){
-    if(onlyMissing){onlyMissing=false;renderPage(true)}
     const anchor=$(group);anchor?.scrollIntoView({block:'start'});anchor?.focus({preventScroll:true});
   }
 }
-function treeBranch(title,id,opened,totals,section){
+function treeBranch(title,id,opened,totals,section,group){
   const details=make('details',null,'tree-branch');details.open=opened.has(id);
   const heading=make('summary');
   const locked=!isOpen(section);
-  const jump=button(title,()=>openSectionFromIndex(section),'branch-title');
-  jump.title=locked?'查看解锁条件':'从节首阅读';
+  const jump=button(title,()=>openSectionFromIndex(section,group),'branch-title');
+  jump.title=locked?'查看解锁条件':group?'从本组开始阅读':'从节首阅读';
   heading.title='展开或收起子目录';
   heading.append(jump,' ',progressTally(totals));
   if(locked)heading.append(' ',make('small','待解锁','branch-lock'));
   details.append(heading);
   details.ontoggle=()=>{if(details.isConnected){if(details.open)opened.add(id);else opened.delete(id)}};
   return details;
+}
+function indexQuestion(q){return questionRow(q,()=>chooseFromIndex(q))}
+// The settings shortcut is a filtered view of the same sections. Keep
+// its disclosure state independent of the full table of contents.
+const electiveFolders=new Set();
+function renderContents(root,electivesOnly=false){
+  const chapters=electivesOnly?electiveFolders:chapterFolders;
+  const sections=electivesOnly?electiveFolders:sectionFolders;
+  for(const ch of readingChapters()){
+    const items=[];
+    for(const s of chapterSections(ch)){
+      const qs=sectionQuestions(s);
+      const questions=electivesOnly?qs.filter(q=>q.option):qs;
+      if(!questions.length)continue;
+      const groups=unitsFor(s).filter(g=>!electivesOnly||g.questions.some(q=>q.option));
+      // A filtered section may start with several pages of the original
+      // course. Open its first visible group, retaining the real group ID.
+      const start=questions.length<qs.length?groups[0].id:undefined;
+      if(electivesOnly&&questions.includes(current())){
+        chapters.add(ch.id);sections.add(s.id);
+      }
+      items.push({s,questions,groups,start});
+    }
+    if(!items.length)continue;
+    const total=counts(items.flatMap(item=>item.questions));
+    const first=items.find(item=>isOpen(item.s))??items[0];
+    const chapter=treeBranch(ch.label+'　'+ch.title,ch.id,chapters,total,first.s,first.start);
+    for(const {s,questions,groups,start} of items){
+      const entry=treeBranch(s.title,s.id,sections,counts(questions),s,start);
+      for(const g of groups){
+        const row=button('',()=>openSectionFromIndex(s,g.id),'toc-entry');
+        append(row,make('span',g.title),progressTally(counts(g.questions)));
+        entry.append(row);
+        if(electivesOnly)entry.append(append(make('div',null,'question-list'),...g.questions.map(indexQuestion)));
+      }
+      chapter.append(entry);
+    }
+    root.append(chapter);
+  }
 }
 function renderIndex(){
   const root=clear('index-results');
@@ -1908,7 +2200,7 @@ function renderIndex(){
     }
     root.append(make('p','共 '+saved.length+' 题，未通过 '+saved.filter(q=>!hasPassed(q)).length+' 题','progress-intro'));
     for(const [i,q] of saved.entries()){
-      const section=library.sectionMap.get(q.section),chapter=chapters.find(c=>c.id===section.chapter);
+      const section=readingSection(q.section),chapter=readingChapters().find(c=>c.id===section.chapter);
       const entry=make('div',null,'saved-entry');
       const jump=button('',()=>chooseFromIndex(q),'saved-jump');
       jump.dataset.questionId=q.id;
@@ -1929,28 +2221,14 @@ function renderIndex(){
   if(currentFilter==='recent'){
     for(const id of book.recentQuestions){
       const q=library.byId.get(id);
-      if(q)root.append(questionRow(q,()=>chooseFromIndex(q)));
+      if(q)root.append(indexQuestion(q));
     }
     if(!root.childNodes.length)root.append(make('p','这里按进入练习的时间排列，最近的一题在最前面。'));
     return;
   }
   if(currentFilter==='toc'){
-    for(const ch of chapters){
-      const items=library.byChapter.get(ch.id);if(!items.length)continue;
-      const total=counts(items.flatMap(s=>library.bySection.get(s.id)));
-      const chapter=treeBranch(ch.label+'　'+ch.title,ch.id,chapterFolders,total,items.find(isOpen)||items[0]);
-      for(const s of items){
-        const qs=library.bySection.get(s.id),status=counts(qs);
-        const entry=treeBranch(s.title,s.id,sectionFolders,status,s);
-        for(const g of unitsFor(s)){
-          const row=button('',()=>openSectionFromIndex(s,g.id),'toc-entry');
-          append(row,make('span',g.title),progressTally(counts(g.questions)));
-          entry.append(row);
-        }
-        chapter.append(entry);
-      }
-      root.append(chapter);
-    }
+    renderContents(root);
+    extra.navigation(root);
     return;
   }
   renderQuestions(root,currentFilter);
@@ -1967,24 +2245,23 @@ function renderQuestions(root,filter,term='',limit=searchLimit){
     root.append(options);
   }
   if(hintIndex&&limit!==previewLimit)root.append(make('p','可以搜题名，也可以搜设问里的词。点开先看设问，需要具体做法时再选讲解。','progress-intro'));
-  if(directory&&indexScope)root.append(button((chapters.find(c=>c.id===indexScope)?.title||'本章')+'　× 移除范围',()=>{indexScope=null;renderIndex()},'anchor-btn'));
-  let matches=0;for(const s of sections){
+  if(directory&&indexScope)root.append(button((readingChapters().find(c=>c.id===indexScope)?.title||'本章')+'　× 移除范围',()=>{indexScope=null;renderIndex()},'anchor-btn'));
+  let matches=0;for(const s of library.routeSections){
     if(directory&&indexScope&&s.chapter!==indexScope)continue;
     if(filter==='open'&&!isOpen(s))continue;
     let firstMatch=true;
-    for(const q of library.bySection.get(s.id)){
+    for(const q of unitsFor(s).flatMap(g=>g.questions)){
       if(filter==='pending'&&(hasPassed(q)||pendingKind==='regular'&&q.challenge||pendingKind==='explore'&&!q.challenge))continue;
-      const levels=hintIndex?hintStepsFor(q):[];
-      const gates=hintIndex?hintTollsFor(q):[];
-      const prompt=hintIndex?reflectionQuestions[q.sourceLine]:'';
+      if(filter==='open'&&!readyToPractice(q))continue;
+      const {levels,gates,read}=hintIndex?hintPricing(q):{levels:[],gates:[],read:0};
+      const prompt=hintIndex?(q.ask||reflectionQuestions[q.sourceLine]):'';
       const showSteps=hintIndex&&!q.challenge&&hintAccess(q);
-      const read=engineStatus.mode==='creative'?levels.length:engineStatus.hintLevels?.[q.id]||0;
-      const localSteps=[...(showSteps?q.steps.map(step=>step.title):[]),
+      const localSteps=[...(showSteps&&q.steps?q.steps.map(step=>step.title):[]),
         ...levels.map((level,i)=>(i<read?level.title:level.preview||level.title)+' · '+(i<read?'已开放':mass(level.cost))),
         ...gates.map(gate=>gateTitle(gate)+' · '+(tollDue(gate)?mass(gate.cost):'已开放'))];
       const boughtText=term?levels.slice(0,read).flatMap(level=>level.paragraphs??level.text??[]):[];
       if(hintIndex&&term&&limit===previewLimit&&![prompt,...localSteps,...boughtText].join(' ').toLowerCase().includes(term))continue;
-      if(term&&![s.title,qTitle(q),q.target,q.statement,q.name||'',...packsFor(q).flatMap(packTerms),purposes[q.sourceLine],prompt,...(s.tools||[]).map(t=>t.name),...localSteps,...boughtText,...(showSteps?q.steps.flatMap(step=>[step.hint,step.detail]):[])].join(' ').toLowerCase().includes(term))continue;
+      if(term&&![s.title,qTitle(q),q.target,q.statement,q.name||'',...packsFor(q).flatMap(packTerms),purposeFor(q),q.intro,...(notation(q)?.rows.keys()??[]),unitFor.get(q.id)?.title,gameGroupFor.get(q.id)?.title,prompt,...(s.tools||[]).map(t=>t.name),...localSteps,...boughtText,...(showSteps&&q.steps?q.steps.flatMap(step=>[step.hint,step.detail]):[])].join(' ').toLowerCase().includes(term))continue;
       if(++matches>limit)continue;
       if(hintIndex&&firstMatch&&limit!==previewLimit){root.append(make('div',s.title,'toc-title'));firstMatch=false}
       const row=questionRow(q,()=>hintIndex?openQuestionHints(q):chooseFromIndex(q),
@@ -2001,8 +2278,8 @@ function renderQuestions(root,filter,term='',limit=searchLimit){
 function cleanBook(raw,engine){
   if(!raw||typeof raw!=='object')throw Error('缺少教材记录');
   const result=newBook();
-  for(const key of ['passed','historical','legacyTools','opened','bookmarks']){
-    if(!Array.isArray(raw[key])||!raw[key].every(x=>typeof x==='string'))throw Error('无效的进度字段 '+key);
+  for(const [key,label] of Object.entries({passed:'已通过题目',historical:'历史通过记录',legacyTools:'原版工具',opened:'已开放的小节',bookmarks:'书签'})){
+    if(!Array.isArray(raw[key])||!raw[key].every(x=>typeof x==='string'))throw Error('备份中的「'+label+'」记录无效。');
     result[key]=[...new Set(raw[key])];
   }
   if(Number.isFinite(raw.readerWidth))result.readerWidth=raw.readerWidth;
@@ -2010,17 +2287,34 @@ function cleanBook(raw,engine){
     if(Array.isArray(raw[key]))result[key]=[...new Set(raw[key].filter(x=>typeof x==='string'))];
   }
   for(const key of ['positions','hints','notes','drafts','disclosures']){if(raw[key]&&typeof raw[key]==='object'&&!Array.isArray(raw[key]))result[key]=raw[key]}
-  for(const [id,h] of Object.entries(result.hints)){if(!h||!Array.isArray(h.steps)||!Array.isArray(h.details))throw Error('无效的提示记录 '+id)}
+  for(const [id,h] of Object.entries(result.hints)){
+    if(!h||!Array.isArray(h.steps)||!Array.isArray(h.details)){
+      const question=expandedLibrary.byId.get(id);
+      throw Error('备份中'+(question?'「'+qTitle(question)+'」的':'的')+'提示记录无效。');
+    }
+  }
   result.section=raw.section;result.question=raw.question;
-  library.retainPreviousAccess(result,raw.routeRevision);
-  migrateQuestionDrafts(result,engine,library.byId);
+  // Older backups kept the selected game on the W-types page. Keep a
+  // deliberately separate reading position in backups made after the move.
+  const moved=gameSectionFor.get(raw.question);
+  if(moved&&!raw.gameChapter&&raw.section===byLine.get(gameEntrance).section)result.section=moved.id;
+  const previous=gameSections.find(s=>s.previous.includes(raw.section));
+  if(previous)result.section=previous.id;
+  if(moved&&raw.gameChapter===true&&previousGameSection(raw.question)===raw.section&&raw.section!==moved.id){
+    result.section=moved.id;
+    delete result.positions[moved.id];
+  }
+  if(electiveById.has(raw.lastOptional))result.lastOptional=raw.lastOptional;
+  baseLibrary.retainPreviousAccess(result,raw.routeRevision);
+  migrateQuestionDrafts(result,engine,expandedLibrary.byId);
   result.layer=raw.layer;result.preview=raw.preview===true;return result;
 }
 function restoreLocation(){
-  let q=library.byId.get(book.question)||library.byId.get('aa')||library.byId.values().next().value;
-  if(!isOpen(library.sectionMap.get(q.section)))q=library.byId.get('aa');
+  let q=lookup(book.question)||library.byId.get('aa')||library.byId.values().next().value;
+  if(q.option&&!extra.enabled()){book.lastOptional=q.id;q=byLine.get(q.anchor)}
+  if(!isOpen(readingSection(q.section)))q=library.byId.get('aa');
   book.question=q.id;
-  if(!library.sectionMap.has(book.section)||!isOpen(sec()))book.section=q.section;
+  if(!sec()||!isOpen(sec()))book.section=q.section;
   if(!['progress','fs','tt'].includes(book.layer))book.layer=q.kind.startsWith('t')?'tt':'fs';
 }
 let importVersion=0;
@@ -2052,17 +2346,17 @@ async function importStaged(){
   const {data,text}=candidate, next=data?data.book:newBook();
   $('save-result').textContent='正在校验和恢复存档…';
   let status;
-  try{status=data?await rpc('restore',{state:data.engine}):await rpc('import',{code:text})}
+  try{status=data?await rpc('restore',{state:data.engine,importing:true}):await rpc('import',{code:text})}
   catch(e){$('save-result').textContent='未载入。'+e.message;return}
-  if(!data){next.historical=(status.passed||[]).filter(id=>library.byId.has(id));next.passed=(status.verified||[]).filter(id=>library.byId.has(id));next.legacyTools=status.tools||[];library.recover(next);
+  if(!data){next.historical=(status.passed||[]).filter(id=>baseLibrary.byId.has(id));next.passed=(status.verified||[]).filter(id=>baseLibrary.byId.has(id));next.legacyTools=status.tools||[];baseLibrary.recover(next);
     if(status.mode==='creative')next.opened=sections.map(s=>s.id);
-    const resume=library.resumeAfterImport(next);
+    const resume=baseLibrary.resumeAfterImport(next);
     next.section=resume.section;next.question=resume.id;
     next.layer='progress';next.preview=true;
   }
   if(activeSheet)closeSheet(false);
-  clearGuideLink();
-  engineStatus=status;book=next;recentTools=[];onlyMissing=false;indexScope=null;restoreLocation();feedback='';toast('存档已载入。');workState=await rpc('snapshot');
+  clearGuideLink();clearReadingViews();
+  engineStatus=status;book=next;setReadingLibrary();recentTools=[];onlyMissing=false;indexScope=null;restoreLocation();feedback='';toast('存档已载入。');workState=await rpc('snapshot');
   applyReaderWidth(book.readerWidth);
   engineStatus=await rpc('select',{id:book.question,preview:true});await presentLayer(book.layer);renderPage();renderTarget();$('book').scrollTop=book.positions[book.section]||0;
   if(hintsState(current()).open)showSheet('hint-sheet');
@@ -2071,16 +2365,23 @@ async function importStaged(){
 }
 async function download(full){
   notePosition();
-  const {text,note}=full?{text:JSON.stringify(backup(await rpc('snapshot')))}:await rpc('exportDetails');
+  let result;
+  try{result=full?{text:JSON.stringify(backup(await rpc('snapshot')))}:await rpc('exportDetails')}
+  catch(error){
+    $('save-result').textContent=error.message;
+    throw error;
+  }
+  const {text,note}=result;
   const blob=new Blob([text],{type:full?'application/json;charset=utf-8':'text/plain;charset=utf-8'});
   const url=URL.createObjectURL(blob),a=make('a');a.href=url;a.download='deductrium-'+(creative?'creative-':'')+(full?'guided-':'original-')+new Date().toISOString().slice(0,10)+(full?'.json':'.txt');
   document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);$('save-result').textContent='已生成下载文件。'+(note||'');
 }
 async function init(){
   const response=await fetch('data/catalog.json');if(!response.ok)throw Error('题库读取失败');
-  library=buildLibrary(await response.json(),sections,fsLesson,ttLesson);
-  requiredSources=courseRequirements([...library.byId.values()].filter(q=>!q.challenge).flatMap(requiredProofTools),regularTolls).proofs;
-  for(const q of library.byId.values())byLine.set(q.sourceLine,q);
+  baseLibrary=buildLibrary(await response.json(),sections,fsLesson,ttLesson);
+  expandedLibrary=buildReadingLibrary(baseLibrary,()=>engineStatus.optional?.passed??[]);
+  requiredSources=courseRequirements([...baseLibrary.byId.values()].filter(q=>!q.challenge).flatMap(requiredProofTools),regularTolls).proofs;
+  for(const [line,q] of expandedLibrary.byLine)byLine.set(line,q);
   let saved;try{saved=await loadBook()}catch(e){toast('无法打开本地进度库，可用文件备份。')}
   if(saved){book=cleanBook(saved.book,saved.engine);workState=saved.engine}
   applyReaderWidth(book.readerWidth);
@@ -2088,13 +2389,18 @@ async function init(){
   // any exercise actions. A paid exercise can be the first page on reload.
   $('engine').src='workbench.html'+suffix;await waitReady;
   engineStatus=workState?await rpc('restore',{state:workState}):await rpc('status');
-  restoreLocation();
+  setReadingLibrary();restoreLocation();
   engineStatus=await rpc('select',{id:book.question,preview:!!workState});active=true;await presentLayer(book.layer);
   renderPage();renderTarget();$('book').scrollTop=book.positions[book.section]||0;
   if(!workState)introduce(engineStatus.newTools||[],engineStatus);
   if(workState&&hintsState(current()).open&&book.layer!=='progress')showSheet('hint-sheet');
   engineDirty=true;queueSave();
   async function followGuide(){
+    const elective=electiveById.get(location.hash.slice(1));
+    if(elective){
+      if(!extra.enabled()){toast('请先在「存档与设置」中开启「选修课与数系工具」。');return}
+      await selectQuestion(elective.id,true);goToQuestionIfDesktop(elective);return;
+    }
     const line=/^#q-(\d+)$/.exec(location.hash);
     const q=line&&byLine.get(Number(line[1]));
     if(q)await selectQuestion(q.id,true);
@@ -2102,8 +2408,9 @@ async function init(){
   window.addEventListener('hashchange',followGuide);
   window.addEventListener('message',event=>{
     if(event.origin!==location.origin||event.data?.source!=='deductrium-guide'||event.source?.opener!==window)return;
-    const line=event.data.line;if(!byLine.has(line))return;
-    const hash='#q-'+line;
+    const {line,id}=event.data;
+    const hash=electiveById.has(id)?'#'+id:byLine.has(line)?'#q-'+line:null;
+    if(!hash)return;
     if(location.hash!==hash)location.hash=hash;else followGuide();
   });
   await followGuide();
@@ -2187,7 +2494,7 @@ async function completeQuestion(){
     if($('completion-cancel').disabled)return;
     const {added,formal,status}=await rpc('complete',{id:q.id,title:qTitle(q)});
     engineStatus=status;
-    if(!book.passed.includes(q.id))book.passed.push(q.id);
+    if(!q.option&&!book.passed.includes(q.id))book.passed.push(q.id);
     if(formal)book.drafts[q.id]=await rpc('draft');
     feedback='已通过工作台验证。'+(formal?'推导已放入推理表。'+(added?'新增 '+added+' 条规则。':''):
       added?'已在类型笔记中补入 '+added+' 行。':'已使用笔记中现有的证明。');
@@ -2216,6 +2523,7 @@ $('cheat-confirm').onclick=()=>busy(async()=>{
   try{await changeCheat(true)}catch(e){$('cheat-note').textContent=e.message}
 });
 function openSettings(focusTime=false){
+  extra.settings();
   const limit=$('timeSelect');
   limit.value=String((engineStatus.retryBudget??10000)/1000);
   $('cheat-switch').setAttribute('aria-checked',String(!!engineStatus.cheat));

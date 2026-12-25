@@ -49,6 +49,18 @@ function extensionality(){
     return sheet(title,why,[...d(program),'m bookInput443']);
 }
 
+// Keep the same proof in the standalone copies, including those produced
+// after .zfc is available. This lets the continuous guide use the first
+// recording, which only assumes extensionality and the pair definition.
+function swapPair(name){
+    return sheet('交换无序对的两项','两个成员判据只有析取的次序不同。把同一个对象代入两式，用析取交换，再用外延性。',[
+        ...d('vd{..} #x #x $0 $1;vd{..} #x #x $1 $0;v>.|s #x #x=$0 #x=$1;v>.|s #x #x=$1 #x=$0;'+
+            'v.<> 2 3;v.<>t 0 4;v.<>s 1;v.<>t 5 6;aExt;vvvd<>1 x y z z@x z@y;vv<a5 9;vv.t 10 8;'+
+            '.Vcn 11 #xx;v.Vcn 12 #yy;vv>.Vcn #xx #yy #x (#x@#xx)<>(#x@#yy) z;vv.t 14 13;'+
+            '<a4 15 {$0,$1};<a4 16 {$1,$0};mp 17 7'),'m '+name
+    ]);
+}
+
 function separation(name){
     const x='#nf($x,$y,$z)',y='#nf($y,$x,$z)',z='#nf($z,$x,$y)',p='#nf($0,$y)';
     const member=`(${z}@${y})`,inside=`(${z}@${x})`,both=`~(${inside}>~${p})`;
@@ -156,6 +168,19 @@ function setIdentity(line,last){
 
 export function shorterSets(line,parts,tools,requires){
     const last=parts.at(-1),add=(...names)=>names.forEach(t=>tools.add(t));
+    if(line===511){
+        add('macro');
+        return [sheet('取无序对的第一项','第一项等于自身，满足成员判据的左支。',[...last.commands,'m book530L3']),
+            sheet('把第一项代回题面','按无序对中两项的顺序给出参数。',d('book530L3 $0 $1'))];
+    }
+    if(line===509){
+        add('macro');
+        return [swapPair('book530L7'),sheet('给出两个无序对的等式','在后面比较有公共项的无序对时，也可以先交换两项的位置。',d('book530L7 $0 $1'))];
+    }
+    if([530,532,559,565,668].includes(line)){
+        parts=parts.map(part=>part.results?.at(-1)==='录得 ⊢{$0,$1}={$1,$0}'
+            ?swapPair(part.commands.at(-1).slice(2)):part);
+    }
     if(line===344){
         add('iff');
         const property='(Vz:((z@r)<>((z@y)&~(z@z))))';
@@ -215,7 +240,9 @@ export function shorterSets(line,parts,tools,requires){
         add('aExt');
         parts=coordinates(parts,line===668?'book668':'book559');
         if(line===668)return [...parts.slice(0,-1),...omegaSuccessors()];
-        if(line===559)return parts;
+        if(line===559)return [...parts.slice(0,-1),sheet('从乘积中的元素恢复唯一的两个坐标',
+            '先在 x=(u,v) 的条件下确定两个坐标。再展开直积，从 x 属于直积取到这样的一对 u、v。',
+            [...last.commands.slice(0,75),...d('vvvce.&2 74;vvvcee.&2 75;vvvcee.=s 76;vvv.t 77 50')])];
     }
     if(line===431){
         tools.clear();

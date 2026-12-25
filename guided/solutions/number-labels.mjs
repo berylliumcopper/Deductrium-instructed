@@ -1,5 +1,8 @@
 // 引理名称与初次录制表的标题一致。
 export const numberLabels={
+    "bookQDrop": "用有理数加法消去律证明自减为零",
+    "bRmulZeroGiven": "任意实数乘零都得零",
+    "bRmulZeroForAllX": "实数乘零的全称命题",
     "bSplit3": "依次使用合取中的三个条件",
     "bSplit4": "依次使用合取中的四个条件",
     "bZtestGiven": "检验一个数对是否属于整数类",

@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#153f37">
   <title>Deductrium · 形式证明研习手册</title>
   <link rel="stylesheet" href="styles/book.css">
+<link rel="stylesheet" href="styles/optional.css">
 <link rel="stylesheet" href="styles/theme.css"></head>
 <body>
 <header class="mast">
@@ -43,6 +44,7 @@
   <label id="route-kind-label" hidden>题目作用 <select id="route-kind" aria-label="按题目作用筛选"><option value="">全部</option><option value="named">先证构造，再给记号</option></select></label>
   <div id="unlock-routes"></div></section>
 </aside>
+<aside id="optional-sheet" class="side-sheet" aria-label="可选内容" hidden><header><h2>可选内容</h2><button class="close" aria-label="返回书页">×</button></header><div id="optional-content"></div></aside>
 <aside id="pack-sheet" class="side-sheet" aria-label="定理包" hidden><header><h2>定理包</h2><button class="close" aria-label="返回书页">×</button></header><div id="pack-content"></div></aside>
 <aside id="hint-sheet" class="side-sheet" aria-label="本题提示" hidden><header><h2>本题提示</h2><button class="close" aria-label="返回书页">×</button></header><div id="hint-pane"></div></aside>
 <aside id="statement-sheet" class="side-sheet" aria-label="题目详情" hidden><header><h2>题目详情</h2><button class="close" aria-label="返回书页">×</button></header><div id="full-statement"></div></aside>
@@ -62,9 +64,12 @@
   <div class="mode-setting"><strong id="current-mode"></strong><button id="switch-mode"></button></div>
   <p id="mode-description"></p>
   <div id="creative-options" hidden>
-    <div class="cheat-setting"><span>作弊模式</span><button id="cheat-switch" type="button" aria-label="作弊模式" aria-describedby="cheat-description" role="switch" aria-checked="false"></button></div>
+    <div class="switch-setting"><span>作弊模式</span><button id="cheat-switch" type="button" aria-label="作弊模式" aria-describedby="cheat-description" role="switch" aria-checked="false"></button></div>
     <p id="cheat-description">在题目旁显示「一键完成」。关闭后保留已写入的证明。</p>
   </div>
+  <div class="switch-setting"><span>选修课与数系工具</span><button id="optional-switch" type="button" aria-label="选修课与数系工具" aria-describedby="optional-help" role="switch" aria-checked="false"></button></div>
+  <p id="optional-help">增加选做题、运算律包和多项式化简器。关闭后停用 poly，保留进度、笔记和购买记录。已生成的定理仍可引用。</p>
+  <button id="open-extras" hidden>浏览选修课与数系工具</button>
   <div class="type-time-setting">
     <label for="timeSelect">类型层单行验算时限</label>
     <select id="timeSelect" aria-describedby="time-help">
@@ -85,12 +90,25 @@
   <p id="save-result" role="status"></p>
 </dialog>
 
-<dialog id="cheat-warning" aria-labelledby="cheat-title">
+<dialog class="switch-warning" id="optional-warning" aria-labelledby="optional-title">
+  <h2 id="optional-title">开启选修课与数系工具？</h2>
+  <p>选修进度和证明会写入当前存档，生存模式的收支与原课共用。部分实数证明在原版中无法使用，回到导学版后可恢复。</p>
+  <p>建议先下载完整备份。</p>
+  <div class="export-actions"><button id="optional-backup">下载完整备份</button><button id="optional-cancel" autofocus>取消</button><button id="optional-confirm" class="primary">确认开启</button></div>
+  <p id="optional-note" role="status"></p>
+</dialog>
+<dialog class="switch-warning" id="cheat-warning" aria-labelledby="cheat-title">
   <h2 id="cheat-title">在创造模式中开启一键完成？</h2>
   <p>点击题目旁的「一键完成」后，会按攻略补齐所需引理，把证明写入创造模式的工作台，并验证本题。生存存档不受影响。</p>
   <p>建议先下载完整备份，以便随时回到开启前的进度。</p>
   <div class="export-actions"><button id="cheat-backup">下载完整备份</button><button id="cheat-cancel" autofocus>取消</button><button id="cheat-confirm" class="primary">确认开启</button></div>
   <p id="cheat-note" role="status"></p>
+</dialog>
+<dialog id="type-search-progress" aria-labelledby="type-search-title">
+  <h2 id="type-search-title">正在按完整题面验算</h2>
+  <p id="type-search-count" role="status"></p>
+  <p>通常会先查末行。若答案在前面，可以在笔记末行引用它的名字后重新提交。</p>
+  <button id="type-search-stop">停止验题</button>
 </dialog>
 <dialog id="proof-progress" aria-labelledby="proof-progress-title">
   <h2 id="proof-progress-title">一键完成</h2>

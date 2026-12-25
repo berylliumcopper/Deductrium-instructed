@@ -20,6 +20,50 @@ let seed=11437;
 const random=n=>(seed=(1664525*seed+1013904223)>>>0)%n;
 const fresh=()=>core.map(c=>{c.clearState();return c.state.bondVarRel});
 const same=pair=>assert.deepStrictEqual(pair[1],pair[0]);
+// Updating an attached type alone does not make the term change. A shared
+// metavariable, on the other hand, gets one substitution per occurrence.
+same(lib.map(({Core,wrapVar,wrapApply})=>{
+    const c=new Core();c.clearState();
+    const rel=c.state.inferTable.rel;
+    rel['?a']=wrapVar('?b');
+    rel['?b']=wrapVar('nat');
+    const term=wrapApply(wrapVar('f'),wrapVar('x'));
+    term.checked=wrapVar('?a');
+    const shared=wrapVar('?a'),twice=wrapApply(shared,shared);
+    const flags=[c.fillInfered(term),term.checked.name,c.fillInfered(term),
+        c.fillInfered(twice),c.fillInfered(twice),c.fillInfered(wrapVar('?missing'))];
+    assert.deepEqual(flags,[false,'?b',false,true,false,false]);
+    assert.equal(twice.nodes[0],twice.nodes[1]);
+    assert.equal(shared.name,'nat');
+    return {term,twice,flags,rel};
+}));
+// Advance the clock just after the first substitution. A short pass must
+// notice on return, a long one before it touches the last variable.
+{
+    const {Core,wrapVar,wrapApply}=lib[1];
+    const now=Date.now,previous=Core.timeoutOccured;
+    try{
+        for(const length of [0,512]){
+            const c=new Core();c.clearState();c.state.time=100;
+            c.state.inferTable.rel['?a']=wrapVar('nat');
+            const first=wrapVar('?a'),last=wrapVar('?a');
+            for(let i=0;i<length;i++)last.checked={...wrapVar('U'),checked:last.checked};
+            Core.timeoutOccured=false;
+            Date.now=()=>100+Core.timeout+Number(first.name==='nat');
+            assert.throws(()=>c.fillInfered(length?wrapApply(first,last):first),/类型推断超时/);
+            assert.equal(Core.timeoutOccured,true);
+            assert.equal(first.name,'nat');
+            if(length)assert.equal(last.name,'?a');
+            const late=wrapVar('?a');
+            assert.throws(()=>c.fillInfered(late),/类型推断超时/);
+            assert.equal(late.name,'?a');
+        }
+    }finally{
+        Date.now=now;
+        Core.timeoutOccured=previous;
+    }
+}
+console.log('Inference substitution order and timeout checks passed');
 const dump=p=>p.map(ds=>{const d=ds.clone();return [[...d.parent],[...d.size]]});
 for(let test=0;test<100;test++){
     let pair=fresh(),width=150;

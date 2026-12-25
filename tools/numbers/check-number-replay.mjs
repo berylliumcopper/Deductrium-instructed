@@ -8,7 +8,8 @@ import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {RuleParser} from '../../guided/engine/fs/metarule.js';
 import {assembleSolutions,typeSolutionFiles} from '../../guided/solutions/catalog.mjs';
-import {continuousClassic} from '../../guided/solutions/continuous-classic.mjs';
+import {classicSourcePlans,continuousClassic} from '../../guided/solutions/continuous-classic.mjs';
+import {recordedRule} from '../../guided/solutions/classic-commands.mjs';
 import {planGuideRoute} from '../../guided/solutions/proof-route.mjs';
 import {groupSpecs} from '../../guided/content/curriculum.mjs';
 import {sections as fs,lessonFor as fsLesson} from '../../guided/content/logic/fs.mjs';
@@ -68,15 +69,23 @@ checkRealOrder();
 // Check both views before invoking the workbench. Reused tables belong to
 // their first recording, even when the standalone copy has a different index.
 function checkReadings(){
+    const originals=classicSourcePlans(entries);
     const keys=new Set(Object.keys(numberReadings)),known=new Map();
-    let groups=0,links=0;
+    let groups=0,links=0,recordings=0;
     const checkNames=(sheet,earlier)=>{
         for(const [name] of (sheet.why??'').matchAll(/\bb(?:Read[ZQ]|[A-Z]\w*(?:Given|ForAll[A-Z]+|Implies))\b/g)){
             assert(earlier.has(name),'说明引用了尚未录制的引理 '+name+' / '+sheet.title);
         }
     };
-    for(const line of order){
-        const {sections,imports}=plans.get(line);
+    for(const [line,plan] of plans){
+        if(line<2785){
+            for(const ref of plan.exports){
+                assert(plan.sections.some(s=>s.commands.some(c=>recordedRule(c)===ref.name)),ref.name);
+                known.set(ref.name,line);
+            }
+            continue;
+        }
+        const {sections,imports}=plan;
         for(const ref of imports)assert.equal(known.get(ref.name),ref.line,line+' / '+ref.name);
         const stages=numberStages(sections);
         assert.equal(stages[0].index,0);
@@ -85,13 +94,14 @@ function checkReadings(){
         }
         for(const [i,part] of sections.entries()){
             const key=line+'.'+i;
-            keys.delete(key);
+            for(const source of part.numberSources??[i])keys.delete(line+'.'+source);
             checkNames(part,known);
             const name=part.commands.at(-1).match(/^m (\S+)$/)?.[1];
             if(name){
                 assert(!known.has(name),'重复录制 '+name);
                 assert(numberLabels[name],key+' / '+name);
                 known.set(name,line);
+                recordings++;
             }
             const notes=passages(line,i,part);
             if(!notes.length)assert(part.commands.length<=20&&part.why?.trim(),key);
@@ -113,25 +123,23 @@ function checkReadings(){
             if(name)local.add(name);
             const origin=origins.get(part);
             assert(origin&&order.includes(origin.line)&&order.indexOf(origin.line)<=order.indexOf(line),line+' / '+part.title);
-            const source=plans.get(origin.line).sections[origin.i];
+            const source=originals.get(origin.line).sections[origin.i];
             assert.deepEqual(source.results.slice(0,part.results.length),part.results,line+' / '+part.title);
         }
     }
     assert.equal(keys.size,0,'说明没有对应表 '+[...keys].join(', '));
-    console.log('数系段落',groups,'行号引用',links,'录制',known.size);
+    console.log('数系段落',groups,'行号引用',links,'录制',recordings);
 }
 if(args.includes('--static'))checkReadings();
 const selected=new Set(args.filter(x=>/^\d+$/.test(x)).map(Number));
 if(!selected.size)for(const line of order)selected.add(line);
-for(const line of selected){
-    assert(order.includes(line),String(line));
-    if(!standalone)for(const ref of plans.get(line).imports)selected.add(ref.line);
-}
+for(const line of selected)assert(order.includes(line),String(line));
+if(!standalone)for(const line of selected)for(const ref of plans.get(line).imports)selected.add(ref.line);
 const cases=[];
-for(const line of order.filter(line=>selected.has(line))){
+for(const line of [...plans.keys()].filter(line=>selected.has(line))){
     const q=catalog.find(q=>q.sourceLine===line);
     const {sections,imports}=standalone?{sections:book[line],imports:[]}:plans.get(line);
-    if(!standalone&&sections.length>8)assert(numberStages(sections).length<=8,'缺少提纲 '+line);
+    if(line>=2785&&!standalone&&sections.length>8)assert(numberStages(sections).length<=8,'缺少提纲 '+line);
     const notes=numberNotes(sections,imports);
     for(const [i,part] of sections.entries()){
         if(!part.commands.at(-1).endsWith('Given'))continue;
@@ -224,7 +232,7 @@ try{
             for(const [i,part] of sections.entries()){
                 sheets.add();
                 recorded=null;
-                const last=part.commands.at(-1),name=last.startsWith('m ')?last.slice(2):null;
+                const last=part.commands.at(-1),name=last.startsWith('m ')?last.slice(2):last.startsWith('mcpt ')?last.split(' ').at(-1):null;
                 if(name&&origins.has(name))throw Error('重复录制 '+name);
                 gui.actionInput.value=part.commands.join('\n');
                 const t=now();

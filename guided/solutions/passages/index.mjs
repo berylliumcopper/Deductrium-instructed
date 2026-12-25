@@ -8,14 +8,17 @@ import types from './types.mjs';
 import numbers from './numbers.mjs';
 import {numberPassages} from '../number-reading.mjs';
 
-// Keys refer to the continuous guide, after dropping reused tables and definitions.
+// Keys refer to the guide after dropping repeated tables and definitions.
+// When an entire proof is replaced in the number notebook, keep these keys
+// for the independent hints. A shifted table keeps its original notes.
 // A passage never starts a new workbench. Its index counts commands (including m).
 export const readings={
     ...logic,...sets,...choice,...arithmetic,...integers,...types,...numbers,
 };
 
 export function passages(line,index,part){
-    return sheetPassages(line+'.'+index,part);
+    if(part.numberShortcut)return [];
+    return sheetPassages(line+'.'+(part.numberSources?.at(-1)??index),part);
 }
 
 export function sheetPassages(key,part){

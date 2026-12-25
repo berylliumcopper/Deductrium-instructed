@@ -4,7 +4,7 @@ import { ASTMgr } from "./astmgr.js";
 import { ASTParser } from "./astparser.js";
 import { RuleParser } from "./metarule.js";
 import { SavesParser } from "./savesparser.js";
-import { previewSystem, stageRules, publishRules, inlineProof } from "./proof-scope.js";
+import { previewSystem, stageRules, publishRules, inlineProof, requireExpandable } from "./proof-scope.js";
 const commandText = value => value.replaceAll("`", "'");
 
 export class FSCmd {
@@ -547,6 +547,7 @@ export class FSCmd {
                 if (prop) {
                     const index = Number(prop[1]);
                     if (!parent[index]) throw TR("该定理不存在");
+                    requireExpandable(view,parent[index].from?.deductionIdx);
                     view.propositions = parent.slice();
                     view.fastmetarules = "cvuqe><:#zZQR";
                     view.expandMacroWithProp(index);
@@ -554,6 +555,7 @@ export class FSCmd {
                         throw TR("宏展开后的末行与原结论不一致");
                 } else {
                     if (views.length) throw TR("要展开推理规则，请先按Esc返回");
+                    requireExpandable(view,item === "." ? this.lastDeduction : item);
                     if (!gui.getDeduction(item,view)) throw TR("无法展开不存在的规则");
                     view.fastmetarules = "cvuqe><:#zZQR";
                     view.expandMacroWithDefaultValue(item === "." ? this.lastDeduction : item);
@@ -597,6 +599,7 @@ export class FSCmd {
             cmdBuffer[1] = this.ruleName(cmdBuffer[1]).replace(/^p(?=\d+$)/, "");
             const trial = previewSystem(formalSystem, formalSystem.propositions.slice());
             const inlineRule = !trial.propositions[cmdBuffer[1]];
+            requireExpandable(trial,inlineRule ? cmdBuffer[1] : trial.propositions[cmdBuffer[1]].from?.deductionIdx);
             if (inlineRule) {
                 const d = this.gui.getDeduction(cmdBuffer[1], trial);
                 if (!d) {

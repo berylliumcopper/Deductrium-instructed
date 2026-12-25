@@ -78,17 +78,6 @@
         ]
       },
       {
-        "title": "布尔数的相等证明彼此相同",
-        "why": "对每个 x，用 bkBC x 比较它和另一个布尔值。同值的格子是 True，异值的格子是 False。给出解码、对角线上的值、解码自反律和各格的命题性，guideCodeSet 就能证明 Bool 是集合。",
-        "commands": [
-          "bkBC := ind_Bool (Lx:Bool.Bool->U) (ind_Bool (Ly:Bool.U) True False) (ind_Bool (Ly:Bool.U) False True)",
-          "bkBD := ind_Bool (Lx:Bool,Py:Bool,bkBC x y->x=y) (ind_Bool (Ly:Bool.bkBC 0b y->0b=y) (Lu:True.refl 0b) (ind_False (Lu:False.0b=1b))) (ind_Bool (Ly:Bool.bkBC 1b y->1b=y) (ind_False (Lu:False.1b=0b)) (Lu:True.refl 1b))",
-          "bkSelfBit := ind_Bool (Lx:Bool.bkBC x x) true true",
-          "bkBitReflLaw := ind_Bool (Lx:Bool.bkBD x x (bkSelfBit x)=refl x) rfl rfl",
-          "bkBCProp := ind_Bool (Lx:Bool,Py:Bool,isProp (bkBC x y)) (ind_Bool (Ly:Bool.isProp (bkBC 0b y)) guideUnitPaths guideEmptyProp) (ind_Bool (Ly:Bool.isProp (bkBC 1b y)) guideEmptyProp guideUnitPaths)"
-        ]
-      },
-      {
         "title": "为什么比较编码就能比较路径",
         "why": "从 u:c x 出发，沿 p:x=y 传输便得到 p 的编码。decodeAlong 对 p 归纳，用 h 证明解码后得到原路径。现在取同端点的 p、q。由 k y，两个编码在 c y 中相等。对这条等式应用 dec y，再在两端分别倒用和正用 decodeAlong，便得到 p=q。",
         "commands": [
@@ -97,18 +86,120 @@
         ]
       },
       {
-        "title": "布尔数的相等证明彼此相同",
-        "why": "对每个 x，用 bkBC x 比较它和另一个布尔值。同值的格子是 True，异值的格子是 False。给出解码、对角线上的值、解码自反律和各格的命题性，guideCodeSet 就能证明 Bool 是集合。",
+        "title": "guideTags",
+        "why": "读取和类型的标签，左边输出 0b，右边输出 1b。",
         "commands": [
-          "bkBoolSet := Lx:Bool.guideCodeSet Bool x (bkBC x) (bkBD x) (bkSelfBit x) (bkBitReflLaw x) (bkBCProp x)"
+          "guideTags := ind_Sum (Lz:True+True.Bool) (Lu:True.0b) (Lu:True.1b)"
         ]
       },
       {
-        "title": "命题的任意两条路径相等",
-        "why": "固定起点 x 后，把从 x 到 y 的每条路径 p 归约到同一条标准路径 (h x x)⁻¹ * h x y。对 p 做路径归纳；y=x 且 p=refl 时，标准路径中的两段抵消。",
+        "title": "guideBits",
+        "why": "读取布尔值，分别返回 inl true 或 inr true，补回标签内部唯一的 True 值。",
+        "commands": [
+          "guideBits := ind_Bool (Lz:Bool.True+True) (inl true) (inr true)"
+        ]
+      },
+      {
+        "title": "布尔值的两个标签",
+        "why": "从 inl u 出发，往返后得到 inl true。tagRound 先分标签，再对 u:True 归纳，左支和右支由此都能用自反。反方向只要检查 0b、1b，两次计算就直接回到输入。把这个等价记作 guideTagEqv，给布尔函数表编号时还会用到它。",
+        "commands": [
+          "tagRound := ind_Sum (Lz:True+True,z=guideBits(guideTags z)) (ind_True (Lu:True,(inl u)=guideBits(guideTags(inl u))) rfl) (ind_True (Lu:True,(inr u)=guideBits(guideTags(inr u))) rfl)",
+          "guideTagEqv := (guideEqv (True+True) Bool guideTags guideBits tagRound (ind_Bool (Lb:Bool,b=guideTags(guideBits b)) rfl rfl)) : ((True+True) ~= Bool)"
+        ]
+      },
+      {
+        "title": "定义 Fin",
+        "why": "Fin 0 取空类型 False。Fin (succ n) 给 Fin n 加一个右标签，右边只装单位类型的唯一元素 true。",
+        "commands": [
+          "Fin := ind_nat (Lx:nat.U) False (Lx:nat.La:U.a+True)"
+        ]
+      },
+      {
+        "title": "Fin 1 的每个值都等于右标签里的 true",
+        "why": "把 Fin 1 展开成 False + True。左标签需要一个 False 的元素，可以用空类型消去。右标签里的元素属于 True，用归纳把它化成 true 后，两端就是同一个值。",
+        "commands": [
+          "bkOnePoint := ind_Sum (Lz:Fin 1.z=(@inr _ _ False True true)) (ind_False (Le:False.(@inl _ _ False True e)=(@inr _ _ False True true))) (ind_True (Lt:True.(@inr _ _ False True t)=(@inr _ _ False True true)) rfl)"
+        ]
+      },
+      {
+        "title": "给两个布尔值编号",
+        "why": "Fin 2 展开成 Fin 1+True。先用 guideTagEqv 的反向路径把 Bool 写成 True+True。左边的 True 可以换成 Fin 1，因为 guideUnit 和 bkOnePoint 分别把两个类型中的元素送回各自唯一的点。右边的 True 保持不动。",
+        "commands": [
+          "bkFinOne := guideEqv True (Fin 1) (Lt:True.inr true) (Lz:Fin 1.true) guideUnit bkOnePoint",
+          "bkTwoBits := compeq (inveq (ua guideTagEqv)) (ap (Lt:U.t+True) (ua bkFinOne))"
+        ]
+      },
+      {
+        "title": "从纯命题得到集合",
+        "why": "设 h 可以连起类型中的任意两点 x 和 y。先倒走 h x x，再走 h x y，这条路径在 y=x 时能缩回自反。对任意一条从 x 到 y 的路径归纳，便能把它连到这条标准路径。两条路径都能这样比较，所以它们相等。",
         "commands": [
           "guidePropPath := La:U.Lh:isProp a.Lx:a.Ly:a.Lp:x=y.ind_eq x (Lz:a.Lr:x=z.r=(inveq (h x x))*(h x z)) (inveq (leftinveq (h x x))) y p",
           "guideSet := La:U.Lh:isProp a.Lx:a.Ly:a.Lp:x=y.Lq:x=y.(guidePropPath a h x y p)*(inveq (guidePropPath a h x y q))"
+        ]
+      },
+      {
+        "title": "用两次分支排成四格",
+        "why": "外层 ind_Sum 看起点，内层看终点。两点同在左支时比较 a 中的分量，同在右支时比较 b 中的分量。两点来自不同分支时，比较类型取 False。",
+        "commands": [
+          "guideSumCode := La:U.Lb:U.ind_Sum (Lw:a+b.(a+b)->U) (Lx:a.ind_Sum (Lu:a+b.U) (Ly:a.x=y) (Ly:b.False)) (Lx:b.ind_Sum (Lu:a+b.U) (Ly:a.False) (Ly:b.x=y))"
+        ]
+      },
+      {
+        "title": "从矛盾得到所需的路径",
+        "why": "两个标签不同时，比较格里放的是 False。给 guideAbsurd 指定要证明的路径类型，再把这一格的元素交给它。",
+        "commands": [
+          "guideAbsurd := (La:U.ind_False (Lx:False.a)) : (Pa:U,False->a)"
+        ]
+      },
+      {
+        "title": "逐格还原和类型中的路径",
+        "why": "sumDecodeLeft 固定起点 inl x。终点也在左支时，用 ap 把分量路径送到左支。终点在右支时，输入类型是 False，可从中消去。sumDecodeRight 固定起点 inr x，交换两支的角色。guideSumDec 最后按起点选用对应的一行。",
+        "commands": [
+          "sumDecodeLeft := La:U.Lb:U.Lx:a.ind_Sum (Ly:a+b.guideSumCode a b (inl x) y->inl x=y) (Ly:a.Lp:x=y.ap (@inl @0 @0 a b) p) (Ly:b.Lz:False.guideAbsurd ((@inl @0 @0 a b x)=inr y) z)",
+          "sumDecodeRight := La:U.Lb:U.Lx:b.ind_Sum (Ly:a+b.guideSumCode a b (inr x) y->inr x=y) (Ly:a.Lz:False.guideAbsurd ((@inr @0 @0 a b x)=inl y) z) (Ly:b.Lp:x=y.ap (@inr @0 @0 a b) p)",
+          "guideSumDec := La:U.Lb:U.ind_Sum (Lx:a+b.Py:a+b,guideSumCode a b x y->x=y) (sumDecodeLeft a b) (sumDecodeRight a b)"
+        ]
+      },
+      {
+        "title": "在对角线上选自反路径",
+        "why": "拆开起点，看见 inl x 或 inr x 后，同一点与自身的比较类型都化成 x=x。",
+        "commands": [
+          "guideSumDiag := La:U.Lb:U.ind_Sum (Lx:a+b.guideSumCode a b x x) (Lx:a.refl x) (Lx:b.refl x)"
+        ]
+      },
+      {
+        "title": "对角线解码得到自反路径",
+        "why": "对角线只经过同侧的两格。在构造子分支，ap 把自反路径送到自反路径，两支都可用 rfl。",
+        "commands": [
+          "guideSumDiagLaw := La:U.Lb:U.ind_Sum (Lx:a+b.guideSumDec a b x x (guideSumDiag a b x)=refl x) (Lx:a.rfl) (Lx:b.rfl)"
+        ]
+      },
+      {
+        "title": "每格中的两份证据都相等",
+        "why": "同侧的格子分别由 a 的集合性 h 和 b 的集合性 k 处理。另两格都用 guideEmptyProp。注意 h 和 k 的输入是去掉 inl 或 inr 后的分量。",
+        "commands": [
+          "guideSumProp := La:U.Lb:U.Lh:isSet a.Lk:isSet b.ind_Sum (Lx:a+b.Py:a+b,isProp(guideSumCode a b x y)) (Lx:a.ind_Sum (Ly:a+b.isProp(guideSumCode a b (inl x) y)) (Ly:a.h x y) (Ly:b.guideEmptyProp)) (Lx:b.ind_Sum (Ly:a+b.isProp(guideSumCode a b (inr x) y)) (Ly:a.guideEmptyProp) (Ly:b.k x y))"
+        ]
+      },
+      {
+        "title": "用比较表证明和类型是集合",
+        "why": "固定起点 x，把一行比较类型、解码函数、对角线元素、对角线的计算律和每格的命题性依次传给 guideCodeSet。它会比较从 x 到任意终点的两条路径。",
+        "commands": [
+          "guideSumSet := (La:U.Lb:U.Lh:isSet a.Lk:isSet b.Lx:a+b.guideCodeSet (a+b) x (guideSumCode a b x) (guideSumDec a b x) (guideSumDiag a b x) (guideSumDiagLaw a b x) (guideSumProp a b h k x)) : (Pa:U,Pb:U,isSet(a)->isSet(b)->isSet(a+b))"
+        ]
+      },
+      {
+        "title": "有限类型中，同一对端点的两条路径可以互换",
+        "why": "Fin 0 为空。把 Fin n 增加一个位置，就得到 Fin n + True。把归纳假设和 True 的集合性传给 guideSumSet，即得后继步。",
+        "commands": [
+          "permFinSet := ind_nat (Ln:nat,isSet(Fin n)) (guideSet False guideEmptyProp) (Ln:nat.Lh:isSet(Fin n).guideSumSet (Fin n) True h (guideSet True guideUnitPaths))"
+        ]
+      },
+      {
+        "title": "把两元素类型的集合性搬到 Bool",
+        "why": "bkTwoBits 从 Bool 指向 Fin 2，permFinSet 2 已经证明 Fin 2 是集合。要把这份证明带回 Bool，先反转路径，再沿类型族 t ↦ isSet t 传输。",
+        "commands": [
+          "bkBoolSet := trans (Lt:U.isSet t) (inveq bkTwoBits) (permFinSet 2)"
         ]
       },
       {
@@ -144,12 +235,14 @@
       },
       {
         "title": "沿布尔翻转走一圈就得到矛盾",
-        "why": "现在特取 p=ua guideFlipEq。guideFlipTr 把传输结果算成 b 的反值，bkPickerLoop 又把它算成 b。把第一条等式反向，接上第二条，就得到了 guideNoFix 排除的不动点。",
+        "why": "现在特取 p=ua guideFlipEq。guideFlipTr 把传输结果算成 b 的反值，bkPickerLoop 又把它算成 b。把第一条等式反向，接上第二条，就得到了 guideNoFix 排除的不动点。于是 bkSelectSetNo 给出的是对统一选值函数的反证。",
         "commands": [
-          "bkSelectSetNo := Lh:bkSetPicker.guideNoFix (bkPickedBit h) (compeq (inveq (guideFlipTr (bkPickedBit h))) (bkPickerLoop h (ua guideFlipEq)))",
-          "bkSelectSetNo : not (Pa:U,isSet a ->[[a]]->a)"
+          "bkSelectSetNo := Lh:bkSetPicker.guideNoFix (bkPickedBit h) (compeq (inveq (guideFlipTr (bkPickedBit h))) (bkPickerLoop h (ua guideFlipEq)))"
         ]
       }
+    ],
+    "requires": [
+      1569
     ]
   },
   "1379": {
@@ -231,17 +324,6 @@
         ]
       },
       {
-        "title": "布尔数的相等证明彼此相同",
-        "why": "对每个 x，用 bkBC x 比较它和另一个布尔值。同值的格子是 True，异值的格子是 False。给出解码、对角线上的值、解码自反律和各格的命题性，guideCodeSet 就能证明 Bool 是集合。",
-        "commands": [
-          "bkBC := ind_Bool (Lx:Bool.Bool->U) (ind_Bool (Ly:Bool.U) True False) (ind_Bool (Ly:Bool.U) False True)",
-          "bkBD := ind_Bool (Lx:Bool,Py:Bool,bkBC x y->x=y) (ind_Bool (Ly:Bool.bkBC 0b y->0b=y) (Lu:True.refl 0b) (ind_False (Lu:False.0b=1b))) (ind_Bool (Ly:Bool.bkBC 1b y->1b=y) (ind_False (Lu:False.1b=0b)) (Lu:True.refl 1b))",
-          "bkSelfBit := ind_Bool (Lx:Bool.bkBC x x) true true",
-          "bkBitReflLaw := ind_Bool (Lx:Bool.bkBD x x (bkSelfBit x)=refl x) rfl rfl",
-          "bkBCProp := ind_Bool (Lx:Bool,Py:Bool,isProp (bkBC x y)) (ind_Bool (Ly:Bool.isProp (bkBC 0b y)) guideUnitPaths guideEmptyProp) (ind_Bool (Ly:Bool.isProp (bkBC 1b y)) guideEmptyProp guideUnitPaths)"
-        ]
-      },
-      {
         "title": "为什么比较编码就能比较路径",
         "why": "从 u:c x 出发，沿 p:x=y 传输便得到 p 的编码。decodeAlong 对 p 归纳，用 h 证明解码后得到原路径。现在取同端点的 p、q。由 k y，两个编码在 c y 中相等。对这条等式应用 dec y，再在两端分别倒用和正用 decodeAlong，便得到 p=q。",
         "commands": [
@@ -250,18 +332,120 @@
         ]
       },
       {
-        "title": "布尔数的相等证明彼此相同",
-        "why": "对每个 x，用 bkBC x 比较它和另一个布尔值。同值的格子是 True，异值的格子是 False。给出解码、对角线上的值、解码自反律和各格的命题性，guideCodeSet 就能证明 Bool 是集合。",
+        "title": "guideTags",
+        "why": "读取和类型的标签，左边输出 0b，右边输出 1b。",
         "commands": [
-          "bkBoolSet := Lx:Bool.guideCodeSet Bool x (bkBC x) (bkBD x) (bkSelfBit x) (bkBitReflLaw x) (bkBCProp x)"
+          "guideTags := ind_Sum (Lz:True+True.Bool) (Lu:True.0b) (Lu:True.1b)"
         ]
       },
       {
-        "title": "命题的任意两条路径相等",
-        "why": "固定起点 x 后，把从 x 到 y 的每条路径 p 归约到同一条标准路径 (h x x)⁻¹ * h x y。对 p 做路径归纳；y=x 且 p=refl 时，标准路径中的两段抵消。",
+        "title": "guideBits",
+        "why": "读取布尔值，分别返回 inl true 或 inr true，补回标签内部唯一的 True 值。",
+        "commands": [
+          "guideBits := ind_Bool (Lz:Bool.True+True) (inl true) (inr true)"
+        ]
+      },
+      {
+        "title": "布尔值的两个标签",
+        "why": "从 inl u 出发，往返后得到 inl true。tagRound 先分标签，再对 u:True 归纳，左支和右支由此都能用自反。反方向只要检查 0b、1b，两次计算就直接回到输入。把这个等价记作 guideTagEqv，给布尔函数表编号时还会用到它。",
+        "commands": [
+          "tagRound := ind_Sum (Lz:True+True,z=guideBits(guideTags z)) (ind_True (Lu:True,(inl u)=guideBits(guideTags(inl u))) rfl) (ind_True (Lu:True,(inr u)=guideBits(guideTags(inr u))) rfl)",
+          "guideTagEqv := (guideEqv (True+True) Bool guideTags guideBits tagRound (ind_Bool (Lb:Bool,b=guideTags(guideBits b)) rfl rfl)) : ((True+True) ~= Bool)"
+        ]
+      },
+      {
+        "title": "定义 Fin",
+        "why": "Fin 0 取空类型 False。Fin (succ n) 给 Fin n 加一个右标签，右边只装单位类型的唯一元素 true。",
+        "commands": [
+          "Fin := ind_nat (Lx:nat.U) False (Lx:nat.La:U.a+True)"
+        ]
+      },
+      {
+        "title": "Fin 1 的每个值都等于右标签里的 true",
+        "why": "把 Fin 1 展开成 False + True。左标签需要一个 False 的元素，可以用空类型消去。右标签里的元素属于 True，用归纳把它化成 true 后，两端就是同一个值。",
+        "commands": [
+          "bkOnePoint := ind_Sum (Lz:Fin 1.z=(@inr _ _ False True true)) (ind_False (Le:False.(@inl _ _ False True e)=(@inr _ _ False True true))) (ind_True (Lt:True.(@inr _ _ False True t)=(@inr _ _ False True true)) rfl)"
+        ]
+      },
+      {
+        "title": "给两个布尔值编号",
+        "why": "Fin 2 展开成 Fin 1+True。先用 guideTagEqv 的反向路径把 Bool 写成 True+True。左边的 True 可以换成 Fin 1，因为 guideUnit 和 bkOnePoint 分别把两个类型中的元素送回各自唯一的点。右边的 True 保持不动。",
+        "commands": [
+          "bkFinOne := guideEqv True (Fin 1) (Lt:True.inr true) (Lz:Fin 1.true) guideUnit bkOnePoint",
+          "bkTwoBits := compeq (inveq (ua guideTagEqv)) (ap (Lt:U.t+True) (ua bkFinOne))"
+        ]
+      },
+      {
+        "title": "从纯命题得到集合",
+        "why": "设 h 可以连起类型中的任意两点 x 和 y。先倒走 h x x，再走 h x y，这条路径在 y=x 时能缩回自反。对任意一条从 x 到 y 的路径归纳，便能把它连到这条标准路径。两条路径都能这样比较，所以它们相等。",
         "commands": [
           "guidePropPath := La:U.Lh:isProp a.Lx:a.Ly:a.Lp:x=y.ind_eq x (Lz:a.Lr:x=z.r=(inveq (h x x))*(h x z)) (inveq (leftinveq (h x x))) y p",
           "guideSet := La:U.Lh:isProp a.Lx:a.Ly:a.Lp:x=y.Lq:x=y.(guidePropPath a h x y p)*(inveq (guidePropPath a h x y q))"
+        ]
+      },
+      {
+        "title": "用两次分支排成四格",
+        "why": "外层 ind_Sum 看起点，内层看终点。两点同在左支时比较 a 中的分量，同在右支时比较 b 中的分量。两点来自不同分支时，比较类型取 False。",
+        "commands": [
+          "guideSumCode := La:U.Lb:U.ind_Sum (Lw:a+b.(a+b)->U) (Lx:a.ind_Sum (Lu:a+b.U) (Ly:a.x=y) (Ly:b.False)) (Lx:b.ind_Sum (Lu:a+b.U) (Ly:a.False) (Ly:b.x=y))"
+        ]
+      },
+      {
+        "title": "从矛盾得到所需的路径",
+        "why": "两个标签不同时，比较格里放的是 False。给 guideAbsurd 指定要证明的路径类型，再把这一格的元素交给它。",
+        "commands": [
+          "guideAbsurd := (La:U.ind_False (Lx:False.a)) : (Pa:U,False->a)"
+        ]
+      },
+      {
+        "title": "逐格还原和类型中的路径",
+        "why": "sumDecodeLeft 固定起点 inl x。终点也在左支时，用 ap 把分量路径送到左支。终点在右支时，输入类型是 False，可从中消去。sumDecodeRight 固定起点 inr x，交换两支的角色。guideSumDec 最后按起点选用对应的一行。",
+        "commands": [
+          "sumDecodeLeft := La:U.Lb:U.Lx:a.ind_Sum (Ly:a+b.guideSumCode a b (inl x) y->inl x=y) (Ly:a.Lp:x=y.ap (@inl @0 @0 a b) p) (Ly:b.Lz:False.guideAbsurd ((@inl @0 @0 a b x)=inr y) z)",
+          "sumDecodeRight := La:U.Lb:U.Lx:b.ind_Sum (Ly:a+b.guideSumCode a b (inr x) y->inr x=y) (Ly:a.Lz:False.guideAbsurd ((@inr @0 @0 a b x)=inl y) z) (Ly:b.Lp:x=y.ap (@inr @0 @0 a b) p)",
+          "guideSumDec := La:U.Lb:U.ind_Sum (Lx:a+b.Py:a+b,guideSumCode a b x y->x=y) (sumDecodeLeft a b) (sumDecodeRight a b)"
+        ]
+      },
+      {
+        "title": "在对角线上选自反路径",
+        "why": "拆开起点，看见 inl x 或 inr x 后，同一点与自身的比较类型都化成 x=x。",
+        "commands": [
+          "guideSumDiag := La:U.Lb:U.ind_Sum (Lx:a+b.guideSumCode a b x x) (Lx:a.refl x) (Lx:b.refl x)"
+        ]
+      },
+      {
+        "title": "对角线解码得到自反路径",
+        "why": "对角线只经过同侧的两格。在构造子分支，ap 把自反路径送到自反路径，两支都可用 rfl。",
+        "commands": [
+          "guideSumDiagLaw := La:U.Lb:U.ind_Sum (Lx:a+b.guideSumDec a b x x (guideSumDiag a b x)=refl x) (Lx:a.rfl) (Lx:b.rfl)"
+        ]
+      },
+      {
+        "title": "每格中的两份证据都相等",
+        "why": "同侧的格子分别由 a 的集合性 h 和 b 的集合性 k 处理。另两格都用 guideEmptyProp。注意 h 和 k 的输入是去掉 inl 或 inr 后的分量。",
+        "commands": [
+          "guideSumProp := La:U.Lb:U.Lh:isSet a.Lk:isSet b.ind_Sum (Lx:a+b.Py:a+b,isProp(guideSumCode a b x y)) (Lx:a.ind_Sum (Ly:a+b.isProp(guideSumCode a b (inl x) y)) (Ly:a.h x y) (Ly:b.guideEmptyProp)) (Lx:b.ind_Sum (Ly:a+b.isProp(guideSumCode a b (inr x) y)) (Ly:a.guideEmptyProp) (Ly:b.k x y))"
+        ]
+      },
+      {
+        "title": "用比较表证明和类型是集合",
+        "why": "固定起点 x，把一行比较类型、解码函数、对角线元素、对角线的计算律和每格的命题性依次传给 guideCodeSet。它会比较从 x 到任意终点的两条路径。",
+        "commands": [
+          "guideSumSet := (La:U.Lb:U.Lh:isSet a.Lk:isSet b.Lx:a+b.guideCodeSet (a+b) x (guideSumCode a b x) (guideSumDec a b x) (guideSumDiag a b x) (guideSumDiagLaw a b x) (guideSumProp a b h k x)) : (Pa:U,Pb:U,isSet(a)->isSet(b)->isSet(a+b))"
+        ]
+      },
+      {
+        "title": "有限类型中，同一对端点的两条路径可以互换",
+        "why": "Fin 0 为空。把 Fin n 增加一个位置，就得到 Fin n + True。把归纳假设和 True 的集合性传给 guideSumSet，即得后继步。",
+        "commands": [
+          "permFinSet := ind_nat (Ln:nat,isSet(Fin n)) (guideSet False guideEmptyProp) (Ln:nat.Lh:isSet(Fin n).guideSumSet (Fin n) True h (guideSet True guideUnitPaths))"
+        ]
+      },
+      {
+        "title": "把两元素类型的集合性搬到 Bool",
+        "why": "bkTwoBits 从 Bool 指向 Fin 2，permFinSet 2 已经证明 Fin 2 是集合。要把这份证明带回 Bool，先反转路径，再沿类型族 t ↦ isSet t 传输。",
+        "commands": [
+          "bkBoolSet := trans (Lt:U.isSet t) (inveq bkTwoBits) (permFinSet 2)"
         ]
       },
       {
@@ -309,6 +493,9 @@
           "(Lh:(Pa:U,[[a]]->a).bkSelectSetNo (La:U.Ls:isSet a.Lu:[[a]].h a u)) : not (Pa:U,[[a]]->a)"
         ]
       }
+    ],
+    "requires": [
+      1569
     ]
   },
   "1469": {
@@ -439,10 +626,17 @@
         ]
       },
       {
-        "title": "比较两个依赖数对",
-        "why": "先给第一分量之间的路径 p，再沿 p 传输第二分量。对 p 作路径归纳后，两个第一分量相同，只需把第二分量的等式送进配对函数。",
+        "title": "guidePairPath",
+        "why": "先对第一分量的路径 p 归纳，再在相同的纤维里沿第二分量的等式移动，得到依赖对的路径。",
         "commands": [
-          "guideSigma := La:U.Lb:a->U.Lx:a.Ly:a.Lp:x=y.ind_eq x (Lt:a.Ls:x=t.Pu:b x,Pv:b t,(trans b s u=v)->(pair b x u=pair b t v)) (Lu:b x.Lv:b x.Lq:u=v.ap (Lw:b x.pair b x w) q) y p"
+          "guidePairPath := La:U.Lb:a->U.Lx:a.Ly:a.Lu:b x.Lp:x=y.ind_eq x (Ly:a.Lp:x=y,Pv:b y,(trans b p u)=v->pair b x u=pair b y v) (Lv:b x.Lq:u=v.ap (Lv:b x.pair b x v) q) y p"
+        ]
+      },
+      {
+        "title": "先固定底空间路径，再比较两条纤维中的值",
+        "why": "接下来要追踪底空间路径 p 在第一投影下怎样出现。给 guidePairPath 调换 p 和 u 的输入顺序，便能先固定 p，再让两个纤维中的值随路径归纳一起变化。",
+        "commands": [
+          "guideSigma := La:U.Lb:a->U.Lx:a.Ly:a.Lp:x=y.Lu:b x.guidePairPath a b x y u p"
         ]
       },
       {
@@ -464,10 +658,24 @@
         ]
       },
       {
-        "title": "比较一对逆数据的两个分量",
-        "why": "若 A、B 都是纯命题，两个数对 (x,y) 与 (x′,y′) 可以先把 x 换成 x′，然后把 y 换成 y′。对两个数对都做消去，分量会显式出现。",
+        "title": "依赖对相等的充分条件",
+        "why": "依赖对 (x,u) 与 (y,v) 的第二分量可能属于不同类型。p:x=y 提供把 u 从 b x 搬到 b y 的路线。",
         "commands": [
-          "guideProdProp := La:U.Lb:U.Lh:isProp a.Lk:isProp b.ind_Prod (Lx:a.b) (Lw:a X b.Pq:a X b,w=q) (Lx:a.Ly:b.ind_Prod (Lx:a.b) (Lq:a X b.(x,y)=q) (Lu:a.Lv:b.(ap (Lt:a.(t,y)) (h x u))*(ap (Lt:b.(u,t)) (k y v))))",
+          "guidePairEq := (La:U.Lb:a->U.ind_Prod b (Lm:(Sx:a,b x),Pn:(Sx:a,b x),Pp:pr0 m=pr0 n,trans b p (prd1 m)=prd1 n->m=n) (Lx:a.Lu:b x.ind_Prod b (Ln:(Sx:a,b x),Pp:x=pr0 n,trans b p u=prd1 n->pair b x u=n) (Ly:a.Lv:b y.Lp:x=y.guidePairPath a b x y u p v)))"
+        ]
+      },
+      {
+        "title": "何时两份依赖数据一定相等",
+        "why": "假设底类型和每条纤维都是纯命题。给定两对 u 和 v，用 h 比较第一分量，把 u 的第二分量沿这条路径传到 v 所在的纤维，再用 k 比较。将这两条路径交给 guidePairEq。",
+        "commands": [
+          "sigProp := La:U.Lb:a->U.Lh:isProp a.Lk:Px:a,isProp (b x).Lu:Sx:a,b x.Lv:Sx:a,b x.guidePairEq a b u v (h (pr0 u) (pr0 v)) (k (pr0 v) (trans b (h (pr0 u) (pr0 v)) (prd1 u)) (prd1 v))"
+        ]
+      },
+      {
+        "title": "比较一对逆数据的两个分量",
+        "why": "取底类型为 A，让每条纤维都是 B。若 A、B 都是纯命题，sigProp 就给出 A 与 B 的积也是纯命题。",
+        "commands": [
+          "guideProdProp := La:U.Lb:U.Lh:isProp a.Lk:isProp b.sigProp a (Lx:a.b) h (Lx:a.k)",
           "guideBiId := La:U.(Lh:isProp(Sg:a->a,guideEndoLaw a g).guideProdProp (Sg:a->a,guideEndoLaw a g) (Sg:a->a,guideEndoLaw a g) h h) (Lu:(Sg:a->a,guideEndoLaw a g).Lv:(Sg:a->a,guideEndoLaw a g).(inveq (guideIdContract a u))*(guideIdContract a v))",
           "guideBiProp := La:U.Lb:U.Lf:a->b.Lu:guideInvData a b f.Lv:guideInvData a b f.guideEquivInd a (Lt:U.Le:a~=t.isProp (guideInvData a t (pr0 e))) (guideBiId a) b (pair (guideInvData a b) f u) u v"
         ]

@@ -1533,10 +1533,9 @@
       },
       {
         "title": "从统一选择推出双重否定消去",
-        "why": "若 h 对任意 a 都能选出 a 或 ¬a，guideEMtoDNE h 就能从 ¬¬a 取回 a。把它交给 guideNoDNE，便得到 False。把这个反证记作 guideReject，再核对它的类型。",
+        "why": "若 h 对任意 a 都能选出 a 或 ¬a，guideEMtoDNE h 就能从 ¬¬a 取回 a。把它交给 guideNoDNE，便得到 False。guideReject 反驳的正是这一个对所有 a 都适用的选择函数。",
         "commands": [
-          "guideReject := Lh:Pa:U,a+(not a).guideNoDNE (guideEMtoDNE h)",
-          "guideReject : (not Pa:U,a+(not a))"
+          "guideReject := Lh:Pa:U,a+(not a).guideNoDNE (guideEMtoDNE h)"
         ]
       }
     ]
@@ -1586,9 +1585,9 @@
     ]
   },
   "1008": {
-    "insight": "分 b=0b 和 b=1b。前一支里，假设 n:¬(0b=0b) 会否认 refl 0b；后一支里目标已是 1b=1b。",
+    "insight": "从“x 不等于 0b”推出“x 等于 1b”时，两个布尔分支里的假设也随 x 改变。把整个蕴含放进归纳的类型族。",
     "hints": [
-      "让 ind_Bool 的类型族保留整段 ¬(b=0b)→b=1b，别把假设 n 固定在分支外。"
+      "在 0b 分支里，假设 n 会否认哪条现成的路径？"
     ],
     "tools": [
       "type",
@@ -1603,9 +1602,9 @@
     "sections": [
       {
         "title": "排除一个布尔分支",
-        "why": "分 b=0b 和 b=1b。前一支里，假设 n:¬(0b=0b) 会否认 refl 0b；后一支里目标已是 1b=1b。",
+        "why": "先把 x 换成 0b。此时 n 接受一条从 0b 到自身的路径，给它 refl 0b 就得到 False，因而可以消去到所需的等式。把 x 换成 1b 时，直接交出 refl 1b。",
         "commands": [
-          "((ind_Bool L x:Bool.(((eq x 0b)->False)->eq x 1b)) (L x0:((eq 0b 0b)->False). ((ind_False (L f:False. (eq 0b 1b))) (x0 (refl 0b)))) (L x1: (eq 1b 0b->False).refl 1b)) : (Px:Bool,(not (eq x 0b))->(eq x 1b))"
+          "ind_Bool (Lx:Bool.not (eq x 0b)->eq x 1b) (Ln:not (eq 0b 0b).ind_False (Lt:False.eq 0b 1b) (n (refl 0b))) (Ln:not (eq 1b 0b).refl 1b)"
         ]
       }
     ]
@@ -1703,9 +1702,9 @@
     ]
   },
   "1026": {
-    "insight": "这次要在一份证据里同时给出函数 f、f 在 0 的表现和 f 在每个后继上的表现。先选 f，使后两个要求按定义就成立。",
+    "insight": "要同时给出函数 f 和两条计算律。先让 f 直接区分零与后继，看看 n 还未知时，f (succ n) 能算到哪一步。",
     "hints": [
-      "用 ind_nat 定义 f：零分支给 0b，后继分支忽略前一次的值，给 1b。于是 f(succ n) 即使 n 未知也会归约。"
+      "把 ind_nat 的零分支定为 0b。后继分支应当怎样处理上一步的布尔值，才能总返回 1b？"
     ],
     "tools": [
       "type",
@@ -1720,9 +1719,9 @@
     "sections": [
       {
         "title": "用递归构造分类函数",
-        "why": "这次要在一份证据里同时给出函数 f、f 在 0 的表现和 f 在每个后继上的表现。先选 f，使后两个要求按定义就成立。",
+        "why": "pair 的第一个参数说明函数 f 要满足哪两条等式。第二个参数用 ind_nat 构造 f，后继分支忽略前一步的结果。最后把零处的自反路径和每个后继处的自反路径配成一对。",
         "commands": [
-          "(pair (Lf: (nat->Bool).(eq (f 0) 0b)×(Πn:nat,eq (f (succ n)) 1b)) (ind_nat (Lx:nat.Bool) 0b (Lx:nat.Ly:Bool.1b)) (refl 0b, Ln:nat. refl 1b)) : (Sf:nat->Bool,(eq (f 0) 0b) X(Pn:nat,eq (f (succ n)) 1b))"
+          "pair (Lf:nat->Bool.(eq (f 0) 0b) X (Pn:nat,eq (f (succ n)) 1b)) (ind_nat (Lx:nat.Bool) 0b (Lx:nat.Ly:Bool.1b)) (refl 0b,Ln:nat.refl 1b)"
         ]
       }
     ]
@@ -2291,17 +2290,10 @@
         ]
       },
       {
-        "title": "guideOdd",
-        "why": "两个相邻自然数不能都是偶数。零分支用 Even 1 不可能，递推时把假想的第二份偶数证据退两步。",
+        "title": "相邻两数不能同为偶数",
+        "why": "从 Even x 要推出 Even (succ x) 会导致矛盾。x 为零时，Even 1 不可能。到 x=k+1 时，从第二份证据 Even (k+2) 剥掉最后一个 evenss，便得到 Even k。把它和已有的 Even (k+1) 一起交给归纳假设。",
         "commands": [
           "guideOdd := ind_nat (Ln:nat,Even n->not(Even(succ n))) (Le:Even 0.guideNoOne 1) (Ln:nat.Lih:(Even n->not(Even(succ n))).Le:Even(succ n).Lf:Even(succ(succ n)).ih (guideStrip (succ(succ n)) f) e)"
-        ]
-      },
-      {
-        "title": "相邻两数不能同为偶数",
-        "why": "要排除相邻两个数同时是偶数。归纳到 k+1 时，若两者都偶，就从 Even(k+2) 剥掉最后一个 evenss，得到 Even k。",
-        "commands": [
-          "(guideOdd) : (Px:nat,Even x->not (Even (succ x)))"
         ]
       }
     ]
@@ -2792,9 +2784,9 @@
     ]
   },
   "1097": {
-    "insight": "每棵树的根标号都是 true，分支索引是 False，故所有树都像同一片叶。困难在于两棵叶子里存着的空函数，定义上未必相同。",
+    "insight": "每个分支都要由 False 的一个元素指定，所以树只剩根标签。读出标签再装回树时，还得比较两份没有输入的分支函数。这个困难与标签恰好属于 True 有关吗？",
     "hints": [
-      "对任意 f:False→W，用函数外延逐点比较 f 与标准空函数。没有任何输入，逐点相等由空消去完成。"
+      "把标签暂时换成任意类型 a。固定同一个标签 t 之后，两份分支函数的定义域都是什么？"
     ],
     "tools": [
       "type",
@@ -2804,7 +2796,6 @@
       "ttsimplEq",
       "ttProd",
       "ttindFalse",
-      "ttindTrue",
       "ttap",
       "ttfnext",
       "ttrfl",
@@ -2820,33 +2811,42 @@
         ]
       },
       {
-        "title": "guideCenter",
-        "why": "根的标签取 true，分支索引是 False，所以得到只有一个根的树，选作中心。",
+        "title": "只保存根标签的树",
+        "why": "先让标签取任意类型 a。leaf 把 x 做成叶子，用空类型消去给出所需的分支函数。label 用树归纳只读根标签，所以 label a (leaf a x) 直接算成 x。",
         "commands": [
-          "guideCenter := sup (Lu:True.False) true (ind_False (Lv:False.Wu:True,False))"
+          "leafTree := La:U.Wx:a,False",
+          "leaf := La:U.Lx:a.sup (Lu:a.False) x (ind_False (Lt:False.leafTree a))",
+          "label := La:U.ind_W (Lu:a.False) (Lw:leafTree a.a) (Lx:a.Lf:False->leafTree a.Lh:False->a.x)"
         ]
       },
       {
-        "title": "固定根标签后，分支函数唯一",
-        "why": "固定根标签 t。分支函数 f 和构造叶子时用的空函数都以 False 为定义域。任取 i:False 就能证明两者在 i 处相等。用函数外延得到函数相等，再用 ap 固定根标签，得到 leafBranches。树归纳时把根标签化为 true，便可直接用它把树连到中心。",
+        "title": "把读出的标签重新装成叶子",
+        "why": "对原树归纳，设根标签是 t，分支函数是 f。重建后根标签仍是 t，分支函数却换成了标准空函数。两个函数在每个 i 处都相等，因为 i 属于 False。用函数外延得到函数相等，再用 ap 把根装回去。",
         "commands": [
-          "leafBranches := La:U.Lt:a.Lf:False->(Wu:a,False).ap (Lg:False->(Wu:a,False).sup (Lu:a.False) t g) (fnext (ind_False (Li:False,f i=ind_False (Lj:False.Wu:a,False) i)))",
-          "guideShrink := ind_W (Lu:True.False) (Lw:(Wu:True,False),w=guideCenter) (ind_True (Lu:True,Pf:False->(Wu:True,False),(Pi:False,f i=guideCenter)->sup (Lu:True.False) u f=guideCenter) (Lf:False->(Wu:True,False).Lh:(Pi:False,f i=guideCenter).leafBranches True true f))"
+          "leafBranches := La:U.Lt:a.Lf:False->leafTree a.ap (Lg:False->leafTree a.sup (Lu:a.False) t g) (fnext (ind_False (Li:False,f i=ind_False (Lj:False.leafTree a) i)))",
+          "roundLeaf := La:U.ind_W (Lu:a.False) (Lw:leafTree a.w=leaf a (label a w)) (Lx:a.Lf:False->leafTree a.Lh:Pi:False,f i=leaf a (label a (f i)).leafBranches a x f)"
         ]
       },
       {
-        "title": "恰有一个叶子",
-        "why": "每棵树的根标号都是 true，分支索引是 False，故所有树都像同一片叶。困难在于两棵叶子里存着的空函数，定义上未必相同。",
+        "title": "核对两个方向的往返",
+        "why": "从树出发用 roundLeaf，从标签出发用自反。把读标签、造叶子和这两条往返交给 guideEqv。",
         "commands": [
-          "(guideEqv (Wu:True,False) True (Lw:(Wu:True,False).true) (Lu:True.guideCenter) guideShrink (ind_True (Lu:True,u=true) rfl)) : ((Wx:True,False) ~= True)"
+          "leafEquiv := La:U.guideEqv (leafTree a) a (label a) (leaf a) (roundLeaf a) (Lx:a.rfl)"
+        ]
+      },
+      {
+        "title": "把标签取成 True",
+        "why": "每棵树只保存一个标签。把 a 取成 True，就得到题目所需的等价。",
+        "commands": [
+          "leafEquiv True"
         ]
       }
     ]
   },
   "1100": {
-    "insight": "题目只要求找到一种树型。可以直接取 Option nat 为根标号，所有分支索引都选 False，让每棵树只保存一个标号。",
+    "insight": "这次可以自己选标签和分支。让树的根直接记住整个 Option nat 值，包括“没有数”这一种情况。",
     "hints": [
-      "读根标号与把标号包装成叶子互为逆。证明重新包装得到原树时，要用函数外延识别两份以 False 为定义域的子树函数。"
+      "要复用 leafEquiv，给定任何标签时，树应当有几个分支？"
     ],
     "tools": [
       "type",
@@ -2873,32 +2873,34 @@
         ]
       },
       {
-        "title": "guideLeaf",
-        "why": "用给定的 Option nat 值充当根标签。每个根都没有孩子，因此标签已经决定整棵树。",
+        "title": "只保存根标签的树",
+        "why": "先让标签取任意类型 a。leaf 把 x 做成叶子，用空类型消去给出所需的分支函数。label 用树归纳只读根标签，所以 label a (leaf a x) 直接算成 x。",
         "commands": [
-          "guideLeaf := Lt:Option nat.sup (Lu:Option nat.False) t (ind_False (Lv:False.Wu:Option nat,False))"
+          "leafTree := La:U.Wx:a,False",
+          "leaf := La:U.Lx:a.sup (Lu:a.False) x (ind_False (Lt:False.leafTree a))",
+          "label := La:U.ind_W (Lu:a.False) (Lw:leafTree a.a) (Lx:a.Lf:False->leafTree a.Lh:False->a.x)"
         ]
       },
       {
-        "title": "guideLabel",
-        "why": "对树使用 W 消去，只读取 Option nat 型的根标签。",
+        "title": "把读出的标签重新装成叶子",
+        "why": "对原树归纳，设根标签是 t，分支函数是 f。重建后根标签仍是 t，分支函数却换成了标准空函数。两个函数在每个 i 处都相等，因为 i 属于 False。用函数外延得到函数相等，再用 ap 把根装回去。",
         "commands": [
-          "guideLabel := ind_W (Lu:Option nat.False) (Lw:(Wu:Option nat,False).Option nat) (Lt:Option nat.Lf:False->(Wu:Option nat,False).Lh:False->Option nat.t)"
+          "leafBranches := La:U.Lt:a.Lf:False->leafTree a.ap (Lg:False->leafTree a.sup (Lu:a.False) t g) (fnext (ind_False (Li:False,f i=ind_False (Lj:False.leafTree a) i)))",
+          "roundLeaf := La:U.ind_W (Lu:a.False) (Lw:leafTree a.w=leaf a (label a w)) (Lx:a.Lf:False->leafTree a.Lh:Pi:False,f i=leaf a (label a (f i)).leafBranches a x f)"
         ]
       },
       {
-        "title": "按标签重建叶子",
-        "why": "读出根标签 t 后，重建的叶子和原树只差一个分支函数。两者的分支都由 False 索引，leafBranches 说明固定 t 就能把这两棵树连起来。这里不需要用到子树的归纳假设。",
+        "title": "核对两个方向的往返",
+        "why": "从树出发用 roundLeaf，从标签出发用自反。把读标签、造叶子和这两条往返交给 guideEqv。",
         "commands": [
-          "leafBranches := La:U.Lt:a.Lf:False->(Wu:a,False).ap (Lg:False->(Wu:a,False).sup (Lu:a.False) t g) (fnext (ind_False (Li:False,f i=ind_False (Lj:False.Wu:a,False) i)))",
-          "guideLeafPath := ind_W (Lu:Option nat.False) (Lw:(Wu:Option nat,False),w=guideLeaf(guideLabel w)) (Lt:Option nat.Lf:False->(Wu:Option nat,False).Lh:(Pi:False,f i=guideLeaf(guideLabel(f i))).leafBranches (Option nat) t f)"
+          "leafEquiv := La:U.guideEqv (leafTree a) a (label a) (leaf a) (roundLeaf a) (Lx:a.rfl)"
         ]
       },
       {
-        "title": "为可选自然数选择树编码",
-        "why": "依次填入标签类型 Option nat 和恒取 False 的分支族。树这一侧用 guideLeafPath 比较。标签这一侧，guideLabel (guideLeaf t) 直接算成 t。",
+        "title": "依次交出标签类型和分支族",
+        "why": "外层 pair 选 Option nat 为标签类型，内层 pair 对每个标签都选 False 作分支索引。余下的等价正是 leafEquiv (Option nat)。",
         "commands": [
-          "(pair (La:U,Sb:a->U,(Wx:a,b x) ~= Option nat) (Option nat) (pair (Lb:(Option nat)->U,(Wx:Option nat,b x) ~= Option nat) (Lu:Option nat.False) (guideEqv (Wu:Option nat,False) (Option nat) guideLabel guideLeaf guideLeafPath (Lu:Option nat.rfl)))) : (Sa:U,Sb:a->U,(Wx:a,b x) ~= Option nat)"
+          "pair (La:U.Sb:a->U,(Wx:a,b x) ~= Option nat) (Option nat) (pair (Lb:Option nat->U,(Wx:Option nat,b x) ~= Option nat) (Lu:Option nat.False) (leafEquiv (Option nat)))"
         ]
       }
     ]
@@ -4104,10 +4106,10 @@
       },
       {
         "title": "布尔值的两个标签",
-        "why": "从 inl u 出发，往返后得到 inl true。tagRound 先分标签，再对 u:True 归纳，左支和右支由此都能用自反。反方向只要检查 0b、1b，两次计算就直接回到输入。",
+        "why": "从 inl u 出发，往返后得到 inl true。tagRound 先分标签，再对 u:True 归纳，左支和右支由此都能用自反。反方向只要检查 0b、1b，两次计算就直接回到输入。把这个等价记作 guideTagEqv，给布尔函数表编号时还会用到它。",
         "commands": [
           "tagRound := ind_Sum (Lz:True+True,z=guideBits(guideTags z)) (ind_True (Lu:True,(inl u)=guideBits(guideTags(inl u))) rfl) (ind_True (Lu:True,(inr u)=guideBits(guideTags(inr u))) rfl)",
-          "(guideEqv (True+True) Bool guideTags guideBits tagRound (ind_Bool (Lb:Bool,b=guideTags(guideBits b)) rfl rfl)) : ((True+True) ~= Bool)"
+          "guideTagEqv := (guideEqv (True+True) Bool guideTags guideBits tagRound (ind_Bool (Lb:Bool,b=guideTags(guideBits b)) rfl rfl)) : ((True+True) ~= Bool)"
         ]
       }
     ]

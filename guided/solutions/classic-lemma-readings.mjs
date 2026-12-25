@@ -109,6 +109,13 @@ const statementLabels=new Map([
 ]);
 
 const sharedLabels=new Map([
+    ['bookNatPlusFive','任意自然数加五都不等于一'],
+    ['bookNatSwapTail','若 a、c、z 都是自然数，则 (a+c)+z=(a+z)+c'],
+    ['book745L4','对自然数 a、b、c，若 a≤b，则 a+c≤b+c'],
+    ['book747L4','对自然数 a、b、c，若 a+c≤b+c，则 a≤b'],
+    ['book751L4','对自然数 a、b、c，若 a≤b，则 a×c≤b×c'],
+    ['book770L38','二是素数'],
+    ['bookInput777','七是素数'],
     ['guide532','从相等的有序对编码读回两个坐标'],
     ['book566L1','每个非零自然数都有自然数前驱'],
     ['book646L3','分别对析取的两个分支使用蕴含'],
@@ -169,6 +176,7 @@ const sharedLabels=new Map([
     ['book720L17','任取两个自然数，交换加数后和不变'],
     ['book720L18','交换两个自然数加数，和不变'],
     ['book720L20','对自然数 x、y，若 y+x∈N，则 y+S(x)∈N'],
+    ['book749L2','对任意自然数 x、y，乘积 x×S(y) 不小于 x'],
     ['book720L11','已知自然数 x₀ 与任一自然数的加法都可交换，可把 S(x₀) 与 x 的交换式推进到 S(x)'],
     ['book741L7','把四层连续的蕴含前提合成一个合取，推出同一结论'],
     ['book753L5','对自然数 n、x、t，若 n+t=x，则 S(n)+t=S(x)'],
@@ -177,6 +185,10 @@ const sharedLabels=new Map([
     ['book753L10','已知 n 能和任意自然数比较时，可把 S(n) 与 x 的比较推进到 S(n) 与 S(x)'],
     ['book753L15','若 A 或 B 成立，排除 A 就能得到 B'],
     ['book770L2','若 A 成立会推出 B 不成立，A 与 B 就不能同时成立'],
+    ['bookNatZero','若自然数 a 和 z 满足 a+z=0，则 a=0'],
+    ['bookNatLeZero','若自然数 a 不超过零，则 a=0'],
+    ['bookNatPositiveProduct','对自然数 c 和 y，若 c×y≠0，则 c≤c×y'],
+    ['book775L12','若自然数 x 整除 y，则 x 也整除 y 与任意自然数 z 的乘积'],
     ['book775L43','对任意自然数 x，取一个非零自然数 y，使每个不超过 x 的正自然数都整除 y'],
     ['book779L2','任意两个自然数 x、y 都满足 x≤y 或 y≤x'],
     ['bookInput779','对自然数 x≥2，若 x 整除自然数 y，则 x 不整除 y+1'],

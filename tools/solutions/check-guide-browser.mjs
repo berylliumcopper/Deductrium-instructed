@@ -46,7 +46,13 @@ try{
     const graph=await page.evaluate(async()=>{
         const {loadGuide}=await import('/solutions/catalog.mjs');
         const {passages,passageRanges,readings}=await import('/solutions/passages/index.mjs');
+        const {classicStages}=await import('/solutions/classic-outline.mjs');
         const g=await loadGuide(),missing=[];
+        for(const line of [657,770,775,777,779,780]){
+            const stages=classicStages(line,g.records[line].sections);
+            if(!stages.length||stages.some(({index,title,why},i)=>
+                !title||!why||i>0&&index<=stages[i-1].index))throw Error('长证明提纲与推导表不符 '+line);
+        }
         for(const line of g.order){
             const record=g.records[line];
             for(const {line:from,name} of record.imports||[]){
@@ -64,7 +70,7 @@ try{
             for(const [part,section] of sections.entries()){
                 const key=line+'.'+part,n=section.commands.length;
                 const notes=passages(line,part,section);
-                unused.delete(key);
+                for(const index of section.numberSources??[part])unused.delete(line+'.'+index);
                 commands+=n;
                 if(n>20)splitTables++;
                 if(!notes.length){
@@ -217,18 +223,19 @@ try{
     assert(!await page.locator('.course-gates code').count(),'工具名称区域不显示存档标识');
     await page.locator('.proof-tables').evaluate(table=>table.open=true);
     await page.locator('.proof-part').last().evaluate(table=>table.open=true);
-    const imagePassage=page.locator('.passage-why').filter({hasText:'发放的 d{|@}'});
+    const imagePassage=page.locator('.passage-why').filter({hasText:'d{|@}'});
     await imagePassage.waitFor();
     const productTitle=await page.locator('#index a[href="#q-555"]').textContent();
     assert((await imagePassage.textContent()).includes(productTitle));
+    assert.equal(await imagePassage.getByRole('link',{name:productTitle,exact:true}).getAttribute('href'),'#q-555');
     assert.doesNotMatch(await imagePassage.textContent(),/\b555\b/);
     const coordinatesTitle=await page.locator('#solution h1').textContent();
     for(const [line,rule] of [[564,'book559L5'],[565,'book559L10']]){
         await page.goto('http://guide.test/guide.html#q-'+line);
         await page.locator('.return[href="index.html#q-'+line+'"]').waitFor();
-        const passage=page.locator('.passage-why').filter({hasText:rule});
+        const passage=page.locator('.passage-why').filter({hasText:coordinatesTitle});
         await passage.waitFor();
-        assert.doesNotMatch(await passage.textContent(),/\b559\s*的/);
+        assert.doesNotMatch(await passage.textContent(),/\b559\s*的|book559L\d+/);
         const source=passage.getByRole('link',{name:coordinatesTitle,exact:true});
         assert.equal(await source.getAttribute('href'),'#q-559');
         assert.equal(await page.locator('[data-command="6"] .step-code').textContent(),'d '+rule+' 5');
@@ -300,13 +307,17 @@ try{
     assert((await sevenPlan.innerText()).includes('交换两个因子，只做一次分类'));
     assert.equal(await page.locator('.proof-part li[data-command]').count(),0);
     await sevenPlan.getByRole('button',{name:'按素数定义验算七'}).click();
-    await page.locator('.proof-part').last().locator('li[data-command="0"]').waitFor();
+    await page.locator('.proof-part').nth(-2).locator('li[data-command="0"]').waitFor();
     await page.goto('http://guide.test/guide.html#q-780');
+    await page.locator('.return[href="index.html#q-780"]').waitFor();
     const sources=page.locator('.notebook .lemma-proof>summary code.lemma-name');
-    assert.deepEqual((await sources.allTextContents()).sort(),['book775L43','book779L2','bookInput779']);
-    assert.equal(await page.locator('.proof-part').count(),2,'调用前两题，只需两张新表');
+    assert.deepEqual((await sources.allTextContents()).sort(),[
+        'book739Le','book775L12','book775L33','book775L43','book779L2','bookInput779','bookNatLeZero','bookNatPositiveProduct'
+    ]);
+    assert.equal(await page.locator('.proof-part').count(),15,'素因子归纳和公倍数加一分表展示');
+    await page.getByRole('searchbox',{name:'筛选本题引用'}).fill('bookInput779');
     const adjacent=page.locator('.notebook .reference-origin[href="#q-779/def/bookInput779"]');
-    assert.match(await adjacent.locator('xpath=ancestor::li[1]').textContent(),/不整除 y\+1.*第 11 表 · 第 4 条命令/s);
+    assert.match(await adjacent.locator('xpath=ancestor::li[1]').textContent(),/不整除 y\+1.*第 12 表 · 第 4 条命令/s);
     await adjacent.click();
     const recorded=page.locator('.cited-definition .step-code');
     await recorded.waitFor();
@@ -314,7 +325,7 @@ try{
     assert.equal(await page.locator('.return').getAttribute('href'),'index.html#q-779');
     await page.locator('.navlinks a').last().click();
     await page.waitForURL('**/guide.html#q-780');
-    await page.locator('.notebook .name-links').first().waitFor();
+    await page.locator('.notebook .reference-intro').first().waitFor();
     const primeReading=page.locator('#solution .reading').filter({hasText:'最小因子'});
     await primeReading.first().locator('summary').click();
     assert.match(await primeReading.first().innerText(),/素因子|Prime/);
@@ -445,6 +456,8 @@ try{
     assert.match(plain,/先在笔记中保留以下规则/);
     assert.match(plain,/表 1　/);
     assert.match(plain,/m bLimReverse/);
+    assert.match(plain,/p2 抄自 bLimAppendForAllRSXAB/);
+    assert.match(plain,/d vc\.Erp s s@r l=G l G/);
     assert.match(plain,/p2　已证引理 · 给定正误差，找出足够小的步长　bQarchForAllX/);
     await page.locator('.proof-tables > summary').click();
     const gap=page.locator('.proof-part').filter({has:page.getByText('bLimGapGiven',{exact:true})});

@@ -3,7 +3,7 @@ import {SavesParser} from './fs/savesparser.js';
 let worker;
 const codec=new SavesParser();
 const cancelled=()=>Error('已取消，工作区没有变动。');
-export function prepareSolution(q,fs,tt,signal,report,available){
+export function prepareSolution(q,fs,tt,signal,report,available,kit){
     const formal=!q.kind.startsWith('t');
     const message={line:q.sourceLine,available};
     if(formal)message.permissions={rules:fs.deductions,meta:fs.metarules,
@@ -13,6 +13,13 @@ export function prepareSolution(q,fs,tt,signal,report,available){
         text:input.value,
         verified:!!input.verifiedAst&&input.checkedSource===input.value
     }));
+    if(kit){
+        for(const name of Object.values(kit)){
+            if(!fs.formalSystem.deductions[name]?.packaged||!fs.deductions.includes(name))
+                throw Error('请先恢复运算律包中的「'+name+'」。');
+        }
+        message.permissions.kit=kit;
+    }
     return new Promise((resolve,reject)=>{
         worker??=new Worker(new URL('./solution-worker.js',import.meta.url),{type:'module'});
         function stop(reason){

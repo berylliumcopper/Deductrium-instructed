@@ -77,6 +77,7 @@ export class FormalSystem {
         return name === deductionIdx || res.includes(name);
     }
     removeDeduction(name) {
+        if (this.deductions[name]?.packaged) throw TR("数系工具随购买记录保存，可移入文件夹。");
         if (!this.deductions[name])
             throw TR("规则名称 ") + name + TR(" 不存在");
         if (this.getDeductionTokens(name).length > 1)
@@ -139,6 +140,7 @@ export class FormalSystem {
         return true;
     }
     renameError(name) {
+        if (this.deductions[name]?.packaged) return TR("数系工具使用固定的引用名。");
         try {
             if (this.getDeductionTokens(name).length > 1)
                 return TR("无法重命名快速元规则") + "。基础规则改名后，派生规则会自动更新。";

@@ -73,15 +73,19 @@ const figurePlacements={
 export function lessonFlow(section,readings){
   const flow=new Map();
   function place(items,anchors,kind){
+    // A section can declare the placement beside each explanation.
+    anchors??=items.map(item=>item.before);
     if(items.length!==anchors.length)throw Error('请核对讲解位置 '+section.title);
     for(const [i,item] of items.entries()){
       const line=anchors[i];
+      if(!Number.isInteger(line))throw Error('缺少讲解位置 '+section.title);
       if(!flow.has(line))flow.set(line,[]);
       flow.get(line).push({kind,item});
     }
   }
-  place((section.blocks||[]).filter(b=>!b.exercise),placements[section.id]||[],'concept');
-  place(readings.filter(r=>r.section===section.id&&!r.exercise),readingPlacements[section.id]||[],'reading');
-  if(section.visual)place([section.visual],[figurePlacements[section.id]],'figure');
+  place((section.blocks||[]).filter(b=>!b.exercise),placements[section.id],'concept');
+  for(const group of section.groups??[])if(group.blocks?.length)place(group.blocks,null,'concept');
+  place(readings.filter(r=>r.section===section.id&&!r.exercise),readingPlacements[section.id],'reading');
+  if(section.visual)place([section.visual],[section.figureBefore??figurePlacements[section.id]],'figure');
   return flow;
 }

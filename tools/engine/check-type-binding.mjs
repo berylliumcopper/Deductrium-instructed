@@ -7,8 +7,6 @@ import {fileURLToPath} from 'node:url';
 
 const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_PACKAGE||'playwright');
 const root=new URL('../../',import.meta.url);
-const html=(await readFile(new URL('guided/workbench.html',root),'utf8'))
-    .replace('<script type="module" src="engine/bridge.js"></script>','');
 const absurd=p=>'trans (ind_nat (Lx:nat.U) False (Lx:nat.Ly:U.True)) ('+p+') true : False';
 const shadow='f:=Ly:nat.refl q : Pq:nat,q=0';
 const succ='bad:=Lsucc:nat->nat.refl 1 : Psucc:nat->nat,1=succ 0';
@@ -57,6 +55,10 @@ const cases=[
 
 const browser=await chromium.launch();
 async function run(base){
+    // The legacy controls (including timeSelect) belong to its own page.
+    // Use each workbench's actual DOM but start its TTGui ourselves.
+    const file=base==='guided/engine'?'guided/workbench.html':base+'/../index.html';
+    const html=(await readFile(new URL(file,root),'utf8')).replace(/<script\b[^>]*>[\s\S]*?<\/script>/g,'');
     const page=await browser.newPage();
     try{
         await page.route('http://binding.test/**',route=>{

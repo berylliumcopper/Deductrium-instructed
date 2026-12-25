@@ -1,0 +1,164 @@
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+import {buildReadingLibrary} from '../../guided/course/reading-library.mjs';
+import {trials} from '../../guided/optional/trials.mjs';
+import {guide,questions,library} from '../fixtures/continuous-guide.mjs';
+import {electives,electiveById,offers,missing} from '../../guided/optional/model.mjs';
+import {answers} from '../../guided/optional/answers.mjs';
+import {reserve,ledger,buyExtra,transact,credit,readOptions} from '../../guided/optional/ledger.mjs';
+import {initialTools,unlocksAfter,hasProofTool} from '../../guided/course/proof-unlocks.mjs';
+import {allTolls,buyToll,canEnter,buyHintStep,hintStepsFor,collectReward} from '../../guided/course/economy.mjs';
+import {mathematicalRewardsAfter,recordAchievement,recordZFC,recoverAchievements} from '../../guided/course/achievements.mjs';
+
+const nativeRows=JSON.parse(readFileSync(new URL('../../guided/data/rewards.json',import.meta.url)));
+const index=rows=>new Map(rows.flatMap(row=>[row.id,row.hash,row.name??row.id].map(k=>[k,row])));
+const native=index(nativeRows),tasks=index(questions);
+const grantable=new Set(nativeRows.map(r=>r.name).filter(n=>n&&!n.endsWith('-err-out')&&!/^(?:enable|disable)/.test(n)));
+const gates=new Map(allTolls.map(g=>[g.id,g]));
+const enabled={enabled:true};
+assert.deepEqual(readOptions(),{enabled:false});
+for(const courses of [true,false])for(const algebra of [true,false]){
+    assert.deepEqual(readOptions({courses,algebra}),{enabled:courses||algebra});
+}
+assert.deepEqual(readOptions({enabled:false,courses:true,algebra:true}),{enabled:false});
+const started=()=>[[...initialTools],0,0,0,1,[],15];
+const price=w=>reserve(w,native,tasks);
+const view=w=>ledger(w,enabled,false,native,tasks);
+const pay=(w,action,option=false)=>transact(w,false,native,tasks,action,option);
+const extra=(w,id)=>pay(w,x=>buyExtra(x,view(x),native,tasks,id),true);
+const hints=new Set([715,735,578,2785,2787,2794]);
+function run(order,checkBoundary){
+    const wallet=started(),done=new Set(),completed=new Set();
+    recoverAchievements(wallet,tasks,native);
+    const owns=id=>wallet[0].includes(id)||wallet[0].includes(native.get(id)?.hash);
+    function grant(ids){
+        for (const id of ids)if(grantable.has(id)&&!owns(id)){
+            wallet[0].push(id);
+            if(['mnt','delAl','del-pn'].includes(id))wallet[3]++;
+            recordAchievement(wallet[0],id);
+        }
+        recordZFC(wallet[0],owns);
+    }
+    // Replay a second wallet on the same route. Optional income never
+    // enters the main wallet or the reserve computed for a later gate.
+    const courses=electives.filter(q=>q.option==='courses');
+    const pending=new Set(courses);
+    let extraIncome=0,hintCost=0,minMargin=Infinity;
+    const receipts=[],earned=[];
+    const reader=buildReadingLibrary(library,()=>earned);
+    const canRead=(q,state)=>reader.isOpen(reader.sectionMap.get(q.section),
+        {passed:[...completed],historical:[],opened:[]},state.tools);
+    function checkCourses(line){
+        if(!pending.size)return;
+        const branch=structuredClone(wallet);
+        branch[0].push(...receipts);
+        branch[1]+=extraIncome-hintCost;
+        branch[2]+=hintCost;
+        let state=view(branch);
+        for(const q of pending){
+            if(missing(q,state).length||!canRead(q,state))continue;
+            const cost=q.hints.reduce((sum,h)=>sum+h.price,0);
+            assert(cost>0 && cost<q.reward,q.id);
+            const start=branch[0].length;
+            // Hints become available on entry. Never assume the published
+            // solution can also be entered immediately on this branch.
+            if(!state.hints[q.id]){
+                for(const i of q.hints.keys()){
+                    assert(pay(branch,w=>buyExtra(w,view(w),native,tasks,q.id,i),true),q.id);
+                }
+                hintCost+=cost;
+            }
+            const margin=branch[1]-price(branch);
+            minMargin=Math.min(minMargin,margin);
+            assert(margin>=0,q.id+' before reward');
+            if(answers[q.id].tools.every(t=>hasProofTool(t,owns))){
+                credit(branch,q,false);
+                credit(branch,q,false);
+                extraIncome+=q.reward;
+                earned.push(q.id);
+                pending.delete(q);
+                if(q.id==='opt.rb.upper')console.log('red-blue main after',line,'margin before final credit',margin);
+            }
+            assert(Math.abs(branch[1]-wallet[1]-extraIncome+hintCost)<0.01,q.id);
+            receipts.push(...branch[0].slice(start).filter(s=>s.startsWith('[set]learning-opt:')));
+            state=view(branch);
+        }
+    }
+    let count=0,stairsChecked=false;
+    const stairs=electiveById.get('opt.stairs');
+    for(const s of order){
+        const n=s.sourceLine,q=s.question;
+        for(const p of s.purchases){
+            const gate=gates.get(p.id);
+            const cost=wallet[1];
+            if(gate.sourceLine===758)extra(wallet,'kitN');
+            else pay(wallet,x=>buyToll(x,'survival',p.id,native,tasks));
+            grant(gate.grants);
+            assert(Math.abs(cost-wallet[1]-p.cost)<0.01,'paid '+gate.sourceLine);
+        }
+        assert(s.prerequisites.every(k=>done.has(k)),'prerequisites '+n);
+        assert.deepEqual(s.required.filter(tool=>!hasProofTool(tool,owns)),[],'tools '+n);
+        assert(s.entrances.every(id=>canEnter(wallet,'survival',gates.get(id),tasks)),'entrance '+n);
+        if(hints.has(n)){
+            for(let level=1;level<=hintStepsFor(q).length;level++)
+                assert(pay(wallet,x=>buyHintStep(x,'survival',q,level)));
+        }
+        done.add(n);completed.add(q.id);wallet[0].push(q.name??q.id);wallet[3]++;
+        recordAchievement(wallet[0],q.id,n);
+        collectReward(wallet,q);
+        grant([...unlocksAfter(q,done),...mathematicalRewardsAfter(q,completed)]);
+        checkCourses(n);
+        if(!stairsChecked&&stairs.requires.every(k=>done.has(k))){
+            assert.deepEqual(missing(stairs,view(wallet)),[]);
+            assert.deepEqual(answers[stairs.id].tools.filter(tool=>!hasProofTool(tool,owns)),[]);
+            // Charge every hint before awarding anything. Continue the main
+            // route without relying on any bonus from this elective.
+            const branch=structuredClone(wallet);
+            for(const step of stairs.hints.keys()){
+                assert(pay(branch,w=>buyExtra(w,view(w),native,tasks,stairs.id,step),true));
+                assert(branch[1]>=price(branch));
+            }
+            const cost=wallet[1]-branch[1];
+            assert.equal(cost,2400);
+            console.log('stairs after',n,'all hints paid, margin above reserve',branch[1]-price(branch));
+            credit(branch,stairs,false);
+            credit(branch,stairs,false);
+            assert.equal(branch[1],wallet[1]-cost+stairs.reward);
+            stairsChecked=true;
+        }
+        for(const offer of offers.slice(1)){
+            const trial=electiveById.get(offer.requires.at(-1));
+            if(trial&&!missing(trial,view(wallet)).length&&canRead(trial,view(wallet))&&
+                trials[trial.id].tools.every(t=>hasProofTool(t,owns)))credit(wallet,trial,false);
+            const state=view(wallet);
+            if(state.owned.includes(offer.id)||missing(offer,state).length)continue;
+            assert(extra(wallet,offer.id));
+            assert(!extra(wallet,offer.id));
+        }
+        if(checkBoundary){
+            const floor=price(wallet),copy=structuredClone(wallet);
+            const delta=x=>{x[1]-=10;x[2]+=10;x[0].push('[set]test')};
+            copy[1]=floor+9.9;
+            const baseline=structuredClone(copy);
+            assert.throws(()=>pay(copy,delta,true),/预留|留出/);
+            assert.deepEqual(copy,baseline);
+            copy[1]=floor+10;
+            pay(copy,delta,true);
+            assert.equal(copy[1],floor);
+            count++;
+        }
+        assert(wallet[1]>=price(wallet)-1e-5);
+    }
+    assert(stairsChecked);
+    assert.deepEqual([...pending].map(q=>q.id),[]);
+    console.log(courses.length,'electives earned',extraIncome,'hints',hintCost,'min pre-credit margin',minMargin);
+    assert.equal(view(wallet).owned.length,8);
+    assert.equal(price(wallet),0);
+    assert.equal(wallet[2],145370);
+    console.log(done.size+' proofs, 8 tools, 6 hints, '+wallet[2]+' spent, '+wallet[1]+' left, '+count+' paired checks');
+}
+const steps=[...guide.route.steps];
+run(steps,false);
+const early=steps.splice(steps.findIndex(s=>s.sourceLine===803),steps.findIndex(s=>s.sourceLine===1089)-steps.findIndex(s=>s.sourceLine===803));
+steps.splice(steps.findIndex(s=>s.sourceLine===116),0,...early);
+run(steps,true);

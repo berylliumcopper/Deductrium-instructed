@@ -1,4 +1,5 @@
 import {ASTParser} from './astparser.js';
+import {typeAbbreviations} from './abbreviations.js';
 
 const parser=new ASTParser();
 const examples={
@@ -84,11 +85,18 @@ export class TypeRuleShelf{
         this.visible.clear();
         this.observer.disconnect();
     }
+    openFamilies(){
+        if(this.filtering)return this.previousOpen;
+        return new Set([...this.groups].filter(([,group])=>group.details.open).map(([name])=>name));
+    }
     reset(){
         this.dispose();
         this.formulas=new WeakMap();
-        this.open=new Set([...this.groups].filter(([,group])=>group.details.open).map(([name])=>name));
+        this.open=this.openFamilies();
         this.groups.clear();this.rows=[];
+        this.lesson=null;
+        this.lessonBar?.remove();
+        this.lessonBar=null;
         this.empty=null;
     }
     group(rule){
@@ -96,7 +104,7 @@ export class TypeRuleShelf{
             const details=element('details'),summary=element('summary',rule.prefix),body=element('div');
             details.className='type-rule-family';body.className='type-rule-entries';
             details.open=this.open.has(rule.prefix)||(!this.open.size&&!this.groups.size);
-            details.append(summary,body);this.list.append(details);
+            details.append(summary,body);this.list.insertBefore(details,this.empty);
             this.groups.set(rule.prefix,{details,summary,body,examples:new Map()});
         }
         return this.groups.get(rule.prefix).body;
@@ -109,6 +117,17 @@ export class TypeRuleShelf{
         label.style.width='30px';
         const formula=element('div',text);
         formula.className='val';
+        // A rule family can hold several different names (e.g. W.nat
+        // defines NW). Index the name actually displayed in this view.
+        const head=rule.ast.nodes?.[0];
+        if((rule.ast.type===':='||rule.ast.type===':')&&head?.type==='var'&&!rule.source){
+            formula.dataset.builtin=head.name;
+            formula.tabIndex=-1;
+        }
+        const name=formula.dataset.builtin;
+        const description=rule.description??(Object.hasOwn(typeAbbreviations,name)?typeAbbreviations[name]:null);
+        const reading=description?element('small',description):null;
+        if(reading)body.append(reading);
         body.append(label,formula);
         const group=this.groups.get(rule.prefix);
         // Display one example for the actual rule that supplies its operation.
@@ -119,17 +138,88 @@ export class TypeRuleShelf{
         }
         this.formulas.set(formula,render);
         this.observer.observe(formula);
-        this.rows.push({group,id:rule.id,label,formula,kind:rule.postfix,text:[rule.id,aliases[rule.prefix],label.textContent,text].join(' ').toLowerCase()});
+        this.rows.push({group,id:rule.id,label,formula,reading,kind:rule.postfix,text:[rule.id,rule.prefix,rule.aliases??aliases[rule.prefix],label.textContent,text,
+            rule.source,description,rule.example].join(' ').toLowerCase()});
+        return this.rows.at(-1);
+    }
+    // Course definitions are ordinary notebook lines, never extra axioms.
+    // Keep them in the same searchable index without replacing the system
+    // signature or restarting a notebook replay each time the question changes.
+    setLesson(lesson,definitions,render,insert){
+        if(this.lesson===lesson)return;
+        if(this.lesson){
+            this.open=this.openFamilies();
+            this.lessonBar.remove();
+            this.rows=this.rows.filter(row=>{
+                if(!row.formula.dataset.symbol)return true;
+                this.observer.unobserve(row.formula);
+                this.visible.delete(row.formula);
+                this.formulas.delete(row.formula);
+                row.reading?.remove();
+                row.label.remove();
+                row.formula.remove();
+                return false;
+            });
+            for(const [name,{body,details}] of this.groups){
+                if(body.childElementCount)continue;
+                details.remove();
+                this.groups.delete(name);
+            }
+        }
+        this.lesson=lesson;
+        if(lesson){
+            const bar=this.lessonBar=element('div');
+            bar.className='type-lesson-actions';
+            const add=element('button','加入本题定义'),note=element('output');
+            add.type='button';
+            add.title='按依赖顺序补齐类型笔记中的 '+definitions.length+' 行定义，已有的相同行会复用。';
+            add.onclick=()=>{
+                try{
+                    const {added,existing}=insert();
+                    note.textContent=added?'已加入 '+added+' 行，已有 '+existing+' 行。':'笔记中已有全部定义。';
+                }catch(error){note.textContent=error.message??String(error)}
+            };
+            bar.append(add,note);
+            this.list.prepend(bar);
+            for(const entry of definitions){
+                const ast=parser.parse(entry.source);
+                const row=this.index({...entry,ast},()=>render(ast));
+                const {formula}=row;
+                formula.dataset.symbol=entry.id;
+                formula.tabIndex=-1;
+                formula.title=entry.source;
+            }
+        }
+        this.filter();
+    }
+    definitionRow(name,builtin){
+        return this.rows.find(r=>r.formula.dataset[builtin?'builtin':'symbol']===name);
+    }
+    revealDefinition(row){
+        if(row.formula.hidden){
+            this.search.value=this.kind.value='';
+            this.filter();
+        }
+        row.group.details.open=true;
+        row.formula.focus({preventScroll:true});
+        // Leave room for the lines above it to wrap as their previews load.
+        row.formula.scrollIntoView({block:'center'});
+        if(row.reading){
+            row.reading.scrollIntoView({block:'nearest'});
+            row.formula.scrollIntoView({block:'nearest'});
+        }
+        return true;
     }
     filter(){
         const term=this.search.value.trim().toLowerCase(),kind=this.kind.value;
         const filtering=!!(term||kind);
-        if(filtering&&!this.filtering)this.previousOpen=new Set([...this.groups].filter(([,g])=>g.details.open).map(([k])=>k));
+        if(filtering&&!this.filtering)this.previousOpen=this.openFamilies();
         const counts=new Map();
         const visibleIds=new Set();
         for(const row of this.rows){
             const visible=(!kind||kind===row.kind)&&(!term||row.text.includes(term));
             row.label.hidden=row.formula.hidden=!visible;
+            if(row.reading)row.reading.hidden=!visible;
             if(visible){counts.set(row.group,(counts.get(row.group)||0)+1);visibleIds.add(row.id)}
         }
         for(const [name,group] of this.groups){

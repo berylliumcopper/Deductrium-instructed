@@ -136,7 +136,7 @@ const routes=[
         ['bQuadSwapGiven','展开后按根号出现次数收集','无根号的 ac 与含两个根号的 bd(√2)² 合成 ac+2bd。只含一个根号的两项给出系数 ad+bc。将两项都写回有理数层。']
     ],
     [
-        ['bDiffSelfZGiven','先证明实数乘零等于零','零分割只含负有理数，找不到非负内点作乘法见证。先得到零乘非负数等于零，再用相反数处理另一种符号。'],
+        ['bDiffSelfZGiven','为什么任意实数乘零都得零','先用加法消去律证明有理数自减得零。对实数 x，把 x·(0+0) 展开，得到 x·0=x·0+x·0。两边加上 x·0 的相反数，便有 x·0=0。再交换两个因子。'],
         ['bDivReadGiven','给正实数构造倒数下集','正有理数 t 要入选，须有原分割的正外点 m 使 tm<1。用外点保住余量，再检查下集的内外点和无最大元。'],
         ['bDivMarginGiven','把原数与倒数的乘积逼近一','先证明每个乘积内点都小于一。反过来，给定 k<1，找相距足够近的内外点，再略微缩小倒数，让两个因子都落在相应下集里。'],
         ['bDivNoOriginGiven','从乘积等式认出商','非零分母若为负，就先取相反数。证明一是乘法单位元以及逆元唯一后，bRdivSolveForAllXYZ 允许用乘回分母的等式检验商。'],
@@ -170,7 +170,7 @@ const routes=[
 const byStart=new Map(routes.map(plan=>[plan[0][0],plan]));
 const helper=/^b(?:Split|In|Use|At|Lift)\d+$|^b(?:(?:Open|With|Close)Witness|Assuming|Read[ZQ])$/;
 export function numberStages(parts){
-    const names=parts.map(part=>part.commands.at(-1).match(/^m (\S+)$/)?.[1]);
+    const names=parts.map(part=>part.numberShortcut??part.commands.at(-1).match(/^m (\S+)$/)?.[1]);
     const plan=byStart.get(names.find(name=>!helper.test(name)));
     if(!plan)return parts.map((part,index)=>({index,title:'表 '+(index+1)+'　'+part.title,why:part.why}));
     const stops=plan.map(([name,title,why])=>{

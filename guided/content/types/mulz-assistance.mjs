@@ -4,8 +4,8 @@ export const mulZMilestones = [
   {start:'mz_mul_Z', title:'写出候选乘法', text:'固定 x，让第二个参数决定递归方向。正整数从 x 开始，每步加 x。负整数从 −x 开始，每步加 −x。接下来的引理说明连续取反两次会回到原值，并把前驱移过加法。'},
   {start:'mz_addZ_a', title:'准备负数分支的等式', text:'先证加法结合律，再证明取反把后继变成前驱。比如 (−x+v)+x 可以换序、改括号，化成 v+((−x)+x)，从而回到 v。'},
   {start:'mz_cancelBy', title:'把负数那一步退回来', text:'从 (u+v)+x 出发。先在保留最右边 x 的情况下交换 u、v，接着把括号改成 v+(u+x)。如果 u+x=0，结果就是 v。第一行把这三段等式接起来，第二行代入 u=−x，分别填入交换律、结合律和互为相反数的证据。'},
-  {start:'mz_mulZ_def_1', title:'分别核对两个参数的递推式', text:'第一行固定 x，检查第二个参数从 y 走到 y+1；特别看 y=−1 时如何回到零。第二行固定 x，按 y 做归纳，证明把第一个参数从 x 改为 x+1 时结果恰好多了 y。'},
-  {start:'mz_pack', title:'把函数和两条证明交给题目', text:'题面最外层的 Σ 要求第一项是乘法函数，第二项是它满足的性质。第一项填刚构造的 mz_mul_Z。第二项对任意 x、y 给出刚才两条等式的证明，并把它们配成一对。'},
+  {start:'mz_mulZ_def_1', title:'分别核对两个参数的递推式', text:'第一行固定 x，检查第二个参数从 y 走到 y+1 时的等式。特别看 y=−1 时如何回到零。第二行固定 x，按 y 做归纳，证明把第一个参数从 x 改为 x+1 时结果恰好多了 y。'},
+  {start:'mz_pack', title:'把函数和两条证明交给题目', text:'题面最外层的 Σ 要求第一项是乘法函数，第二项是它满足的性质。第一项填刚构造的乘法函数。第二项对任意 x、y 给出刚才两条等式的证明，并把它们配成一对。'},
 ];
 
 // Complete workbook terms, in dependency order.
@@ -49,6 +49,6 @@ export function workedRowsForNotebook(current) {
 
 export const mulZAssistance = {line:1242, requiredTools:["ttsimplFn","ttNat","ttindnat","ttZ","ttsuccZ","ttpredZ","ttnegZ","ttaddZ","pred_succZ","succ_predZ","ttProd","ttEq","ttinveq","ttcompeq","ttrfl","ttap","ttap2"], levels:[
   {title:'乘法函数的起点',cost:100,text:'固定 x，先定 f(x,0)=0。让第二个参数前进一步，就给结果加 x。第二个参数退一步，该加什么才能让这两步抵消？想好后，用 ind_Z 分出零、正数、负数。正负两支还可以各对自然数下标归纳。'},
-  {title:'两条后继等式的证明思路',cost:250,text:'在负数分支，每退一步加 −x。若上一步的结果是 v，退一步再进一步得到 ((−x)+v)+x。用交换律把 v 移到最前面，再用结合律和 (−x)+x=0，把结果化回 v。这给出第一条等式最难的分支。第二条等式要求 f(x+1,y)=f(x,y)+y。先试 y=2：左边加了两次 x+1，右边加了两次 x，差的正好是 2。对 y=pos (succ k) 展开定义，代入 f(x+1,pos k)=f(x,pos k)+pos k。把外层的 x+1 写作 succZ x，再把 succZ 移到和的外面，用结合律得到 succZ (f(x,pos (succ k))+pos k)，这正是 f(x,pos (succ k))+pos (succ k)。对 y=neg (succ k) 做同样的检查，把 −(x+1) 写成 predZ (−x)，用前驱移过加法的等式。这时新增的 −1 把 neg k 变成 neg (succ k)。'},
-  {title:'完整工作台构造',cost:650,text:'先取得整数的加法、取反、前驱和后继，以及 pred_succZ、succ_predZ 两条互逆证据。下面每段是一行。以 mz_ 开头的名字分别保存会反复用到的引理。mz_mul_Z 用自然数归纳定义反复相加。mz_mulZ_def_1 和 mz_mulZ_def_2 分别检查两个参数向前走一步时的等式。最后一行给出函数和两条递推式的证明。',rows},
+  {title:'两条后继等式的证明思路',cost:250,text:'在负数分支，每退一步加 −x。若上一步的结果是 v，退一步再进一步得到 ((−x)+v)+x。用交换律把 v 移到最前面，再用结合律和 (−x)+x=0，把结果化回 v。这给出第一条等式最难的分支。第二条等式要求 f(x+1,y)=f(x,y)+y。先试 y=2。左边加了两次 x+1，右边加了两次 x，差的正好是 2。对 y=pos (succ k) 展开定义，代入 f(x+1,pos k)=f(x,pos k)+pos k。把外层的 x+1 写作 succZ x，再把 succZ 移到和的外面，用结合律得到 succZ (f(x,pos (succ k))+pos k)，这正是 f(x,pos (succ k))+pos (succ k)。对 y=neg (succ k) 做同样的检查，把 −(x+1) 写成 predZ (−x)，用前驱移过加法的等式。这时新增的 −1 把 neg k 变成 neg (succ k)。'},
+  {title:'完整工作台构造',cost:650,text:'先取得整数的加法、取反、前驱和后继，以及 pred_succZ、succ_predZ 两条互逆证据。下面每段是一行。先保存加法与取反的引理，再用自然数归纳定义反复相加。两条递推式分别检查第二个参数、第一个参数向前走一步时乘积怎样变化。最后一行给出函数和两条递推式的证明。',rows},
 ]};

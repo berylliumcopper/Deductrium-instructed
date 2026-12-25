@@ -1,6 +1,7 @@
 import {recordedRule} from './classic-commands.mjs';
 import {RuleParser} from '../engine/fs/metarule.js';
 import {experiment} from '../engine/tools-for.mjs';
+import {numberNotebookSheets} from './number-notebook.mjs';
 
 const parser=new RuleParser();
 const recordedName=sheet=>recordedRule(sheet.commands.at(-1));
@@ -152,7 +153,47 @@ function collect(ordered,hoisted,baseline,onSheet){
 // In the longer number chapters keep the higher threshold for new sources.
 // The textbook keeps duplicate sheets and original rule names. Let the index
 // builder follow the exact reuse decision, including a recording moved earlier.
-export function continuousClassic(ordered,onSheet){
+export function classicSourcePlans(ordered,onSheet){
     const hoisted=recordingsToHoist(ordered);
     return collect(ordered,hoisted,collect(ordered,hoisted,null),onSheet);
+}
+
+// The independent hints keep the source sheets above. A shorter proof can
+// consume different lemmas, so derive both directions of the notebook links
+// from the commands that a reader actually enters, including compound rules.
+export function continuousClassic(ordered,onSheet){
+    const plans=classicSourcePlans(ordered,onSheet);
+    const ordinary=new Set(ordered.filter(ordinaryProof).map(entry=>entry.line));
+    const available=new Map(),aliases=new Map();
+    for(const [line,plan] of plans){
+        if(!ordinary.has(line))continue;
+        const next=numberNotebookSheets(line,plan.sections);
+        if(next){
+            const refs=new Map();
+            const local=new Set();
+            let complete=true;
+            for(const sheet of next){
+                for(const name of normalize(sheet,aliases).names){
+                    if(local.has(name))continue;
+                    if(available.has(name))refs.set(name,{name,line:available.get(name)});
+                    else if(/^b[A-Z]|^book/.test(name))complete=false;
+                }
+                local.add(recordedName(sheet));
+            }
+            if(complete){
+                plan.sections=next;
+                plan.imports=[...refs.values()];
+            }
+        }
+        plan.exports=[];
+        for(const ref of plan.imports){
+            const shared=plans.get(ref.line).exports;
+            if(!shared.some(r=>r.name===ref.name))shared.push(ref);
+        }
+        for(const sheet of plan.sections)for(const command of sheet.commands){
+            const name=recordedRule(command);
+            if(name)available.set(name,line);
+        }
+    }
+    return plans;
 }

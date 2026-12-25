@@ -150,7 +150,7 @@ h1{font-size:clamp(1.65rem,2.2vw,2.5rem);line-height:1.32}
 .practice-head h2{margin:0}
 .section-shortcuts{display:flex;gap:8px;margin:10px 0 14px}
 .section-shortcuts button{font-size:.79rem;padding:3px 8px}
-.practice-head{scroll-margin-top:44px}
+.practice-head,.exercise-group>h3,#page figure.visual,#page [data-illustration]{scroll-margin-top:48px}
 .practice-head small,.exercise-group>small{font-size:.77rem;color:var(--soft)}
 .practice-head button{font-size:.78rem;padding:3px 8px}.practice-head button:first-of-type{margin-left:auto}
 .exercise-group{margin:24px 0;scroll-margin-top:48px}
@@ -300,8 +300,8 @@ html[data-theme=dark] #search::placeholder{color:var(--soft)}
 .search-jump{display:grid;text-align:left;border:0;border-bottom:1px solid var(--line);width:100%;padding:12px 6px;line-height:1.6;background:transparent}
 .search-jump strong{color:var(--green)}
 .search-jump small{color:var(--soft)}
-:is(#library-dialog,#search-dialog) .question-row{flex-wrap:wrap;gap:5px}
-:is(#library-dialog,#search-dialog) .question-heading{flex:1 1 11rem}
+:is(#library-dialog,#search-dialog,#optional-sheet) .question-row{flex-wrap:wrap;gap:5px}
+:is(#library-dialog,#search-dialog,#optional-sheet) .question-heading{flex:1 1 11rem}
 @media(max-width:970px){
   .mast{gap:8px;padding-inline:9px}
   .mast .brand{font-size:1.15rem}
@@ -360,6 +360,10 @@ html[data-theme=dark] .question-row .qname{color:var(--ink)}
 .proof-choices button.proof-link:last-child{margin-bottom:0}
 .unlock-route button:disabled{cursor:default}
 
+/* A long lemma name or a quantified statement must not widen the entire sheet. */
+#hint-pane .step{overflow-wrap:anywhere}
+#hint-pane .step select{max-width:100%}
+
 /* Keep the workspace header compact. Details open over the book. */
 .target-top .target-heading,.target-top .target-reward{
   font:inherit;background:none;border:0;border-radius:3px;line-height:1.45;
@@ -375,9 +379,18 @@ html[data-theme=dark] .question-row .qname{color:var(--ink)}
 .income-options button.question-row{display:flex;margin-block:5px}
 .target-top button:is(.target-heading,.target-reward):hover{text-decoration:underline;text-underline-offset:3px}
 #target .formula{max-height:3lh;overflow:auto;overflow-wrap:anywhere}
+@media(min-width:900px) and (min-height:700px){
+  #target .formula.long-formula{max-height:clamp(4lh,15vh,5lh)}
+}
 #full-statement .target-purpose{margin-top:6px}
+#full-statement .statement-reading{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.88rem;line-height:1.7;margin:10px 0}
 #full-statement .income-options{margin:14px 0}
-@media(max-width:600px){.target-top{gap:2px 7px}.target-top .reward-summary,.question-row .reward-summary,.side-sheet .reward-summary{font-size:.74rem}}
+@media(max-width:600px){
+  .target-top{gap:2px 7px}
+  /* Move badges to the next line only when the title needs the space. */
+  .target-top .target-heading{flex-basis:max-content;white-space:normal;overflow-wrap:anywhere}
+  .target-top .reward-summary,.question-row .reward-summary,.side-sheet .reward-summary{font-size:.74rem}
+}
 
 /* The description and every wrapped condition share one text column. */
 .unlock-card{
@@ -445,31 +458,31 @@ html[data-theme=dark] .question-row .qname{color:var(--ink)}
 .question-list>.prose h2{margin-top:0}
 .question-list>.prose pre{white-space:pre-wrap;overflow-wrap:anywhere}
 
-.mode-setting,.cheat-setting,.type-time-setting{margin-top:1rem;display:flex;align-items:center;gap:1em}
-#cheat-switch{
-  position:relative;width:3rem;height:2.5rem;padding:0;border:0;background:transparent;
+.mode-setting,.switch-setting,.type-time-setting{margin-top:1rem;display:flex;align-items:center;gap:1em}
+.switch-setting [role="switch"]{
+  position:relative;flex:none;width:3rem;height:2.5rem;padding:0;border:0;background:transparent;
   --track:#747b85;--thumb:white;
 }
-#cheat-switch[aria-checked=true]{--track:var(--green);--thumb:var(--primary-ink,white)}
-#cheat-switch::before,#cheat-switch::after{content:"";position:absolute;border-radius:2rem}
-#cheat-switch::before{inset:.375rem 0;background:var(--track)}
-#cheat-switch::after{
+.switch-setting [role="switch"][aria-checked=true]{--track:var(--green);--thumb:var(--primary-ink,white)}
+.switch-setting [role="switch"]::before,.switch-setting [role="switch"]::after{content:"";position:absolute;border-radius:2rem}
+.switch-setting [role="switch"]::before{inset:.375rem 0;background:var(--track)}
+.switch-setting [role="switch"]::after{
   left:.1875rem;top:.5625rem;width:1.375rem;height:1.375rem;background:var(--thumb);
   box-shadow:0 1px 3px #0003;
 }
-#cheat-switch[aria-checked=true]::after{transform:translateX(1.25rem)}
+.switch-setting [role="switch"][aria-checked=true]::after{transform:translateX(1.25rem)}
 @media (prefers-reduced-motion:no-preference){
-  #cheat-switch::after{transition:transform .15s ease}
+  .switch-setting [role="switch"]::after{transition:transform .15s ease}
 }
 @media (forced-colors:active){
-  #cheat-switch{forced-color-adjust:none;--track:ButtonText;--thumb:ButtonFace}
-  #cheat-switch[aria-checked=true]{--track:Highlight;--thumb:HighlightText}
+  .switch-setting [role="switch"]{forced-color-adjust:none;--track:ButtonText;--thumb:ButtonFace}
+  .switch-setting [role="switch"][aria-checked=true]{--track:Highlight;--thumb:HighlightText}
 }
 .type-time-setting{flex-wrap:wrap;gap:.4em 1em}
 .type-time-setting select{font:inherit;padding:.25em}
 .type-time-setting select:focus{outline:2px solid var(--accent,currentColor);outline-offset:2px}
 .feedback .edit-timeout{margin-left:.6em}
-#time-help,#mode-description,#cheat-description,#cheat-note:not(:empty){font-size:.9rem;color:var(--soft);margin:.45rem 0}
-#cheat-warning,#proof-progress{max-width:min(92vw,30rem);line-height:1.7}
-#cheat-warning .export-actions{flex-wrap:wrap;justify-content:flex-end;gap:8px}
-#cheat-backup{margin-right:auto}
+#time-help,#mode-description,#cheat-description,#optional-help,.switch-warning [role="status"]:not(:empty){font-size:.9rem;color:var(--soft);margin:.45rem 0}
+.switch-warning,#proof-progress{max-width:min(92vw,30rem);line-height:1.7}
+.switch-warning .export-actions{flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.switch-warning .export-actions > :first-child{margin-right:auto}

@@ -4,10 +4,34 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {readFile} from 'node:fs/promises';
+import {hintSheets,hintReferences} from '../../guided/solutions/passages/hints.mjs';
+import {recordedRule} from '../../guided/solutions/classic-commands.mjs';
+import {readingOrder} from '../../guided/optional/reading-order.mjs';
 const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_PACKAGE||'playwright');
 const root=new URL('../../guided/',import.meta.url);
 const published=process.argv.includes('--published');
 const base=published?'https://berylliumcopper.github.io/Deductrium-instructed/':'http://guide.test/';
+const book=JSON.parse(await readFile(new URL('content/classic-walkthroughs.json',root),'utf8'));
+const rules=new Set(Object.values(book).flatMap(s=>s.flatMap(t=>t.commands.map(recordedRule))).filter(Boolean));
+let citations=0;
+for(const [line,raw] of Object.entries(book)){
+    const sheets=hintSheets(+line,raw),{titles,parts}=hintReferences(sheets);
+    for(const [index,sheet] of sheets.entries()){
+        const prose=[sheet.why,...sheet.groups.flatMap(g=>[g.title,g.why]),...(sheet.rowNotes||[]).map(note=>note?.text)];
+        const visible=prose.filter(Boolean).flatMap(parts).map(part=>{
+            if(typeof part==='string')return part;
+            assert.ok(sheets[part.index],line+' '+part.index);
+            assert.match(part.title,/[\u3400-\u9fff]/);
+            assert.doesNotMatch(part.title,/^引理 \d+$/);
+            citations++;
+            return part.title;
+        });
+        visible.push(titles[index]);
+        for(const word of visible.join(' ').match(/\b[A-Za-z]\w*\b/g)||[])
+            assert.ok(!rules.has(word)&&!/^b[A-Z]|^guide\d|^book\w+|^undefined$/.test(word),line+' '+word);
+    }
+}
+console.log('逐表核对教材中的引理引用',citations);
 const browser=await chromium.launch();
 try{
     const context=await browser.newContext({viewport:{width:1320,height:940}});
@@ -119,17 +143,38 @@ try{
     await page.locator('#guide-link[href="guide.html?creative#q-2855"]').waitFor({state:'attached'});
     await page.locator('#target').getByRole('button',{name:'分步提示',exact:true}).click();
     await demo.locator('summary').first().click({timeout:120000});
+    await page.setViewportSize({width:320,height:680});
+    const fits=()=>page.locator('#hint-sheet').evaluate(el=>el.clientWidth>0&&el.scrollWidth<=el.clientWidth+1);
+    assert.ok(await fits(),'long lemma selector should fit a narrow screen');
     const choice=select.locator('option').filter({hasText:/^\d+\. 把正间距换成下标$/});
     await select.selectOption(await choice.getAttribute('value'));
     for(let j=0;j<=2;j++)await next.click();
-    assert.match(await demo.innerText(),/已证引理 · 给定正误差，找出足够小的步长.*bQarchForAllX/);
+    assert.match(await demo.textContent(),/已证引理 · 给定正误差，找出足够小的步长（见表 \d+）/);
+    assert.doesNotMatch(await demo.innerText(),/bQarchForAllX/);
+    const here=await select.inputValue();
+    const origin=demo.getByRole('button',{name:/^见表 \d+$/});
+    const destination=Number((await origin.innerText()).match(/\d+/)[0])-1;
+    await origin.click();
+    assert.equal(Number(await select.inputValue()),destination);
+    assert.ok(await fits(),'the referenced lemma should fit in the hint sheet');
+    await demo.getByRole('button',{name:/^返回表 /}).click();
+    assert.equal(await select.inputValue(),here);
     assert.match(await demo.locator('pre.example').innerText(),/^hyp /);
     for(let j=3;j<=6;j++)await next.click();
     assert.match(await demo.innerText(),/本表的局部条件/);
     assert.deepEqual(errors,[]);
     console.log('教材单题示范按自己的表号标明引理与局部条件。');
+    const last=readingOrder.at(-1);
+    await page.goto(base+'optional-guide.html#'+last.id,{timeout:120000});
+    await page.locator('#solution h1').waitFor({timeout:120000});
+    assert.equal(await page.locator('#solution h1').textContent(),last.title);
+    assert.deepEqual(await page.locator('#index a').evaluateAll(links=>links.map(a=>a.hash.slice(1))),readingOrder.map(q=>q.id));
+    assert.deepEqual(errors,[]);
+    console.log('选修攻略直达末题，目录顺序和教材一致。');
     if(published){
-        for(const file of ['app/guide.mjs','app/app.mjs','solutions/passages/sets.mjs','solutions/passages/hint-index.mjs',
+        for(const file of ['app/guide.mjs','app/app.mjs','app/electives.mjs','optional/game-chapter.mjs','optional/ledger.mjs',
+            'engine/algebra/poly.js','engine/bridge.js','engine/tt/type-search-worker.js',
+            'solutions/passages/sets.mjs','solutions/passages/hints.mjs','solutions/passages/hint-index.mjs',
             'solutions/number-notes.mjs','solutions/number-outline.mjs','solutions/continuous-type.mjs']){
             const reply=await page.request.get(base+file);
             assert.equal(reply.status(),200);

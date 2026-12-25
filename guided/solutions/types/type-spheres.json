@@ -1,5 +1,10 @@
 {
   "1305": {
+    "insight": "在圆周的悬挂里，每条经线都从北极通向南极。沿第 s 条经线去，再沿基准经线倒走，就在北极画出一个环。让 s 沿圆周绕一圈，这一族环就扫出了一个面。能把它用作球面生成面 surf 的像吗？",
+    "hints": [
+      "当 s 是 base 时，两段经线恰好抵消。先用这条等式把扫出的面的起点和终点都换成北极的自反路径。反过来，把两极都送到 base2，让经线的像随 s 变化，在 loop 上读出 surf。",
+      "往返时，除了核对极点和基点，还要核对那一个面和每条经线。先从消去器的依赖计算律读出普通函数在生成元上的值，后面便能逐项比较。"
+    ],
     "tools": [
       "type",
       "ttsimplFn",
@@ -687,9 +692,10 @@
     ]
   },
   "1350": {
-    "insight": "用 guideSuspensionCircle 把第一个圆周换成 Sus Bool。若能把悬挂移到联结外面，内层 Join Bool S1 就能逐次换成 Sus S1 和 S²。",
+    "insight": "把第一个圆周换成 Bool 的悬挂后，只要把这一层悬挂移到联结外面，里面的 Join Bool S1 就能换成圆周的悬挂，进而换成 S²。怎样确认换序保留了所有粘合边？",
     "hints": [
-      "固定联结左侧的函数 f。右侧每个 y 的像和从 f x 通向它的路径合起来给出什么数据？"
+      "先研究联结到任意类型 D 的函数。固定左侧的函数 f，右侧每个 y 的像和所有从 f x 通向它的路径，合起来恰好是一个锥。",
+      "把换序前后的函数都改写成同一种数据，再让 D 依次取这两个空间。观察两边的恒等函数对应什么映射，检验复合后能否回到恒等。"
     ],
     "requires": [
       1305,
@@ -959,13 +965,6 @@
         ]
       },
       {
-        "title": "把依赖数对拆成两个投影，再原样拼回",
-        "why": "若 w 就是 pair b x u，两次投影直接算回 x 和 u。要让这条事实对任意 w 成立，使用数对的消去规则。比较两个依赖数对时先给第一分量的路径，再把第二分量沿这条路搬到同一纤维比较。",
-        "commands": [
-          "guideEta := La:U.Lb:a->U.ind_Prod b (Lw:(Sx:a,b x).w=pair b (pr0 w) (prd1 w)) (Lx:a.Lu:b x.rfl)"
-        ]
-      },
-      {
         "title": "在悬挂上核对往返",
         "why": "北极分支取自反，南极分支取第 base 条经线。对任意 s，用圆周归纳把往返的经线像比作原经线后接基准经线的逆。接上南极分支后这对路径抵消，悬挂归纳所需的经线方块便闭合。",
         "commands": [
@@ -1163,6 +1162,7 @@
           "jnGlueTransport := La:U.Lb:U.Ld:U.Lf:Join a b->d.Lg:Join a b->d.Lw:a X b.guideHomFromSquare (Join a b) d f g (guideJL a b (pr0 w)) (guideJR a b (pr1 w)) (guideJE a b w)",
           "jnExt := La:U.Lb:U.Ld:U.Lf:Join a b->d.Lg:Join a b->d.Lh:Px:a,f(guideJL a b x)=g(guideJL a b x).Lk:Py:b,f(guideJR a b y)=g(guideJR a b y).Lt:Pw:a X b,(ap f (guideJE a b w))*(k(pr1 w))=(h(pr0 w))*(ap g (guideJE a b w)).ind_Pushout (Lz:Join a b.f z=g z) h k (Lw:a X b.jnGlueTransport a b d f g w (h(pr0 w)) (k(pr1 w)) (t w))",
           "jnEta := La:U.Lb:U.Ld:U.Lh:Join a b->d.inveq (fnext (jnExt a b d (jnBuild a b d (jnRead a b d h)) h (Lx:a.rfl) (Ly:b.rfl) (Lw:a X b.(rightrfl (ap (jnBuild a b d (jnRead a b d h)) (guideJE a b w)))*(jnEtaBeta a b d h w))))",
+          "guideEta := La:U.Lb:a->U.ind_Prod b (Lw:(Sx:a,b x).w=pair b (pr0 w) (prd1 w)) (Lx:a.Lu:b x.rfl)",
           "jnConePath := La:U.Ld:U.Lf:a->d.Lw:jnCone a d f.Lg:Px:a,f x=pr0 w.Lt:Px:a,g x=prd1 w x.(guideEta d (Lz:d.Px:a,f x=z) w)*(ap (Lu:Px:a,f x=pr0 w.pair (Lz:d.Px:a,f x=z) (pr0 w) u) (inveq (fnext t)))",
           "jnRound := La:U.Lb:U.Ld:U.Lw:jnData a b d.(guideEta (a->d) (Lf:a->d.b->jnCone a d f) w)*(ap (jnWrite a b d (pr0 w)) (fnext (Ly:b.jnConePath a d (pr0 w) (prd1 w y) (Lx:a.ap (jnBuild a b d w) (guideJE a b (x,y))) (Lx:a.jnBeta a b d (pr0 w) (prd1 w) (x,y)))))"
         ]
@@ -1360,6 +1360,12 @@
     ]
   },
   "1356": {
+    "insight": "目标是在 S² 上找到一条非自反的三重环。先在三维球面上造出这样的环，再借一个圆周族的总空间把它投影到圆周的悬挂。投影有时会把环压成自反，怎样保证这条环能保留下来？",
+    "hints": [
+      "第 1 至 4 段研究投影。总空间中的点是一对数据。先把两点之间的路径拆成底空间的路径和纤维里的等式。连续做两次这样的分解，最后要比较的纤维数据就能由圆周环空间的集合性处理。",
+      "第 5 至 11 段造出三重环。把三维球面看成 S² 的悬挂，让经线的下标沿 surf 变化。若所得的环自反，所有经线就都等于基准经线。用带有旋转的圆周检验这个推论。",
+      "第 12 至 16 段借助两个圆周的联结，把见证送入总空间。只要这一步有左逆，非自反性就能保住。接着投影到圆周的悬挂，再用前面与 S² 的等价回到 base2。"
+    ],
     "tools": [
       "type",
       "ttsimplFn",
@@ -1995,10 +2001,17 @@
         ]
       },
       {
-        "title": "把底空间和纤维里的路径拼成数对路径",
-        "why": "给出第一分量的路径 p，还要证明沿 p 传输后的第二分量等于目标值。对 p 归纳，剩下的等式只涉及同一纤维。",
+        "title": "guidePairPath",
+        "why": "先对第一分量的路径 p 归纳，再在相同的纤维里沿第二分量的等式移动，得到依赖对的路径。",
         "commands": [
-          "guideSigma := La:U.Lb:a->U.Lx:a.Ly:a.Lp:x=y.ind_eq x (Lt:a.Ls:x=t.Pu:b x,Pv:b t,(trans b s u=v)->(pair b x u=pair b t v)) (Lu:b x.Lv:b x.Lq:u=v.ap (Lw:b x.pair b x w) q) y p"
+          "guidePairPath := La:U.Lb:a->U.Lx:a.Ly:a.Lu:b x.Lp:x=y.ind_eq x (Ly:a.Lp:x=y,Pv:b y,(trans b p u)=v->pair b x u=pair b y v) (Lv:b x.Lq:u=v.ap (Lv:b x.pair b x v) q) y p"
+        ]
+      },
+      {
+        "title": "先固定底空间路径，再比较两条纤维中的值",
+        "why": "接下来要追踪底空间路径 p 在第一投影下怎样出现。给 guidePairPath 调换 p 和 u 的输入顺序，便能先固定 p，再让两个纤维中的值随路径归纳一起变化。",
+        "commands": [
+          "guideSigma := La:U.Lb:a->U.Lx:a.Ly:a.Lp:x=y.Lu:b x.guidePairPath a b x y u p"
         ]
       },
       {
@@ -2013,10 +2026,24 @@
         ]
       },
       {
-        "title": "比较一对逆数据的两个分量",
-        "why": "若 A、B 都是纯命题，两个数对 (x,y) 与 (x′,y′) 可以先把 x 换成 x′，然后把 y 换成 y′。对两个数对都做消去，分量会显式出现。",
+        "title": "依赖对相等的充分条件",
+        "why": "依赖对 (x,u) 与 (y,v) 的第二分量可能属于不同类型。p:x=y 提供把 u 从 b x 搬到 b y 的路线。",
         "commands": [
-          "guideProdProp := La:U.Lb:U.Lh:isProp a.Lk:isProp b.ind_Prod (Lx:a.b) (Lw:a X b.Pq:a X b,w=q) (Lx:a.Ly:b.ind_Prod (Lx:a.b) (Lq:a X b.(x,y)=q) (Lu:a.Lv:b.(ap (Lt:a.(t,y)) (h x u))*(ap (Lt:b.(u,t)) (k y v))))",
+          "guidePairEq := (La:U.Lb:a->U.ind_Prod b (Lm:(Sx:a,b x),Pn:(Sx:a,b x),Pp:pr0 m=pr0 n,trans b p (prd1 m)=prd1 n->m=n) (Lx:a.Lu:b x.ind_Prod b (Ln:(Sx:a,b x),Pp:x=pr0 n,trans b p u=prd1 n->pair b x u=n) (Ly:a.Lv:b y.Lp:x=y.guidePairPath a b x y u p v)))"
+        ]
+      },
+      {
+        "title": "何时两份依赖数据一定相等",
+        "why": "假设底类型和每条纤维都是纯命题。给定两对 u 和 v，用 h 比较第一分量，把 u 的第二分量沿这条路径传到 v 所在的纤维，再用 k 比较。将这两条路径交给 guidePairEq。",
+        "commands": [
+          "sigProp := La:U.Lb:a->U.Lh:isProp a.Lk:Px:a,isProp (b x).Lu:Sx:a,b x.Lv:Sx:a,b x.guidePairEq a b u v (h (pr0 u) (pr0 v)) (k (pr0 v) (trans b (h (pr0 u) (pr0 v)) (prd1 u)) (prd1 v))"
+        ]
+      },
+      {
+        "title": "比较一对逆数据的两个分量",
+        "why": "取底类型为 A，让每条纤维都是 B。若 A、B 都是纯命题，sigProp 就给出 A 与 B 的积也是纯命题。",
+        "commands": [
+          "guideProdProp := La:U.Lb:U.Lh:isProp a.Lk:isProp b.sigProp a (Lx:a.b) h (Lx:a.k)",
           "guideBiId := La:U.(Lh:isProp(Sg:a->a,guideEndoLaw a g).guideProdProp (Sg:a->a,guideEndoLaw a g) (Sg:a->a,guideEndoLaw a g) h h) (Lu:(Sg:a->a,guideEndoLaw a g).Lv:(Sg:a->a,guideEndoLaw a g).(inveq (guideIdContract a u))*(guideIdContract a v))",
           "guideBiProp := La:U.Lb:U.Lf:a->b.Lu:guideInvData a b f.Lv:guideInvData a b f.guideEquivInd a (Lt:U.Le:a~=t.isProp (guideInvData a t (pr0 e))) (guideBiId a) b (pair (guideInvData a b) f u) u v"
         ]
@@ -2615,13 +2642,13 @@
       },
       {
         "title": "把依赖数对的路径拆成底空间路径和纤维路径",
-        "why": "对数对路径 p 取第一投影，再用 hpFibre 读出第二分量的传输等式。反向用 guideSigma 拼回路径，首尾用 guideEta 对齐原数对。hpRound 逐条核对解码后仍是原路径。",
+        "why": "对数对路径 p 取第一投影，再用 hpFibre 读出第二分量的传输等式。反向把两份数据交给 guidePairEq。hpRound 用路径归纳核对解码后仍是原路径。",
         "commands": [
           "hpFst := La:U.Lb:a->U.Lx:(Sz:a,b z).pr0 x",
           "hpCode := La:U.Lb:a->U.Lx:(Sz:a,b z).Ly:(Sz:a,b z).Lp:pr0 x=pr0 y.trans b p (prd1 x)=prd1 y",
           "hpFibre := La:U.Lb:a->U.Lx:(Sz:a,b z).Ly:(Sz:a,b z).Lp:x=y.ind_eq x (Lt:(Sz:a,b z).Lq:x=t.hpCode a b x t (ap (hpFst a b) q)) rfl y p",
           "hpEncode := La:U.Lb:a->U.Lx:(Sz:a,b z).Ly:(Sz:a,b z).Lp:x=y.pair (hpCode a b x y) (ap (hpFst a b) p) (hpFibre a b x y p)",
-          "hpDecode := La:U.Lb:a->U.Lx:(Sz:a,b z).Ly:(Sz:a,b z).Lq:(Sp:pr0 x=pr0 y,hpCode a b x y p).(guideEta a b x)*(guideSigma a b (pr0 x) (pr0 y) (pr0 q) (prd1 x) (prd1 y) (prd1 q))*(inveq (guideEta a b y))",
+          "hpDecode := La:U.Lb:a->U.Lx:(Sz:a,b z).Ly:(Sz:a,b z).Lq:(Sp:pr0 x=pr0 y,hpCode a b x y p).guidePairEq a b x y (pr0 q) (prd1 q)",
           "hpRound := La:U.Lb:a->U.Lx:a.Lu:b x.Ly:(Sz:a,b z).Lp:(pair b x u)=y.ind_eq (pair b x u) (Lt:(Sz:a,b z).Lq:(pair b x u)=t.hpDecode a b (pair b x u) t (hpEncode a b (pair b x u) t q)=q) rfl y p",
           "hpLoopFiber := La:U.Lb:a->U.Lx:a.Lu:b x.hpCode a b (pair b x u) (pair b x u)",
           "hpLoopSecond := La:U.Lb:a->U.Lx:a.Lu:b x.Lp:(pair b x u)=(pair b x u).hpFibre a b (pair b x u) (pair b x u) p",
@@ -2891,6 +2918,11 @@
     ]
   },
   "1359": {
+    "insight": "前题的 hzHopfWitness 给出三重环 r 和排除 r 自反的证明。把 S³ 的两极都送到 base2，每条经线便映成一个环。经线由 S² 的点编号，能否让这族环在 surf 上恰好读出 r？",
+    "hints": [
+      "先给定三重环 r。在 base2 的环空间里，r 就是自反路径处的一个二重环。以它为面分支构造环族，再把环族用作悬挂消去器的经线分支。",
+      "如果所得映射等于常值函数，每条经线的像都和基准经线的像相同。这样的一族环在 surf 上只能读出自反。最后把 hzHopfWitness 的两项分别用作 r 和排除自反的证明。"
+    ],
     "tools": [
       "type",
       "ttsimplFn",
@@ -3527,10 +3559,17 @@
         ]
       },
       {
-        "title": "把底空间和纤维里的路径拼成数对路径",
-        "why": "给出第一分量的路径 p，还要证明沿 p 传输后的第二分量等于目标值。对 p 归纳，剩下的等式只涉及同一纤维。",
+        "title": "guidePairPath",
+        "why": "先对第一分量的路径 p 归纳，再在相同的纤维里沿第二分量的等式移动，得到依赖对的路径。",
         "commands": [
-          "guideSigma := La:U.Lb:a->U.Lx:a.Ly:a.Lp:x=y.ind_eq x (Lt:a.Ls:x=t.Pu:b x,Pv:b t,(trans b s u=v)->(pair b x u=pair b t v)) (Lu:b x.Lv:b x.Lq:u=v.ap (Lw:b x.pair b x w) q) y p"
+          "guidePairPath := La:U.Lb:a->U.Lx:a.Ly:a.Lu:b x.Lp:x=y.ind_eq x (Ly:a.Lp:x=y,Pv:b y,(trans b p u)=v->pair b x u=pair b y v) (Lv:b x.Lq:u=v.ap (Lv:b x.pair b x v) q) y p"
+        ]
+      },
+      {
+        "title": "先固定底空间路径，再比较两条纤维中的值",
+        "why": "接下来要追踪底空间路径 p 在第一投影下怎样出现。给 guidePairPath 调换 p 和 u 的输入顺序，便能先固定 p，再让两个纤维中的值随路径归纳一起变化。",
+        "commands": [
+          "guideSigma := La:U.Lb:a->U.Lx:a.Ly:a.Lp:x=y.Lu:b x.guidePairPath a b x y u p"
         ]
       },
       {
@@ -3545,10 +3584,24 @@
         ]
       },
       {
-        "title": "比较一对逆数据的两个分量",
-        "why": "若 A、B 都是纯命题，两个数对 (x,y) 与 (x′,y′) 可以先把 x 换成 x′，然后把 y 换成 y′。对两个数对都做消去，分量会显式出现。",
+        "title": "依赖对相等的充分条件",
+        "why": "依赖对 (x,u) 与 (y,v) 的第二分量可能属于不同类型。p:x=y 提供把 u 从 b x 搬到 b y 的路线。",
         "commands": [
-          "guideProdProp := La:U.Lb:U.Lh:isProp a.Lk:isProp b.ind_Prod (Lx:a.b) (Lw:a X b.Pq:a X b,w=q) (Lx:a.Ly:b.ind_Prod (Lx:a.b) (Lq:a X b.(x,y)=q) (Lu:a.Lv:b.(ap (Lt:a.(t,y)) (h x u))*(ap (Lt:b.(u,t)) (k y v))))",
+          "guidePairEq := (La:U.Lb:a->U.ind_Prod b (Lm:(Sx:a,b x),Pn:(Sx:a,b x),Pp:pr0 m=pr0 n,trans b p (prd1 m)=prd1 n->m=n) (Lx:a.Lu:b x.ind_Prod b (Ln:(Sx:a,b x),Pp:x=pr0 n,trans b p u=prd1 n->pair b x u=n) (Ly:a.Lv:b y.Lp:x=y.guidePairPath a b x y u p v)))"
+        ]
+      },
+      {
+        "title": "何时两份依赖数据一定相等",
+        "why": "假设底类型和每条纤维都是纯命题。给定两对 u 和 v，用 h 比较第一分量，把 u 的第二分量沿这条路径传到 v 所在的纤维，再用 k 比较。将这两条路径交给 guidePairEq。",
+        "commands": [
+          "sigProp := La:U.Lb:a->U.Lh:isProp a.Lk:Px:a,isProp (b x).Lu:Sx:a,b x.Lv:Sx:a,b x.guidePairEq a b u v (h (pr0 u) (pr0 v)) (k (pr0 v) (trans b (h (pr0 u) (pr0 v)) (prd1 u)) (prd1 v))"
+        ]
+      },
+      {
+        "title": "比较一对逆数据的两个分量",
+        "why": "取底类型为 A，让每条纤维都是 B。若 A、B 都是纯命题，sigProp 就给出 A 与 B 的积也是纯命题。",
+        "commands": [
+          "guideProdProp := La:U.Lb:U.Lh:isProp a.Lk:isProp b.sigProp a (Lx:a.b) h (Lx:a.k)",
           "guideBiId := La:U.(Lh:isProp(Sg:a->a,guideEndoLaw a g).guideProdProp (Sg:a->a,guideEndoLaw a g) (Sg:a->a,guideEndoLaw a g) h h) (Lu:(Sg:a->a,guideEndoLaw a g).Lv:(Sg:a->a,guideEndoLaw a g).(inveq (guideIdContract a u))*(guideIdContract a v))",
           "guideBiProp := La:U.Lb:U.Lf:a->b.Lu:guideInvData a b f.Lv:guideInvData a b f.guideEquivInd a (Lt:U.Le:a~=t.isProp (guideInvData a t (pr0 e))) (guideBiId a) b (pair (guideInvData a b) f u) u v"
         ]
@@ -3592,13 +3645,13 @@
       },
       {
         "title": "把依赖数对的路径拆成底空间路径和纤维路径",
-        "why": "对数对路径 p 取第一投影，再用 hpFibre 读出第二分量的传输等式。反向用 guideSigma 拼回路径，首尾用 guideEta 对齐原数对。hpRound 逐条核对解码后仍是原路径。",
+        "why": "对数对路径 p 取第一投影，再用 hpFibre 读出第二分量的传输等式。反向把两份数据交给 guidePairEq。hpRound 用路径归纳核对解码后仍是原路径。",
         "commands": [
           "hpFst := La:U.Lb:a->U.Lx:(Sz:a,b z).pr0 x",
           "hpCode := La:U.Lb:a->U.Lx:(Sz:a,b z).Ly:(Sz:a,b z).Lp:pr0 x=pr0 y.trans b p (prd1 x)=prd1 y",
           "hpFibre := La:U.Lb:a->U.Lx:(Sz:a,b z).Ly:(Sz:a,b z).Lp:x=y.ind_eq x (Lt:(Sz:a,b z).Lq:x=t.hpCode a b x t (ap (hpFst a b) q)) rfl y p",
           "hpEncode := La:U.Lb:a->U.Lx:(Sz:a,b z).Ly:(Sz:a,b z).Lp:x=y.pair (hpCode a b x y) (ap (hpFst a b) p) (hpFibre a b x y p)",
-          "hpDecode := La:U.Lb:a->U.Lx:(Sz:a,b z).Ly:(Sz:a,b z).Lq:(Sp:pr0 x=pr0 y,hpCode a b x y p).(guideEta a b x)*(guideSigma a b (pr0 x) (pr0 y) (pr0 q) (prd1 x) (prd1 y) (prd1 q))*(inveq (guideEta a b y))",
+          "hpDecode := La:U.Lb:a->U.Lx:(Sz:a,b z).Ly:(Sz:a,b z).Lq:(Sp:pr0 x=pr0 y,hpCode a b x y p).guidePairEq a b x y (pr0 q) (prd1 q)",
           "hpRound := La:U.Lb:a->U.Lx:a.Lu:b x.Ly:(Sz:a,b z).Lp:(pair b x u)=y.ind_eq (pair b x u) (Lt:(Sz:a,b z).Lq:(pair b x u)=t.hpDecode a b (pair b x u) t (hpEncode a b (pair b x u) t q)=q) rfl y p"
         ]
       },

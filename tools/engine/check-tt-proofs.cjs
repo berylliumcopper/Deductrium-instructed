@@ -38,6 +38,15 @@ async function run() {
         const {toolsFor} = await import('../fixtures/proof-fixture-tools.mjs');
         const {requiredProofTools} = await import('../../guided/course/proof-unlocks.mjs');
         const {tollsFor} = await import('../../guided/course/economy.mjs');
+        // These keys use multi-line proofs with intermediate definitions.
+        // Replay the same rows that are published in the chapter guide.
+        for(const [line,file] of [[1145,'type-early'],[1453,'type-late']]){
+            const chapter = JSON.parse(await fs.readFile(path.join(root,'solutions/types',file+'.json'),'utf8'));
+            const proof = chapter[line];
+            assert.deepEqual(proof.requires,[],'key proof needs earlier notes '+line);
+            proofs[line] = proof.sections.flatMap(s=>s.commands);
+            assert.ok(proofs[line].length,'empty proof '+line);
+        }
         assert.equal(sections.every(s=>Object.hasOwn(proofs,s.gate)),true,'missing key proof');
         assert.equal(items.filter(q=>q.kind==='t:=').every(q=>Object.hasOwn(proofs,q.sourceLine)),true,'missing definition proof');
         for(const s of sections){
@@ -69,16 +78,19 @@ async function run() {
                 await rpc('select',{id:q.id});
                 assert.equal(await rpc('check',{id:q.id}),false,'fresh empty workspace accepted target');
                 const frame = page.frames()[1];
-                const expr = q.kind==='t:=' ? proof : '('+proof+') : ('+q.target+')';
+                const rows = Array.isArray(proof) ? proof : [q.kind==='t:=' ? proof : '('+proof+') : ('+q.target+')'];
                 const enter=async text=>{
                     await frame.locator('#add-btn').evaluate(b=>b.click());
                     const row=frame.locator('#inhabit-list :is(.type-source,input)').last();
                     await row.fill(text);
                     await row.press('Enter');
+                    await frame.waitForFunction(()=>!document.querySelector('#inhabit-list .pending'));
+                    assert(await row.evaluate(e=>!!e.verifiedAst),await row.evaluate(e=>e.parentElement.textContent.slice(-450)));
                     return row;
                 };
                 if(Number(line)===1044) await enter(proofs['1042']);
-                const input=await enter(expr);
+                let input;
+                for(const row of rows)input=await enter(row);
                 const accepted = await rpc('check',{id:q.id});
                 const msg = await input.evaluate(e=>e.parentElement.textContent);
                 assert.equal(accepted, true, msg?.slice(-450));

@@ -3,10 +3,39 @@
 export const ROOT = ':root';
 export const isFolder = value => value.startsWith('< f >');
 
+// The previous creative shelf put dRising immediately after #数系.
+// Only repair that layout and newly supplied definitions, leaving
+// intentionally moved rules and a learner's folder names alone.
+export function upgradeCreativeShelf(records,existing){
+    const tree=new RuleTree(records),root=tree.root;
+    const folder=(parent,title)=>parent?.children.find(n=>n.children&&n.title===title);
+    const old=folder(root,'#皮亚诺算数');
+    let changed=false;
+    if(old&&!root.children.some(n=>n.title==='#皮亚诺算术')&&tree.path(tree.nodes.get('apn1')).includes(old)){
+        old.title='#皮亚诺算术';
+        changed=true;
+    }
+    const numbers=folder(root,'#数系');
+    const real=folder(numbers,'#实数');
+    if(real){
+        const definitions=['dQ2R','dsqrt','dQsqrt2','dCauchy','dRising','dCauchy2R'];
+        for(const [i,name] of definitions.entries()){
+            const node=tree.nodes.get(name);
+            if(node?.parent!==root)continue;
+            const loose=name==='dRising'&&root.children.indexOf(node)===root.children.indexOf(numbers)+1;
+            if(!loose&&existing.has(name))continue;
+            const before=definitions.slice(i+1).map(k=>tree.nodes.get(k)).find(n=>n?.parent===real);
+            if(tree.move([name],real,before))changed=true;
+        }
+    }
+    return changed?tree.serialize():records;
+}
+
 export class RuleTree {
     constructor(records) {
         this.root = {key:ROOT, title:'规则库', children:[], parent:null};
         this.nodes = new Map([[ROOT, this.root]]);
+        const folders=[this.root];
         const stack = [{folder:this.root, end:records.length}];
         records.forEach((value, index) => {
             while (stack.length > 1 && index >= stack.at(-1).end) stack.pop();
@@ -15,6 +44,7 @@ export class RuleTree {
             if (isFolder(value)) {
                 const [title, count, uuid, state] = value.slice(5).split('::');
                 node = {key:'folder:'+uuid, uuid, title, state, children:[], count:Number(count), parent};
+                folders.push(node);
                 stack.push({folder:node, end:Math.min(end, index + 1 + node.count)});
             } else {
                 node = {key:value, title:value, parent};
@@ -22,6 +52,11 @@ export class RuleTree {
             parent.children.push(node);
             this.nodes.set(node.key, node);
         });
+        // The native span counts folder headers too. Readers want a count
+        // of rules, independent of the number of folders containing them.
+        for (const folder of folders.reverse()) {
+            folder.ruleCount=folder.children.reduce((n,child)=>n+(child.ruleCount??1),0);
+        }
     }
 
     path(node) {

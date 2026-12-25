@@ -1,5 +1,5 @@
 import {Core,cacheNotebookContexts,serializeDefType,deserializeDefType} from './core.js';
-import {judgeNotebookRow,checkDefinitionPuzzle} from './notebook-judge.js';
+import {judgeNotebookRow,definitionResult} from './notebook-judge.js';
 
 const core=new Core(),incomplete=new Set(),outbound=new Map();
 // The original kernel reads two optional debug flags from window.
@@ -51,9 +51,9 @@ self.onmessage=({data})=>{
         reserved,isIncomplete:name=>incomplete.has(name),
         register:def=>{
             core.state.userDefs[def.name]=def.body;
-            if(!def.incomplete&&puzzles.has(def.name)&&!checkDefinitionPuzzle(core,def.name)){
-                delete core.state.userDefs[def.name];
-                throw '这个定义没有通过同名练习的计算检查';
+            if(!def.incomplete&&puzzles.has(def.name)){
+                const check=definitionResult(core,def.name);
+                if(!check.passed)throw check.reason;
             }
             cacheNotebookContexts(def.type);
             definition=def;

@@ -1,4 +1,4 @@
-import {judgeNotebookRow,checkDefinitionPuzzle,hasComputedBody,courseSyntax} from './notebook-judge.js';
+import {judgeNotebookRow,definitionResult,hasComputedBody,courseSyntax} from './notebook-judge.js';
 import { TR } from "../lang.js";
 import { Assist } from "./assist.js";
 import { ASTParser, debugBoundVarId } from "./astparser.js";
@@ -8,6 +8,8 @@ import {TypeFolders} from "./folders.js";
 import {NotebookFoldersView} from "./notebook-folders-view.js";
 import {attachTypeInputHighlight,attachRowEditor, colorUnlockedRules, describeRow} from "./row-editor.js";
 import {TypeRowPreviews} from "./row-previews.js";
+import {typeFilter,computedFilter} from "./type-filter.js";
+import {matchesType} from "./type-assertion.js";
 import { initTypeSystem } from "./initial.js";
 function addTimeoutShortcut(host) {
     const edit = document.createElement("button");
@@ -188,8 +190,8 @@ export class TTGui {
             this.addTactic(false);
         });
     }
-    setLastGateTarget(target) {
-        this.lastGateTarget = target;
+    setLastGateTarget(target, goal = target) {
+        this.lastGateTarget = goal;
         document.getElementById("copygate").innerText = "";
         const btn = document.createElement("button");
         document.getElementById("copygate").appendChild(document.createTextNode(TR("当前待证类型：")));
@@ -199,7 +201,7 @@ export class TTGui {
         btn.title = "用证明策略处理这个目标";
         document.getElementById("copygate").appendChild(btn);
         btn.onclick = () => {
-            this.executeTactic(target);
+            this.executeTactic(goal);
         };
         document.getElementById("copygate").appendChild(this.ast2HTML("", parser.parse(target)));
     }
@@ -915,6 +917,7 @@ export class TTGui {
     }
     finishNotebookRow(input,{ast,status,error,judged,duplicateName},certificateDeps){
         input.checkedSource=input.value;
+        input.definitionFailure=error&&ast?.type===':='?{name:ast.nodes[0].name,reason:error}:null;
         input.verifiedAst=status==='ok'?ast:null;
         input.courseCertificate=null;
         if(judged)input.dataset.judge='course';
@@ -1025,10 +1028,8 @@ export class TTGui {
                     if(!incomplete&&this.puzzleDefs.has(name)){
                         // Test this row's candidate with only the preceding definitions in scope.
                         this.core.state.userDefs[name]=body;
-                        if(!checkDefinitionPuzzle(this.core,name)){
-                            delete this.core.state.userDefs[name];
-                            throw TR("这个定义没有通过同名练习的计算检查");
-                        }
+                        const result=definitionResult(this.core,name);
+                        if(!result.passed)throw result.reason;
                     }
                     this.userDefinedConsts[currentIdx]=[name,body,{type,dependencies:deps,
                         signature:this.signatureGeneration,source:input.value,available:true}];
@@ -1126,83 +1127,117 @@ export class TTGui {
             input.focus();
         }
     }
-    // find whether user has inhabitat of given type
-    queryType(typeStr, preferLast = false) {
+    // Both the ordinary query and the interruptible search use the same
+    // kernel assertions. A search never changes the proposition it checks.
+    queryType(typeStr, preferLast = false, constructive = false, recheck = false) {
+        const {rows, matches} = this.typeQuery(typeStr, {preferLast, constructive, recheck});
+        return rows.some(matches);
+    }
+    typeQuery(typeStr, {preferLast, constructive, recheck, filter = true}) {
         const rows = this.getInhabitatArray();
-        // Submission reads committed rows. Editor events own all changes.
         this.getHottDefCtxt(rows.length);
         this.lastQueryReason = '';
-        const bodies = Object.values(this.core.state.userDefs);
-        const previous = this.submissionCache;
-        if (!previous || previous.signature !== this.signatureGeneration ||
-            previous.bodies.length !== bodies.length || bodies.some((def,i) => previous.bodies[i] !== def)) {
-            this.submissionCache = {signature:this.signatureGeneration, bodies, rows:new WeakMap()};
+        let cache;
+        if (!recheck) {
+            const bodies = Object.values(this.core.state.userDefs);
+            const previous = this.submissionCache;
+            if (!previous || previous.signature !== this.signatureGeneration ||
+                previous.bodies.length !== bodies.length || bodies.some((def,i) => previous.bodies[i] !== def)) {
+                this.submissionCache = {signature:this.signatureGeneration, bodies, rows:new WeakMap()};
+            }
+            cache = this.submissionCache.rows;
         }
-        const cache = this.submissionCache.rows;
         const ref = parser.parse(typeStr);
-        if (preferLast && this.firstDeferredRow() < 0) {
+        // For the forward implication, keep independent notes usable even if
+        // the notebook has subsequently acquired excluded middle. Follow
+        // free names through previous definitions, including opaque ones.
+        const excluded = new Set(['LEM','@LEM']);
+        const depends = ast => [...Core.getFreeVars(ast)].some(name => excluded.has(name));
+        if (constructive) for (const def of this.userDefinedConsts) {
+            if (def?.[2]?.available && depends(parser.parse(def[2].source))) excluded.add(def[0]);
+        }
+        const independent = this.firstDeferredRow() < 0;
+        const incompatible = recheck && filter && independent && typeFilter(this.core.state, ref);
+        if (preferLast && independent) {
             const last = rows.findLastIndex(e => e.value.trim());
             if (last > 0) rows.unshift(...rows.splice(last, 1));
         }
-        for (const e of rows) {
-            if (e.checkedSource !== e.value || e.parentElement.classList.contains("pending")) continue;
+        const candidate = e => {
+            if (e.checkedSource !== e.value || e.parentElement.classList.contains("pending")) return false;
             if (e.parentElement.classList.contains("error") || e.parentElement.classList.contains("infering"))
-                continue;
-            if (e.verifiedAst && cache.get(e.verifiedAst)?.has(typeStr)) return true;
+                return false;
+            if (constructive && e.verifiedAst && depends(e.verifiedAst)) return false;
+            if (recheck && !e.verifiedAst) return false;
             let ast;
             try {
                 ast = parser.parse(e.value);
             }
             catch (e) {
-                continue;
+                return false;
             }
             if (!ast)
-                continue;
-            let matchesTarget = false;
-            const rowBudget = Core.timeout;
-            try {
-                Core.timeout = Math.max(rowBudget,this.checkBudgetForRow?.(e.value) ?? 0);
-                if (ast.type === ":" && !this.core.checkType(Core.clone({
-                    name: "", type: "===", nodes: [ast.nodes[1], ref]
-                }), [], true)) continue;
-                matchesTarget = ast.type === ":";
-                const evidence = ast.type === ":" || ast.type === ":=" ? ast.nodes[0] : ast;
-                const cert=e.courseCertificate;
-                const checked=matchesTarget && cert && cert.ast === e.verifiedAst && cert.source === e.value &&
-                    cert.signature === this.signatureGeneration && cert.deps.every(([key,body])=>this.core.state.userDefs[key]===body);
-                if (checked || this.core.checkType(Core.clone({name:"", type:":", nodes:[evidence,ref]}), [], true)) {
-                    if(e.verifiedAst) {
-                        const goals = cache.get(e.verifiedAst) || new Set();
-                        goals.add(typeStr);
-                        cache.set(e.verifiedAst,goals);
-                    }
-                    return true;
-                }
+                return false;
+            if (constructive && depends(ast)) return false;
+            if (incompatible && incompatible(ast)) return false;
+            return {ast, budget:Math.max(Core.timeout,this.checkBudgetForRow?.(e.value) ?? 0)};
+        };
+        let probe;
+        const matches = e => {
+            const item = candidate(e);
+            if (!item) return false;
+            if (e.verifiedAst && cache?.get(e.verifiedAst)?.has(typeStr)) return true;
+            const cert=e.courseCertificate;
+            const checked=!recheck && item.ast.type === ":" && cert && cert.ast === e.verifiedAst && cert.source === e.value &&
+                cert.signature === this.signatureGeneration && cert.deps.every(([key,body])=>this.core.state.userDefs[key]===body);
+            if (incompatible) {
+                probe ??= computedFilter(this.core.state,ref);
+                if (probe(item.ast)) return false;
             }
-            catch (e) {
-                if (/超时|timed?\s*out/i.test(String(e))) this.lastQueryReason = '本次验算超时，可以增加验算时间后重试。';
-                else if (matchesTarget && !this.lastQueryReason) this.lastQueryReason = '这行的类型标注与目标相符，但证明项没有通过验算。' + String(e);
-                continue;
+            if (!matchesType(this.core,item.ast,ref,item.budget,this,checked)) return false;
+            if (cache && e.verifiedAst) {
+                const goals = cache.get(e.verifiedAst) || new Set();
+                goals.add(typeStr);
+                cache.set(e.verifiedAst,goals);
             }
-            finally {
-                Core.timeout = rowBudget;
-            }
-        }
-        return false;
+            return true;
+        };
+        return {rows, matches, candidate, ref, independent, probe:!!incompatible};
     }
     queryDefPuzzle(name) {
+        return this.definitionResult(name).passed;
+    }
+    // Recheck the definition currently in this notebook, even when the
+    // corresponding exercise was already passed in a previous session.
+    definitionResult(name,compute=definitionResult) {
         const rows=this.getInhabitatArray();
         this.getHottDefCtxt(rows.length);
         const index=this.userDefinedConsts.findIndex(def=>def?.[0]===name);
         const row=rows[index];
-        if(!row || row.checkedSource!==row.value || !this.core.state.userDefs[name])return false;
+        const fail=reason=>({passed:false,reason});
+        if(!row){
+            const failed=rows.findLast(input=>input.definitionFailure?.name===name&&input.checkedSource===input.value);
+            return fail(failed?.definitionFailure.reason??'请在类型笔记中先定义 '+name+'。');
+        }
+        // A still focused helper can have a new source but retain its old
+        // body until blur. Check the transitive prefix used by this answer.
+        const needed=new Set([name]);
+        for(let i=index;i>=0&&needed.size;i--){
+            const def=this.userDefinedConsts[i];
+            if(!def||!needed.delete(def[0]))continue;
+            const input=rows[i];
+            if(!input||input.checkedSource!==input.value||input.parentElement.classList.contains('pending'))
+                return fail(def[0]+' 的定义尚未检查完，请等笔记复核结束。');
+            for(const [key] of def[2]?.dependencies??[])needed.add(key);
+        }
+        if(!Object.hasOwn(this.core.state.userDefs,name))
+            return fail(name+' 的定义现在不可用，请检查它引用的前面几行和已开放的工具。');
         if(!row.verifiedAst){
-            if(!row.parentElement.classList.contains('infering'))return false;
+            if(!row.parentElement.classList.contains('infering'))return fail(name+' 的定义行有误。');
             const unresolved=new Set(this.userDefinedConsts.flatMap((def,i)=>
                 def&&!rows[i]?.verifiedAst?[def[0]]:[]));
-            if(!hasComputedBody(this.core,name,unresolved))return false;
+            if(!hasComputedBody(this.core,name,unresolved))return fail(name+' 的定义中还有未确定的参数。');
         }
-        return checkDefinitionPuzzle(this.core,name);
+        return compute(this.core,name);
     }
     checkTacticProof(assist) {
         if (this.inhabitList.querySelector(".wrapper.pending"))

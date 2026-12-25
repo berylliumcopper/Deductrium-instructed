@@ -37,7 +37,7 @@ export const typeConstructions = [
     entry(1113,'introduction','函数对路径的作用 ap',['ttap'],'「将相同变量的两处出现一起改写」「将函数等式作用在两个输入上」和「后继保持相等」都通过后，可对一般函数使用 ap。给定 p:x=y，ap f p 的两个端点就是 f x 和 f y。'),
     entry(1110,'introduction','路径简写 =',['ttsimplEq'],'假设 x 等于 1，可以把 x+x 里的两个输入一起改写。以后把 eq x y 写成 x=y，等式的两个端点和所需证据都和原式相同。'),
     entry(1132,'introduction','圆周 S1、基点 base 与生成环 loop',['ttS1'],'除了证明零不等于一，还要证明后继函数的单射性，或同时完成「前驱抵消后继」和「对后继的等式取前驱」。圆周有基点 base 和生成环 loop:base=base。圆周归纳 ind_S1 和环计算律 apd_loop 也随 S1 一同出现。'),
-    entry(1134,'introduction','整数类型 Z 与依赖路径 trans、apd',['ttZ','ttap2'],'除了证明一不等于二，还要证明后继函数的单射性，或同时完成「前驱抵消后继」和「对后继的等式取前驱」。整数 Z 分为零、正数和负数。对随输入变化的类型族，trans 沿路径传送值，apd 比较传送后的值和依赖函数在终点的值。'),
+    entry(1134,'introduction','整数类型 Z 与依赖路径 trans、apd',['ttZ','ttap2'],'除了证明一不等于二，还要证明后继函数的单射性，或同时完成「前驱抵消后继」和「对后继的等式取前驱」。整数 Z 分为零、正数和负数。对随输入变化的类型族，trans 沿路径传输值，apd 比较传输后的值和依赖函数在终点的值。'),
     entry(1139,'introduction','圆周归纳 ind_S1',['ttindS1'],'ind_S1 和 apd_loop 随圆周 S1 出现在工作台里。「常类型族中的传输」「比较 apd 与 ap」和「从 apd 恢复 ap」一起说明怎样读环分支。选定基点值后，要证明它沿生成环传输一圈还能回到原值。'),
     entry(1425,'introduction','圆周递归 rec_S1',['ttrecS1'],'通过「区分 loop 与自反环」可取得 rec_S1。也可以做完「反转一个等价」和「在基点计算依赖的圆周归纳」后花 2.99 mg 购买。它把整个圆周映到同一个类型 A，只需要基点的像 b:A 和一条 b=b 的路。'),
     entry(1303,'introduction','区间 I',['ttI'],'完成取得 ap 的三道题后，可以做完「常类型族中的传输」「比较 apd 与 ap」「从 apd 恢复 ap」和「二重环的交换律」，也可以做完「消去公共路径前缀」「三个基点环的结合律」和「两圈能否等于一圈」。区间有一条从 0I 到 1I 的路径 segI。'),
@@ -85,6 +85,6 @@ export const typeConstructions = [
     userDefinition(1616,'滤去列表中的零 del_0','del_0 返回删去所有零以后的自然数列表。非零元素即使重复出现，也应保留每一次出现和原来的先后次序。'),
     userDefinition(1622,'列表反转 invList','invList a 把一张 List a 的次序颠倒。反转前后的元素类型相同。后面可以用长度、总和与两端的查询结果检验反转的性质。'),
     userDefinition(1628,'列表连接 joinList','joinList a 接收两张元素类型相同的表。结果先列第一张的各项，再列第二张的各项，两张表各自的次序不变。后面还要证明自然数列表连接后的长度公式。'),
-    userDefinition(1678,'组合数 Combin','Combin n k 表示从 n 个位置选出 k 个的选法数。题面用阶乘表示这个数，验题时会在 0≤k≤n 的范围内抽查计算结果。'),
+    userDefinition(1678,'组合数 Combin','Combin n k 表示从 n 个位置选出 k 个的选法数。k≤n 时可以用阶乘计算，k>n 时选法数为 0。例如 Combin 3 2 为 3，Combin 3 4 为 0。'),
     userDefinition(1680,'双阶乘 factorial2','factorial2 n 把不超过 n、与 n 同奇偶的正整数乘起来。例如 6 的双阶乘是 2×4×6。输入 0 时没有因子，结果取 1。'),
 ];

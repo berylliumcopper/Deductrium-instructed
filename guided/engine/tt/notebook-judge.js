@@ -1,6 +1,7 @@
 import {ASTParser} from './astparser.js';
 import {Core,assignContext,wrapApply,wrapVar} from './core.js';
 import {TR} from '../lang.js';
+import {definitionExamples} from './definition-checks.js';
 
 const parser=new ASTParser();
 
@@ -18,35 +19,25 @@ export function hasComputedBody(core,name,unresolved){
     }catch{return false;}
 }
 
-// Keep the calculation problems finite. Longer inputs with distinct ends,
-// repeated values and adjacent zeroes distinguish a recursive definition
-// from a projection or a function that only looks at the first few cells.
-const list=xs=>xs.reduceRight((tail,x)=>'(cons '+x+' '+tail+')','nil');
-const listCases=new Map([
-    ['lenList',['lenList Bool (cons 1b (cons 0b nil)) === 2']],
-    ['fillList',['fillList nat 7 5 === '+list([7,7,7,7,7])]],
-    ['joinList',['joinList nat '+list([3,0,5])+' '+list([2,1])+' === '+list([3,0,5,2,1])]]
-]);
-for(const xs of [[1,2,3,4],[0,0,2,0,3],[4,1,0,4,0,2]]){
-    const input=list(xs);
-    for(const [name,args,want] of [
-        ['sumList','',xs.reduce((x,y)=>x+y,0)],
-        ['lenList','nat ',xs.length],
-        ['count_0','',xs.filter(x=>x===0).length],
-        ['del_0','',list(xs.filter(x=>x!==0))],
-        ['invList','nat ',list([...xs].reverse())],
-        ['mapList','nat nat succ ',list(xs.map(x=>x+1))],
-        ['firstList','nat ','some '+xs.at(-1)],
-        ['lastList','nat ','some '+xs[0]]
-    ]){
-        if(!listCases.has(name))listCases.set(name,[]);
-        listCases.get(name).push(name+' '+args+input+' === '+want);
+// A failed kernel check leaves the assertion in state.root. Report that
+// assertion, not the student's entire (possibly very large) definition.
+export function definitionResult(core,name){
+    if(!Object.hasOwn(core.state.userDefs,name))return {passed:false,reason:'请在类型笔记中先定义 '+name+'。'};
+    const previous=core.state.root;
+    if(checkDefinitionPuzzle(core,name))return {passed:true,reason:''};
+    const goal=core.state.root;
+    if(goal===previous||![':','==='].includes(goal?.type))return {passed:false,reason:name+' 没有对应的具名练习。'};
+    if(core.state.errormsg?.some(item=>item.msg===TR('类型推断超时'))){
+        return {passed:false,reason:TR('类型推断超时')};
     }
+    const expected=parser.stringify(goal.nodes[1]);
+    if(goal.type===':')return {passed:false,reason:name+' 的类型应为 '+expected+'。'};
+    return {passed:false,reason:'请检查 '+name+' 的定义。'+parser.stringify(goal.nodes[0])+' 应算得 '+expected+'。'};
 }
 
 export function checkDefinitionPuzzle(core,name){
     try{
-        for(const row of listCases.get(name)??[])core.checkType(parser.parse(row),[],false);
+        for(const row of definitionExamples(core,name))core.checkType(parser.parse(row),[],false);
     }catch{return false;}
     const def = core.state.userDefs[name];
     if (!def)

@@ -350,7 +350,7 @@ try{
     await edit(3,ftr+' ');await ok(3);await ok(4);
     await edit(0,'ftr := true');
     await rows.first().locator('.tt-row-feedback.error').waitFor();
-    assert.match(await rows.first().locator('.tt-row-feedback').textContent(),/计算检查/);
+    assert.match(await rows.first().locator('.tt-row-feedback').textContent(),/ftr 的类型应为 \(nat→U\)/);
     await ok(3);await ok(4);
     await openFolders();
     await dialog.getByRole('textbox',{name:'文件夹名称'}).fill('自然数');

@@ -236,8 +236,73 @@ try{
   assert.equal(await summary.textContent(),'全部通过。');
   assert(await retryButton.isHidden());
 
+  // Creative notebooks allow arbitrary local definitions. The two commands
+  // below are well typed even for a constant code_nat, but the course goal
+  // refers to the natural-number comparison defined in the preceding lesson.
+  await notebook.goto(new URL('/workbench.html?creative',page.url()).href);
+  await frame.locator('#panel-1.show').waitFor();
+  await release();
+  const creative=await rpc('snapshot');
+  assert.equal(creative.current.mode,'creative');
+  const proofs=JSON.parse(await readFile(new URL('../../guided/data/tt-proofs.json',import.meta.url),'utf8'));
+  const comparison=catalog.find(q=>q.sourceLine===1438);
+  const encoding=catalog.find(q=>q.sourceLine===1440);
+  const submit=async({id})=>{
+    await rpc('select',{id});
+    return rpc('check',{id,explain:true});
+  };
+  const loadComparison=async(state,lines)=>{
+    await rpc('restore',{state:{...state,current:{...state.current,layer:'tt',tt:JSON.stringify(lines)}}});
+    await settle();
+    assert.deepEqual(await statuses(),lines.map(()=>'ok'));
+  };
+  await loadComparison(creative,[
+    proofs[1438],
+    'natDiag := ind_nat (Ln:nat.code_nat n n) true (Ln:nat.Lh:code_nat n n.h)',
+    '(Lx:nat.Ly:nat.Lp:x=y.trans (Lk:nat.code_nat x k) p (natDiag x)) : ('+encoding.target+')'
+  ]);
+  assert.equal(await submit(comparison),true);
+  assert.equal(await submit(encoding),true);
+  const accepted=await rpc('status');
+  assert(accepted.verified.includes(encoding.id));
+  const historical=await rpc('snapshot');
+  await loadComparison(historical,[
+    'code_nat := Lx:nat.Ly:nat.True',
+    '(Lx:nat.Ly:nat.Lp:x=y.true) : ('+encoding.target+')'
+  ]);
+  const invalid=await submit(encoding);
+  assert.equal(invalid.passed,false);
+  assert.match(invalid.reason,/code_nat 0 1.*False/);
+  const rechecked=await rpc('status');
+  for(const {id} of [comparison,encoding]){
+    assert(rechecked.passed.includes(id));
+    assert(!rechecked.verified.includes(id));
+  }
+
+  // In creative mode a row can typecheck without a puzzle check. The
+  // actual submission must still run the calculations in a fresh worker.
+  const choose=catalog.find(q=>q.sourceLine===1678);
+  await loadComparison(creative,['Combin := Ln:nat.Lk:nat.1']);
+  const badChoice=await submit(choose);
+  assert.equal(badChoice.passed,false);
+  assert.match(badChoice.reason,/Combin 0 1.*0/);
+  await loadComparison(creative,[proofs[1678].replace('Combin','byRow'),'Combin := byRow']);
+  await rpc('select',{id:choose.id});
+  await notebook.evaluate(()=>window.replayTest.hold=true);
+  const late=rpc('check',{id:choose.id,explain:true});
+  await pendingResult();
+  const denied=assert.rejects(late,/笔记已变动/);
+  await notebook.evaluate(()=>{
+    document.querySelector('#inhabit-list .type-source').value='byRow := Ln:nat.Lk:nat.0';
+  });
+  await release();
+  await denied;
+  assert(!(await rpc('status')).passed.includes(choose.id));
+  await loadComparison(creative,[proofs[1678].replace('Combin','byRow'),'Combin := byRow']);
+  assert.equal(await submit(choose),true);
+
   assert.deepEqual(errors,[]);
-  console.log('Notebook replay passed dependency checks, pending edits, snapshot replacement, direct edits and timeout retries');
+  console.log('Notebook replay passed dependency checks, pending edits, snapshot replacement, direct edits, timeout retries and named prerequisite rechecks');
 }finally{
   await browser.close();server.close();
 }

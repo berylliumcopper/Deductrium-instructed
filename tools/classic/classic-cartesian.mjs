@@ -6,7 +6,7 @@ const parser=new ASTParser();
 export function cartesianWalkthrough(q,coordinateProof){
     const p=new Proof(q);
     const earlier=structuredClone(coordinateProof);
-    earlier.at(-1).title='532 的编码单射引理';
+    earlier.at(-1).title='有序对编码的单射性';
     // Include the proof for a reader opening 555 directly. The continuous
     // guide recognizes the same recordings and links back to 532.
     for(const part of earlier){
@@ -72,9 +72,9 @@ export function cartesianWalkthrough(q,coordinateProof){
     const matchesPair=matching('(a,b)','x','y');
     const valid='a@x&b@y';
     p.lemma('book555ReadCoordinates','从筛选条件取回原坐标',
-        '筛选条件只保证某两个坐标 m、n 合格。依次取出 m 和 n，把 (a,b)=(m,n) 展成编码等式。用 532 录下的 guide532 得到 a=m、b=n，再分别改写 m∈x、n∈y。',
+        '筛选条件只保证某两个坐标 m、n 合格。依次取出 m 和 n，把 (a,b)=(m,n) 展成编码等式。由「读回有序对的两个坐标」得到 a=m、b=n，再分别改写 m∈x、n∈y。',
         [matchesPair],valid,match=>{
-            group('固定筛选条件中的两个见证','依次固定 m 和 n，保留 m∈x、n∈y 及 (a,b)=(m,n)。用 d() 展开等式两端，再交给 532 的编码单射引理。',0);
+            group('固定筛选条件中的两个见证','依次固定 m 和 n，保留 m∈x、n∈y 及 (a,b)=(m,n)。用 d() 展开等式两端，再用有序对编码的单射性得到 a=m 和 b=n。',0);
             return p.take(match,'m',forM=>p.take(forM,'n',forN=>{
                 const bounds=p.left(forN);
                 const codeEquality=p.trans(p.sym(p.ax('d()','a','b')),p.right(forN),p.ax('d()','m','n'));

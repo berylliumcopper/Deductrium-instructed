@@ -1,3 +1,4 @@
+import {RuleTree} from '../../guided/engine/library/rule-tree.mjs';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
@@ -307,6 +308,22 @@ try{
         assert(!(await rpc('status')).passed.includes(question(122).id));
         assert.deepEqual((await rpc('snapshot')).current.global,prior.global);
         await rpc('restore',{state:baseline});
+        const item=name=>workbench.locator('#deduct-list [data-name="'+name+'"]');
+        await workbench.locator('[data-shelf="rules"]').click();
+        assert.equal(await item('dRising').count(),0);
+        const numbers=item('#数系').locator('button.folder');
+        assert.equal(await numbers.innerText(),'▸ #数系 (64)');
+        await numbers.click();
+        await item('#实数').locator('button.folder').click();
+        // The shelf virtualizes long definitions. Scroll to the end of the
+        // last folder to bring the two convergence definitions into view.
+        const list=workbench.locator('#deduct-list');
+        await list.evaluate(el=>{const lane=el.closest('.lane-scroll');lane.scrollTop=lane.scrollHeight});
+        await item('dRising').waitFor();
+        await list.evaluate(el=>{el.closest('.lane-scroll').scrollTop=0});
+        await numbers.click();
+        assert.equal(await item('dRising').count(),0);
+        await rpc('restore',{state:baseline});
         await command('d .pierce p q');
         assert.equal(JSON.parse((await rpc('snapshot')).current.fs)[6].at(-1)[1][0],'.pierce');
         const native=await rpc('export');
@@ -315,12 +332,26 @@ try{
         assert(!imported.cheat);
         const old=await rpc('snapshot'),shelf=JSON.parse(old.current.fs);
         delete old.current.hsTable.creativeLibrary;
-        shelf[5]=shelf[5].filter(id=>id!=='dRising');
+        const originalShelf=shelf[5];
+        const tree=new RuleTree(originalShelf);
+        assert.deepEqual(tree.path(tree.nodes.get('dRising')).map(n=>n.title),['规则库','#数系','#实数','dRising']);
+        assert(tree.root.children.every(n=>n.children));
+        tree.remove(tree.nodes.get('dRising'));
+        shelf[5]=tree.serialize();
         old.current.fs=JSON.stringify(shelf);
         await rpc('restore',{state:old});
         const updated=JSON.parse((await rpc('snapshot')).current.fs)[5];
-        assert.deepEqual(updated.filter(id=>id!=='dRising'),shelf[5]);
-        assert.equal(updated.filter(id=>id==='dRising').length,1);
+        assert.deepEqual(updated,originalShelf);
+        old.current.hsTable.creativeLibrary=true;
+        shelf[5].push('dRising');
+        old.current.fs=JSON.stringify(shelf);
+        await rpc('restore',{state:old});
+        const migrated=await rpc('snapshot');
+        assert.deepEqual(JSON.parse(migrated.current.fs)[5],originalShelf);
+        // A subsequent intentional move to the root survives a reload.
+        migrated.current.fs=old.current.fs;
+        await rpc('restore',{state:migrated});
+        assert.deepEqual(JSON.parse((await rpc('snapshot')).current.fs)[5],shelf[5]);
         await rpc('restore',{state:baseline});
         await select(505);await finish();
         const first=(await rpc('snapshot')).current;

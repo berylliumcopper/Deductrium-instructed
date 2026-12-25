@@ -70,6 +70,11 @@ try {
     await rpc('select', {id:'aa'});
     await run(...identity('a'));
     assert.equal(await rpc('check', {id:'aa'}), true);
+    // The opening identity is a demonstration. Earn the first coin on b → b.
+    const paidIdentity = catalog.find(q => q.sourceLine === 38);
+    await rpc('select', {id:paidIdentity.id});
+    await run('clear', ...identity('b'));
+    assert.equal(await rpc('check', {id:paidIdentity.id}), true);
     await rpc('purchase', {gateId:tollFor(catalog.find(item => item.id === '.i')).id});
     await run('clear', ...identity('$0'), 'm EraseBase', 'clear', 'd EraseBase $0', 'm EraseLeaf', 'clear');
     assert.deepEqual(storedRules(await snapshot()).filter(name => name.startsWith('Erase')), ['EraseBase', 'EraseLeaf']);

@@ -24,6 +24,30 @@ export function attachTypeInputHighlight(source){
     return attachBracketHighlight(source,{overlayClass:'type-editor-colors',tokens:syntaxTokens,layout:fitBracketOverlay});
 }
 
+// Committing at the bottom can insert both a multiline preview and its
+// inferred type below the fold. Nearby virtualized rows settle over the
+// next few frames. Keep this Enter's feedback in view, never follow a
+// background replay or a click that moved focus elsewhere.
+function revealResult(source) {
+    const row=source.parentElement, lane=row?.closest('.lane-scroll');
+    if(!lane || !source.isConnected)return;
+    const label=row.querySelector('.tt-row-feedback span');
+    if(!label)return;
+    let scroll=lane.scrollTop, remaining=5;
+    function fit(){
+        if(!label.isConnected || document.activeElement!==document.body ||
+            Math.abs(lane.scrollTop-scroll)>1)return;
+        const bottom=lane.getBoundingClientRect().bottom;
+        const edge=label.getBoundingClientRect().bottom;
+        if(edge>bottom-8){
+            lane.scrollTop+=edge-bottom+8;
+            scroll=lane.scrollTop;
+        }
+        if(--remaining)requestAnimationFrame(fit);
+    }
+    requestAnimationFrame(fit);
+}
+
 export function attachRowEditor(source) {
     source.className = 'type-source';
     source.rows = 1;
@@ -46,6 +70,7 @@ export function attachRowEditor(source) {
         } else if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
             event.preventDefault();
             source.blur();
+            revealResult(source);
         }
     });
 }

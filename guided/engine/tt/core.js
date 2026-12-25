@@ -2254,28 +2254,40 @@ export class Core {
             }
         }
     }
+    // Walk exactly the same nodes in order. A single application may
+    // revisit a large tree of inferred types. Bound the interval between
+    // clock reads, and check the deadline again before returning.
     fillInfered(ast) {
-        if (this.state.time && Date.now() - this.state.time > Core.timeout) {
-            Core.timeoutOccured = true;
-            this.error(ast, TR("类型推断超时"), true);
-        }
-        const it = this.state.inferTable;
-        if (ast.checked) {
-            this.fillInfered(ast.checked);
-        }
-        if (ast.nodes) {
-            let modified = false;
-            for (let i=0;i<ast.nodes.length;i++)
-                modified = this.fillInfered(ast.nodes[i]) || modified;
-            return modified;
-        }
-        else {
-            if(ast.type!=="var" || ast.name[0]!=="?") return;
-            const value=it.rel[ast.name];
-            if(!value)return false;
-            Core.assign(ast,value);
+        const {time, inferTable} = this.state;
+        const deadline = time + Core.timeout;
+        const checkTime = node => {
+            if (time && Date.now() > deadline) {
+                Core.timeoutOccured = true;
+                this.error(node, TR("类型推断超时"), true);
+            }
+        };
+        let left = 0;
+        function fill(node) {
+            if (--left <= 0) {
+                left = 256;
+                checkTime(node);
+            }
+            if (node.checked) fill(node.checked);
+            if (node.nodes) {
+                let modified = false;
+                for (let i = 0; i < node.nodes.length; i++)
+                    modified = fill(node.nodes[i]) || modified;
+                return modified;
+            }
+            if (node.type !== "var" || node.name[0] !== "?") return;
+            const value = inferTable.rel[node.name];
+            if (!value) return false;
+            Core.assign(node, value);
             return true;
         }
+        const result = fill(ast);
+        checkTime(ast);
+        return result;
     }
     equal(a, b, context) {
         if (a === b || Core.exactEqual(a, b))

@@ -138,12 +138,19 @@ for(const entry of ordered){
     continuousRows+=recipeInNotebook.sections.reduce((total,sheet)=>total+sheet.commands.length,0);
 }
 assert.deepEqual(continuous.get(780).imports,[
-    {name:'book775L43',line:775},{name:'bookInput779',line:779},{name:'book779L2',line:779},
+    {name:'bookNatLeZero',line:774},{name:'bookNatPositiveProduct',line:779},{name:'book775L33',line:774},
+    {name:'book775L12',line:775},{name:'book739Le',line:739},{name:'bookInput779',line:779},
+    {name:'book779L2',line:779},{name:'book775L43',line:775},
 ]);
 assert.deepEqual(continuous.get(779).sections.at(-1).commands.slice(-2),['m bookInput779','d bookInput779']);
 assert(!proofs[779].some(sheet=>sheet.commands.includes('m bookInput779')));
 assert(proofs[780].some(sheet=>sheet.commands.at(-1)==='m bookInput779'));
-assert.equal(continuous.get(780).sections.length,2);
+const primes=continuous.get(780).sections;
+assert.equal(primes.filter(s=>s.commands.some(c=>c.includes('book775L33'))).length,2,
+    '用同一端点引理处理真因子的上界和归纳区间的扩张');
+assert(primes.some(s=>s.commands.includes('m bookNatPrimeFactor')),'单独录下素因子定理');
+assert(primes.every(s=>s.commands.length<=40)&&primes.flatMap(s=>s.commands).length<=240,
+    '素因子下降和公倍数加一应当分表并复用前题');
 // Test the paid route as well as the worksheets. The old compiler sometimes
 // charged for mcpt to get c or < even when the commands never invoked it.
 const before=(a,b)=>assert(guide.stepByLine.get(a)?.number<guide.stepByLine.get(b)?.number,
@@ -219,8 +226,14 @@ for(const line of [519,674,770]){
 }
 const seven=continuous.get(777).sections;
 assert(seven.some(sheet=>sheet.commands.includes('m bookSevenFactor')),'先证明 7 的因子分类');
-assert(seven.at(-1).commands.some(cmd=>cmd.includes('bookSevenFactor')),'末表应当复用因子分类');
-assert(seven.at(-1).commands.length<=60&&seven.reduce((sum,sheet)=>sum+sheet.commands.length,0)<800,'恢复逐一展开 2 到 6 的倍数会淹没主证明');
+assert(seven.at(-2).commands.some(cmd=>cmd.includes('bookSevenFactor')),'按素数定义检查时应当复用因子分类');
+assert.equal(seven.at(-2).commands.at(-1),'m bookInput777');
+assert.deepEqual(seven.at(-1).commands,['d bookInput777']);
+assert(seven.every(s=>s.commands.length<=60)&&rows(777).length<=280,'恢复逐一展开 2 到 6 的倍数会淹没主证明');
+imported(2813,'bookInput777',777);
+imported(2810,'book770L38',770);
+imported(779,'book749L2',749);
+imported(747,'bookNatSwapTail',745);
 // The notebook collapses sources already covered by another cited proof.
 for(const [line,proof] of continuous){
     const sources=new Set(proof.imports.map(rule=>rule.line)),covered=new Set();

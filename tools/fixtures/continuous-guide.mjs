@@ -17,4 +17,4 @@ const library=buildLibrary(questions,[...formal,...types],formalLesson,typeLesso
 const solutions=assembleSolutions(typesByFile,partials,proofs);
 const guide=buildContinuousGuide(library,rewards,solutions);
 
-export {guide,questions,proofs,solutions};
+export {guide,questions,proofs,solutions,library};

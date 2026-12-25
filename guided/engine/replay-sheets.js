@@ -11,7 +11,7 @@ const codec=new SavesParser(),parser=new ASTParser();
 
 // Recompute every referenced macro from its source. Saved user macros are
 // deliberately absent from this kernel. Compare them only at publication.
-export function replaySheets({q,units},permissions,progress=()=>{},cache){
+export function replaySheets({q,units,kit},permissions,progress=()=>{},cache){
     const {fs,arrD}=initFormalSystem(true);
     const gui=Object.assign(Object.create(FSGui.prototype),{
         formalSystem:fs,cmd:{astparser:parser},skipRendering:true,
@@ -36,6 +36,13 @@ export function replaySheets({q,units},permissions,progress=()=>{},cache){
         if(cache.key!==key){cache.key=key;cache.entries=new WeakMap();}
     }
     if(zone)FSCmd.prototype.addWrongDeduction.call({gui,astparser:parser},zone+'x');
+    // Qualification exercises cite the actual kit installed on this shelf.
+    // Its verified library bodies are inputs, never newly recorded macros.
+    if(kit)for(const [name,record] of kit){
+        if(!permissions?.rules.includes(name)||fs.deductions[name])throw Error('无法引用运算律「'+name+'」。');
+        codec.deserializeDeduction(name,fs,record);
+        gui.deductions.push(name);
+    }
     const rules=[],sheets=[];
     for(const [i,{sheet}] of units.entries()){
         fs.propositions=[];
@@ -81,7 +88,11 @@ export function replaySheets({q,units},permissions,progress=()=>{},cache){
             }else throw Error('攻略有无法执行的步骤。');
             const result=name?'录得 '+parser.stringifyTight(fs.deductions[name].value):
                 parser.stringifyTight(fs.propositions.at(-1).value);
-            if(result!==sheet.results[row])throw Error('第 '+(i+1)+' 表第 '+(row+1)+' 步的结论与攻略不符。');
+            // Only the optional walkthroughs have command-only tables.
+            // Always check the original walkthrough's expected row, and
+            // always verify the final goal, regardless of the table format.
+            if((!q.option||sheet.results!==undefined)&&result!==sheet.results?.[row])
+                throw Error('第 '+(i+1)+' 表第 '+(row+1)+' 步的结论与攻略不符。');
         }
         if(reusable)cache.entries.set(sheet,rules.slice(firstRule));
         if(i===units.length-1){

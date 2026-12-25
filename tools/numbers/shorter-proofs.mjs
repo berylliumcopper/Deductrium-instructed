@@ -3,6 +3,8 @@ import {initFormalSystem} from '../../guided/engine/fs/initial.js';
 import {RuleParser} from '../../guided/engine/fs/metarule.js';
 import {Unlocks} from '../../guided/engine/unlocks.js';
 import {FSGui} from '../../guided/engine/fs/gui.js';
+import {shortForms} from '../../guided/solutions/number-short-forms.mjs';
+import {worksheetReadings} from './worksheet-readings.mjs';
 
 // The closed worksheets use full, previously proved theorems as inputs of
 // ...Given. Keep these signatures (and the order of all the binders) intact.
@@ -382,6 +384,54 @@ function readRepresentatives(part,sizes,insert){
     return writeRows({...part,results},rows,removed);
 }
 
+// Fold the final deduction and the split of its local conditions into a
+// single metarule. Leave the imported closed proofs and their bLift rows
+// separate: applying v to a closed proof can expand its entire ancestry.
+function combineSteps(part,sizes){
+    const record=part.commands.at(-1).match(/^m (b\w+)$/)?.[1];
+    if(!record||shortForms[record]||worksheetReadings[record]||/\bp\d+/.test(part.why))return part;
+    const rows=readRows(part,sizes),removed=new Set();
+    for(let i=1;i<rows.length;i++){
+        const first=rows[i-1],row=rows[i];
+        const {rule,scope,refs}=row;
+        if(first.op!=='d'||row.op!=='d'||refs[0]!==first.i||first.uses!==1)continue;
+        const prefix=first.scope;
+        let id,terms;
+        if(scope===prefix&&/^v+$/.test(scope)&&/^>b\w+Given$/.test(first.rule)&&
+            /^(?:bSplit\d+|\.&m1)$/.test(rule)){
+            id=':'+first.id+','+row.id;
+            terms=first.terms;
+        }else if(record.endsWith('Given')){
+            // Apply five to seven antecedents, or bring a fact under a pair
+            // of local assumptions. Only join adjacent, single-use rows.
+            if(scope===prefix&&rule==='bUse4'&&/^(?:mp|bUse[23])$/.test(first.rule)){
+                id=scope+':'+first.rule+',bUse4';
+                terms=[];
+            }else if(scope===prefix+'v'&&rule===':<a1,<a1'&&first.rule==='<a6'){
+                id=prefix+'u:<a1,<a1';
+                terms=[...first.terms,...row.terms];
+            }else if(scope===prefix&&rule==='.=r@'&&first.rule==='a7'){
+                id=scope+':a7,.=r@';
+                // The premise of .=r@ already determines the outer scope.
+                terms=first.terms.slice(-1);
+            }else if(scope===prefix&&rule==='mp'&&first.rule==='.|m'){
+                id=scope+'<.|m';
+                terms=[];
+            }else if(scope+'vc'===prefix&&rule==='bCloseWitness'&&first.rule==='bCloseWitness'){
+                id=scope+':vcbCloseWitness,bCloseWitness';
+                terms=[];
+            }
+        }
+        if(!id)continue;
+        const inputs=[...first.refs,...refs.slice(1)];
+        if(['d',id,...inputs,...terms].join(' ').length>96)continue;
+        removed.add(first.i);
+        Object.assign(row,{id,refs:inputs,terms});
+        i++; // Two consecutive witness eliminations are one pair, never a chain.
+    }
+    return removed.size?writeRows(part,rows,removed):part;
+}
+
 let kit;
 export function shortenNumbers(line,parts){
     if(line<2785||!parts.some(p=>p.commands.at(-1).endsWith('Given')))return parts;
@@ -399,7 +449,8 @@ export function shortenNumbers(line,parts){
     for(const part of parts){
         const next=shortenTable(part,sizes,insert);
         const scoped=useWitnessRules(next,sizes,insert);
-        out.push(readRepresentatives(scoped,sizes,insert));
+        const local=readRepresentatives(scoped,sizes,insert);
+        out.push(combineSteps(local,sizes));
         const last=part.commands.at(-1);
         if(last.startsWith('m '))sizes.set(last.slice(2),part.commands.filter(c=>c.startsWith('hyp ')).length);
     }

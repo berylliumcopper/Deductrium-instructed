@@ -729,10 +729,9 @@
       },
       {
         "title": "把圈数的变化移回左加数",
-        "why": "向前一步先得到 loop * loop_pow (x+y)。倒用 guidePowerUp，指数就是 succZ (x+y)。再倒用 guideAddLeft，才得到题目要的 (succZ x)+y。向后一步用 guidePowerDown 和 addZ_a_spr 做相同的换算。两步都已具备，交给 guideWalkZ。",
+        "why": "向前一步先得到 loop * loop_pow (x+y)。倒用 guidePowerUp，指数就是 succZ (x+y)。再倒用 guideAddLeft，才得到题目要的 (succZ x)+y。向后一步用 guidePowerDown 和 addZ_a_spr 做相同的换算。两步都已具备，交给 guideWalkZ。guideFuse x y 因而把依次绕 x 圈和 y 圈的复合写成绕 x+y 圈。",
         "commands": [
-          "guideFuse := Lx:Z.Ly:Z.guideWalkZ (fuseLaw y) (guideFuseBase y) (guideFuseUp y) (guideFuseDown y) x",
-          "(guideFuse) : (Px:Z,Py:Z,(loop_pow x)*(loop_pow y) = loop_pow (addZ x y))"
+          "guideFuse := Lx:Z.Ly:Z.guideWalkZ (fuseLaw y) (guideFuseBase y) (guideFuseUp y) (guideFuseDown y) x"
         ]
       }
     ],
@@ -1283,10 +1282,9 @@
       },
       {
         "title": "把基点上的解码延伸到整个圆周",
-        "why": "guideArrowMove 把每个 n 处的方块合成函数的传输等式 decodeSeam。现在 ind_S1 在基点填 loop_pow，在环分支填这条等式，便能给任意终点 x 解码。",
+        "why": "guideArrowMove 把每个 n 处的方块合成函数的传输等式 decodeSeam。现在 ind_S1 在基点填 loop_pow，在环分支填这条等式，便能给任意终点 x 解码。guideDecode x 接收 code_S1 x 中的编码，返回从 base 到 x 的路径。",
         "commands": [
-          "guideDecode := ind_S1 (Lz:S1.code_S1 z->base=z) loop_pow decodeSeam",
-          "(guideDecode) : (Px:S1,code_S1 x -> base = x)"
+          "guideDecode := ind_S1 (Lz:S1.code_S1 z->base=z) loop_pow decodeSeam"
         ]
       }
     ],
@@ -2752,10 +2750,17 @@
         ]
       },
       {
-        "title": "把依赖数对拆成两个投影，再原样拼回",
-        "why": "若 w 就是 pair b x u，两次投影直接算回 x 和 u。要让这条事实对任意 w 成立，使用数对的消去规则。比较两个依赖数对时先给第一分量的路径，再把第二分量沿这条路搬到同一纤维比较。",
+        "title": "guidePairPath",
+        "why": "先对第一分量的路径 p 归纳，再在相同的纤维里沿第二分量的等式移动，得到依赖对的路径。",
         "commands": [
-          "guideSigma := La:U.Lb:a->U.Lx:a.Ly:a.Lp:x=y.ind_eq x (Lt:a.Ls:x=t.Pu:b x,Pv:b t,(trans b s u=v)->(pair b x u=pair b t v)) (Lu:b x.Lv:b x.Lq:u=v.ap (Lw:b x.pair b x w) q) y p"
+          "guidePairPath := La:U.Lb:a->U.Lx:a.Ly:a.Lu:b x.Lp:x=y.ind_eq x (Ly:a.Lp:x=y,Pv:b y,(trans b p u)=v->pair b x u=pair b y v) (Lv:b x.Lq:u=v.ap (Lv:b x.pair b x v) q) y p"
+        ]
+      },
+      {
+        "title": "先固定底空间路径，再比较两条纤维中的值",
+        "why": "接下来要追踪底空间路径 p 在第一投影下怎样出现。给 guidePairPath 调换 p 和 u 的输入顺序，便能先固定 p，再让两个纤维中的值随路径归纳一起变化。",
+        "commands": [
+          "guideSigma := La:U.Lb:a->U.Lx:a.Ly:a.Lp:x=y.Lu:b x.guidePairPath a b x y u p"
         ]
       },
       {
@@ -2777,10 +2782,24 @@
         ]
       },
       {
-        "title": "比较一对逆数据的两个分量",
-        "why": "若 A、B 都是纯命题，两个数对 (x,y) 与 (x′,y′) 可以先把 x 换成 x′，然后把 y 换成 y′。对两个数对都做消去，分量会显式出现。",
+        "title": "依赖对相等的充分条件",
+        "why": "依赖对 (x,u) 与 (y,v) 的第二分量可能属于不同类型。p:x=y 提供把 u 从 b x 搬到 b y 的路线。",
         "commands": [
-          "guideProdProp := La:U.Lb:U.Lh:isProp a.Lk:isProp b.ind_Prod (Lx:a.b) (Lw:a X b.Pq:a X b,w=q) (Lx:a.Ly:b.ind_Prod (Lx:a.b) (Lq:a X b.(x,y)=q) (Lu:a.Lv:b.(ap (Lt:a.(t,y)) (h x u))*(ap (Lt:b.(u,t)) (k y v))))",
+          "guidePairEq := (La:U.Lb:a->U.ind_Prod b (Lm:(Sx:a,b x),Pn:(Sx:a,b x),Pp:pr0 m=pr0 n,trans b p (prd1 m)=prd1 n->m=n) (Lx:a.Lu:b x.ind_Prod b (Ln:(Sx:a,b x),Pp:x=pr0 n,trans b p u=prd1 n->pair b x u=n) (Ly:a.Lv:b y.Lp:x=y.guidePairPath a b x y u p v)))"
+        ]
+      },
+      {
+        "title": "何时两份依赖数据一定相等",
+        "why": "假设底类型和每条纤维都是纯命题。给定两对 u 和 v，用 h 比较第一分量，把 u 的第二分量沿这条路径传到 v 所在的纤维，再用 k 比较。将这两条路径交给 guidePairEq。",
+        "commands": [
+          "sigProp := La:U.Lb:a->U.Lh:isProp a.Lk:Px:a,isProp (b x).Lu:Sx:a,b x.Lv:Sx:a,b x.guidePairEq a b u v (h (pr0 u) (pr0 v)) (k (pr0 v) (trans b (h (pr0 u) (pr0 v)) (prd1 u)) (prd1 v))"
+        ]
+      },
+      {
+        "title": "比较一对逆数据的两个分量",
+        "why": "取底类型为 A，让每条纤维都是 B。若 A、B 都是纯命题，sigProp 就给出 A 与 B 的积也是纯命题。",
+        "commands": [
+          "guideProdProp := La:U.Lb:U.Lh:isProp a.Lk:isProp b.sigProp a (Lx:a.b) h (Lx:a.k)",
           "guideBiId := La:U.(Lh:isProp(Sg:a->a,guideEndoLaw a g).guideProdProp (Sg:a->a,guideEndoLaw a g) (Sg:a->a,guideEndoLaw a g) h h) (Lu:(Sg:a->a,guideEndoLaw a g).Lv:(Sg:a->a,guideEndoLaw a g).(inveq (guideIdContract a u))*(guideIdContract a v))",
           "guideBiProp := La:U.Lb:U.Lf:a->b.Lu:guideInvData a b f.Lv:guideInvData a b f.guideEquivInd a (Lt:U.Le:a~=t.isProp (guideInvData a t (pr0 e))) (guideBiId a) b (pair (guideInvData a b) f u) u v"
         ]
@@ -2993,10 +3012,17 @@
         ]
       },
       {
-        "title": "把依赖数对拆成两个投影，再原样拼回",
-        "why": "若 w 就是 pair b x u，两次投影直接算回 x 和 u。要让这条事实对任意 w 成立，使用数对的消去规则。比较两个依赖数对时先给第一分量的路径，再把第二分量沿这条路搬到同一纤维比较。",
+        "title": "guidePairPath",
+        "why": "先对第一分量的路径 p 归纳，再在相同的纤维里沿第二分量的等式移动，得到依赖对的路径。",
         "commands": [
-          "guideSigma := La:U.Lb:a->U.Lx:a.Ly:a.Lp:x=y.ind_eq x (Lt:a.Ls:x=t.Pu:b x,Pv:b t,(trans b s u=v)->(pair b x u=pair b t v)) (Lu:b x.Lv:b x.Lq:u=v.ap (Lw:b x.pair b x w) q) y p"
+          "guidePairPath := La:U.Lb:a->U.Lx:a.Ly:a.Lu:b x.Lp:x=y.ind_eq x (Ly:a.Lp:x=y,Pv:b y,(trans b p u)=v->pair b x u=pair b y v) (Lv:b x.Lq:u=v.ap (Lv:b x.pair b x v) q) y p"
+        ]
+      },
+      {
+        "title": "先固定底空间路径，再比较两条纤维中的值",
+        "why": "接下来要追踪底空间路径 p 在第一投影下怎样出现。给 guidePairPath 调换 p 和 u 的输入顺序，便能先固定 p，再让两个纤维中的值随路径归纳一起变化。",
+        "commands": [
+          "guideSigma := La:U.Lb:a->U.Lx:a.Ly:a.Lp:x=y.Lu:b x.guidePairPath a b x y u p"
         ]
       },
       {
@@ -3018,10 +3044,24 @@
         ]
       },
       {
-        "title": "比较一对逆数据的两个分量",
-        "why": "若 A、B 都是纯命题，两个数对 (x,y) 与 (x′,y′) 可以先把 x 换成 x′，然后把 y 换成 y′。对两个数对都做消去，分量会显式出现。",
+        "title": "依赖对相等的充分条件",
+        "why": "依赖对 (x,u) 与 (y,v) 的第二分量可能属于不同类型。p:x=y 提供把 u 从 b x 搬到 b y 的路线。",
         "commands": [
-          "guideProdProp := La:U.Lb:U.Lh:isProp a.Lk:isProp b.ind_Prod (Lx:a.b) (Lw:a X b.Pq:a X b,w=q) (Lx:a.Ly:b.ind_Prod (Lx:a.b) (Lq:a X b.(x,y)=q) (Lu:a.Lv:b.(ap (Lt:a.(t,y)) (h x u))*(ap (Lt:b.(u,t)) (k y v))))",
+          "guidePairEq := (La:U.Lb:a->U.ind_Prod b (Lm:(Sx:a,b x),Pn:(Sx:a,b x),Pp:pr0 m=pr0 n,trans b p (prd1 m)=prd1 n->m=n) (Lx:a.Lu:b x.ind_Prod b (Ln:(Sx:a,b x),Pp:x=pr0 n,trans b p u=prd1 n->pair b x u=n) (Ly:a.Lv:b y.Lp:x=y.guidePairPath a b x y u p v)))"
+        ]
+      },
+      {
+        "title": "何时两份依赖数据一定相等",
+        "why": "假设底类型和每条纤维都是纯命题。给定两对 u 和 v，用 h 比较第一分量，把 u 的第二分量沿这条路径传到 v 所在的纤维，再用 k 比较。将这两条路径交给 guidePairEq。",
+        "commands": [
+          "sigProp := La:U.Lb:a->U.Lh:isProp a.Lk:Px:a,isProp (b x).Lu:Sx:a,b x.Lv:Sx:a,b x.guidePairEq a b u v (h (pr0 u) (pr0 v)) (k (pr0 v) (trans b (h (pr0 u) (pr0 v)) (prd1 u)) (prd1 v))"
+        ]
+      },
+      {
+        "title": "比较一对逆数据的两个分量",
+        "why": "取底类型为 A，让每条纤维都是 B。若 A、B 都是纯命题，sigProp 就给出 A 与 B 的积也是纯命题。",
+        "commands": [
+          "guideProdProp := La:U.Lb:U.Lh:isProp a.Lk:isProp b.sigProp a (Lx:a.b) h (Lx:a.k)",
           "guideBiId := La:U.(Lh:isProp(Sg:a->a,guideEndoLaw a g).guideProdProp (Sg:a->a,guideEndoLaw a g) (Sg:a->a,guideEndoLaw a g) h h) (Lu:(Sg:a->a,guideEndoLaw a g).Lv:(Sg:a->a,guideEndoLaw a g).(inveq (guideIdContract a u))*(guideIdContract a v))",
           "guideBiProp := La:U.Lb:U.Lf:a->b.Lu:guideInvData a b f.Lv:guideInvData a b f.guideEquivInd a (Lt:U.Le:a~=t.isProp (guideInvData a t (pr0 e))) (guideBiId a) b (pair (guideInvData a b) f u) u v"
         ]
@@ -3949,9 +3989,10 @@
     "requires": []
   },
   "1354": {
-    "insight": "选 surf 作见证还剩一个困难：怎样区别 surf 与自反面？先用圆周绕数做出恒等自等价上的非平凡环，再借助 ua 将它送到宇宙。用它修改球面消去器的面分支。若 surf 其实等于自反，修改前后的分支便无法区分，和该环非平凡矛盾。",
+    "insight": "选 surf 作见证，怎样排除它是自反面？先在圆周的恒等函数上造一个非自反环，再把它提升为恒等等价上的环。等价还附带逆数据，怎样知道这次提升保留了原来的环？",
     "hints": [
-      "选 surf 作见证还剩一个困难：怎样区别 surf 与自反面？先用圆周绕数做出恒等自等价上的非平凡环，再借助 ua 将它送到宇宙。用它修改球面消去器的面分支。若 surf 其实等于自反，修改前后的分支便无法区分，和该环非平凡矛盾。"
+      "等价的第一投影就是函数。要证明提升后的环仍然非自反，试着投影回去。开头先对一般的依赖数对验证这条投影公式。",
+      "接着借助 ua 把这个环送到宇宙，用它修改球面消去器的面分支。若 surf 等于自反，修改前后的分支就无法区分，和这个环非自反矛盾。"
     ],
     "sections": [
       {
@@ -3972,10 +4013,17 @@
         ]
       },
       {
-        "title": "把依赖数对拆成两个投影，再原样拼回",
-        "why": "若 w 就是 pair b x u，两次投影直接算回 x 和 u。要让这条事实对任意 w 成立，使用数对的消去规则。比较两个依赖数对时先给第一分量的路径，再把第二分量沿这条路搬到同一纤维比较。",
+        "title": "guidePairPath",
+        "why": "先对第一分量的路径 p 归纳，再在相同的纤维里沿第二分量的等式移动，得到依赖对的路径。",
         "commands": [
-          "guideSigma := La:U.Lb:a->U.Lx:a.Ly:a.Lp:x=y.ind_eq x (Lt:a.Ls:x=t.Pu:b x,Pv:b t,(trans b s u=v)->(pair b x u=pair b t v)) (Lu:b x.Lv:b x.Lq:u=v.ap (Lw:b x.pair b x w) q) y p"
+          "guidePairPath := La:U.Lb:a->U.Lx:a.Ly:a.Lu:b x.Lp:x=y.ind_eq x (Ly:a.Lp:x=y,Pv:b y,(trans b p u)=v->pair b x u=pair b y v) (Lv:b x.Lq:u=v.ap (Lv:b x.pair b x v) q) y p"
+        ]
+      },
+      {
+        "title": "先固定底空间路径，再比较两条纤维中的值",
+        "why": "接下来要追踪底空间路径 p 在第一投影下怎样出现。给 guidePairPath 调换 p 和 u 的输入顺序，便能先固定 p，再让两个纤维中的值随路径归纳一起变化。",
+        "commands": [
+          "guideSigma := La:U.Lb:a->U.Lx:a.Ly:a.Lp:x=y.Lu:b x.guidePairPath a b x y u p"
         ]
       },
       {
@@ -3997,10 +4045,24 @@
         ]
       },
       {
-        "title": "比较一对逆数据的两个分量",
-        "why": "若 A、B 都是纯命题，两个数对 (x,y) 与 (x′,y′) 可以先把 x 换成 x′，然后把 y 换成 y′。对两个数对都做消去，分量会显式出现。",
+        "title": "依赖对相等的充分条件",
+        "why": "依赖对 (x,u) 与 (y,v) 的第二分量可能属于不同类型。p:x=y 提供把 u 从 b x 搬到 b y 的路线。",
         "commands": [
-          "guideProdProp := La:U.Lb:U.Lh:isProp a.Lk:isProp b.ind_Prod (Lx:a.b) (Lw:a X b.Pq:a X b,w=q) (Lx:a.Ly:b.ind_Prod (Lx:a.b) (Lq:a X b.(x,y)=q) (Lu:a.Lv:b.(ap (Lt:a.(t,y)) (h x u))*(ap (Lt:b.(u,t)) (k y v))))",
+          "guidePairEq := (La:U.Lb:a->U.ind_Prod b (Lm:(Sx:a,b x),Pn:(Sx:a,b x),Pp:pr0 m=pr0 n,trans b p (prd1 m)=prd1 n->m=n) (Lx:a.Lu:b x.ind_Prod b (Ln:(Sx:a,b x),Pp:x=pr0 n,trans b p u=prd1 n->pair b x u=n) (Ly:a.Lv:b y.Lp:x=y.guidePairPath a b x y u p v)))"
+        ]
+      },
+      {
+        "title": "何时两份依赖数据一定相等",
+        "why": "假设底类型和每条纤维都是纯命题。给定两对 u 和 v，用 h 比较第一分量，把 u 的第二分量沿这条路径传到 v 所在的纤维，再用 k 比较。将这两条路径交给 guidePairEq。",
+        "commands": [
+          "sigProp := La:U.Lb:a->U.Lh:isProp a.Lk:Px:a,isProp (b x).Lu:Sx:a,b x.Lv:Sx:a,b x.guidePairEq a b u v (h (pr0 u) (pr0 v)) (k (pr0 v) (trans b (h (pr0 u) (pr0 v)) (prd1 u)) (prd1 v))"
+        ]
+      },
+      {
+        "title": "比较一对逆数据的两个分量",
+        "why": "取底类型为 A，让每条纤维都是 B。若 A、B 都是纯命题，sigProp 就给出 A 与 B 的积也是纯命题。",
+        "commands": [
+          "guideProdProp := La:U.Lb:U.Lh:isProp a.Lk:isProp b.sigProp a (Lx:a.b) h (Lx:a.k)",
           "guideBiId := La:U.(Lh:isProp(Sg:a->a,guideEndoLaw a g).guideProdProp (Sg:a->a,guideEndoLaw a g) (Sg:a->a,guideEndoLaw a g) h h) (Lu:(Sg:a->a,guideEndoLaw a g).Lv:(Sg:a->a,guideEndoLaw a g).(inveq (guideIdContract a u))*(guideIdContract a v))",
           "guideBiProp := La:U.Lb:U.Lf:a->b.Lu:guideInvData a b f.Lv:guideInvData a b f.guideEquivInd a (Lt:U.Le:a~=t.isProp (guideInvData a t (pr0 e))) (guideBiId a) b (pair (guideInvData a b) f u) u v"
         ]
@@ -4122,16 +4184,9 @@
       },
       {
         "title": "让截断中的点接受一次反驳",
-        "why": "给 h:a→False，guideFromTrunc 把它延伸到 [[a]]→False。再把 z 交给这个函数就得到了矛盾。这里没有用到排中律。",
+        "why": "先取 z 属于 [[a]]，要证明 ¬¬a，便可以再假定 h 把 a 送到 False。用 guideFromTrunc 把 h 延伸到 [[a]]，再代入 z 就得到了矛盾。这里没有用到排中律。",
         "commands": [
           "guideTruncDouble := La:U.Lz:[[a]].Lh:not a.guideFromTrunc a False guideEmptyProp h z"
-        ]
-      },
-      {
-        "title": "核对双重否定的参数顺序",
-        "why": "先给 z:[[a]]，再给 h:not a，结果才是 False。",
-        "commands": [
-          "guideTruncDouble : (Pa:U,[[a]]->not (not a))"
         ]
       }
     ],
@@ -4712,17 +4767,10 @@
     "sections": [
       {
         "title": "从区间内一点回到 0I",
-        "why": "0I 分支取 refl，1I 分支走 segI 的逆。要比较两支，把起点沿 segI 传输时，路径前面会接一段逆路；这个公式由路径归纳得到。",
+        "why": "要从任意 i 回到 0I。起点为 0I 时取自反，起点为 1I 时走 segI 的逆。要比较两支，注意起点沿 segI 传输时，路径前面会接一段逆路。这个公式由路径归纳得到。",
         "commands": [
           "guideMoveStart := La:U.Lx:a.Ly:a.Lp:x=y.ind_eq x (Lt:a.Lr:x=t,trans (Lk:a.k=x) r (refl x)=inveq r) rfl y p",
           "guideBack := ind_I (Li:I.i=0I) rfl (inveq segI) (guideMoveStart I 0I 1I segI)"
-        ]
-      },
-      {
-        "title": "写出区间两端的返回路径",
-        "why": "0I 分支取 refl，1I 分支走 segI 的逆。要比较两支，把起点沿 segI 传输时，路径前面会接一段逆路；这个公式由路径归纳得到。",
-        "commands": [
-          "(guideBack) : (Px:I, x = 0I)"
         ]
       }
     ],
@@ -5417,25 +5465,39 @@
         ]
       },
       {
-        "title": "第二分量要先移到同一纤维",
-        "why": "给定 p:x=y，第一份第二分量 u 属于 b x。先沿 p 把它运到 b y，才有与 v 的等式 q。对 p 归纳后，第一分量固定为 x，只需对 q 作用函数 pair b x。",
+        "title": "guidePairPath",
+        "why": "先对第一分量的路径 p 归纳，再在相同的纤维里沿第二分量的等式移动，得到依赖对的路径。",
         "commands": [
-          "guideSigma := La:U.Lb:a->U.Lx:a.Ly:a.Lp:x=y.ind_eq x (Lt:a.Ls:x=t.Pu:b x,Pv:b t,(trans b s u=v)->(pair b x u=pair b t v)) (Lu:b x.Lv:b x.Lq:u=v.ap (Lw:b x.pair b x w) q) y p"
+          "guidePairPath := La:U.Lb:a->U.Lx:a.Ly:a.Lu:b x.Lp:x=y.ind_eq x (Ly:a.Lp:x=y,Pv:b y,(trans b p u)=v->pair b x u=pair b y v) (Lv:b x.Lq:u=v.ap (Lv:b x.pair b x v) q) y p"
+        ]
+      },
+      {
+        "title": "依赖对相等的充分条件",
+        "why": "依赖对 (x,u) 与 (y,v) 的第二分量可能属于不同类型。p:x=y 提供把 u 从 b x 搬到 b y 的路线。",
+        "commands": [
+          "guidePairEq := (La:U.Lb:a->U.ind_Prod b (Lm:(Sx:a,b x),Pn:(Sx:a,b x),Pp:pr0 m=pr0 n,trans b p (prd1 m)=prd1 n->m=n) (Lx:a.Lu:b x.ind_Prod b (Ln:(Sx:a,b x),Pp:x=pr0 n,trans b p u=prd1 n->pair b x u=n) (Ly:a.Lv:b y.Lp:x=y.guidePairPath a b x y u p v)))"
+        ]
+      },
+      {
+        "title": "何时两份依赖数据一定相等",
+        "why": "假设底类型和每条纤维都是纯命题。给定两对 u 和 v，用 h 比较第一分量，把 u 的第二分量沿这条路径传到 v 所在的纤维，再用 k 比较。将这两条路径交给 guidePairEq。",
+        "commands": [
+          "sigProp := La:U.Lb:a->U.Lh:isProp a.Lk:Px:a,isProp (b x).Lu:Sx:a,b x.Lv:Sx:a,b x.guidePairEq a b u v (h (pr0 u) (pr0 v)) (k (pr0 v) (trans b (h (pr0 u) (pr0 v)) (prd1 u)) (prd1 v))"
         ]
       },
       {
         "title": "先比较函数，再比较附带的证据",
-        "why": "任意两个 True 到 True 的函数 f 和 g 逐点相等。用 guideSigma 沿这条函数路径移动附带的证据。只要移动到 g 后的证据类型是纯命题，两个数对就相等。",
+        "why": "任意两个从 True 到 True 的函数都逐点相等。令 sigProp 的底类型是这个函数类型，纤维是随函数而变的证据类型。接下来只需证明每个函数的证据都是纯命题。",
         "commands": [
           "unitArrows := Lf:True->True.Lg:True->True.fnext (Lx:True.guideUnitPaths (f x) (g x))",
-          "unitPairs := Lb:(True->True)->U.Lk:Pf:True->True,isProp (b f).ind_Prod b (Lw:Sf:True->True,b f.Pz:Sf:True->True,b f,w=z) (Lf:True->True.Lu:b f.ind_Prod b (Lz:Sf:True->True,b f.pair b f u=z) (Lg:True->True.Lv:b g.guideSigma (True->True) b f g (unitArrows f g) u v (k g (trans b (unitArrows f g) u) v)))"
+          "unitPairs := Lb:(True->True)->U.sigProp (True->True) b unitArrows"
         ]
       },
       {
         "title": "把左右两份逆数据放在一起",
-        "why": "左逆要求 x=g(f x)，右逆要求 x=f(g x)。对两边分别用 unitPairs 和 unitLaw。比较整对数据时，先改左分量，再改右分量。",
+        "why": "左逆要求 x=g(f x)，右逆要求 x=f(g x)。分别用 unitLaw 和 unitPairs 比较两份左逆、两份右逆。普通积也可看成纤维不变的依赖和，所以再用一次 sigProp 就能比较整份数据。",
         "commands": [
-          "guideProdProp := La:U.Lb:U.Lh:isProp a.Lk:isProp b.ind_Prod (Lx:a.b) (Lw:a X b.Pq:a X b,w=q) (Lx:a.Ly:b.ind_Prod (Lx:a.b) (Lq:a X b.(x,y)=q) (Lu:a.Lv:b.(ap (Lt:a.(t,y)) (h x u))*(ap (Lt:b.(u,t)) (k y v))))",
+          "guideProdProp := La:U.Lb:U.Lh:isProp a.Lk:isProp b.sigProp a (Lx:a.b) h (Lx:a.k)",
           "unitLeft := Lf:True->True.Lg:True->True.Px:True,x=g(f x)",
           "unitRight := Lf:True->True.Lg:True->True.Px:True,x=f(g x)",
           "unitData := Lf:True->True.(Sg:True->True,unitLeft f g) X (Sg:True->True,unitRight f g)",
@@ -5581,10 +5643,9 @@
       },
       {
         "title": "把任意两条自然数路径送进同一格作比较",
-        "why": "将 p、q 交给 guideNatEncQ1446。用 guideCodePropQ1446 比较两个编码，对这条等式作用 guideNatDecQ1442，最后在两端分别接上 guideNatRoundQ1446 的逆和正向路径。",
+        "why": "将 p、q 交给 guideNatEncQ1446。用 guideCodePropQ1446 比较两个编码，对这条等式作用 guideNatDecQ1442，最后在两端分别接上 guideNatRoundQ1446 的逆和正向路径。这样任意两条从 x 到 y 的路径都相等，正是 isSet nat。",
         "commands": [
-          "guideNatSet := Lx:nat.Ly:nat.Lp:x=y.Lq:x=y.(inveq (guideNatRoundQ1446 x y p))*(ap (guideNatDecQ1442 x y) (guideCodePropQ1446 x y (guideNatEncQ1446 x y p) (guideNatEncQ1446 x y q)))*(guideNatRoundQ1446 x y q)",
-          "(guideNatSet) : (isSet(nat))"
+          "guideNatSet := Lx:nat.Ly:nat.Lp:x=y.Lq:x=y.(inveq (guideNatRoundQ1446 x y p))*(ap (guideNatDecQ1442 x y) (guideCodePropQ1446 x y (guideNatEncQ1446 x y p) (guideNatEncQ1446 x y q)))*(guideNatRoundQ1446 x y q)"
         ]
       }
     ],
@@ -5700,19 +5761,12 @@
       },
       {
         "title": "从左上邻格读回前驱相等",
-        "why": "natDecodeCell x y 是这一格的任务，把 code_nat x y 的元素还原为 x=y。natDecodeZero 先填首行，(0,0) 返回自反，其他格从 False 消去。natDecodeNext 接收上一行 d，两个后继的格子用 d y n 读出前驱相等，再用 ap succ 得到所求的路径。最后把首行和递推交给 ind_nat。",
+        "why": "natDecodeCell x y 是这一格的任务，把 code_nat x y 的元素还原为 x=y。natDecodeZero 先填首行，(0,0) 返回自反，其他格从 False 消去。natDecodeNext 接收上一行 d，两个后继的格子用 d y n 读出前驱相等，再用 ap succ 得到所求的路径。最后把首行和递推交给 ind_nat。这样得到的 guideNatDecQ1442 x y 从比较格 code_nat x y 读出路径 x=y。",
         "commands": [
           "natDecodeCell := Lx:nat.Ly:nat.code_nat x y->x=y",
           "natDecodeZero := ind_nat (natDecodeCell 0) (Lh:True.rfl) (Lk:nat.Lr:natDecodeCell 0 k.Lz:False.ind_False (Lw:False.0=succ k) z)",
           "natDecodeNext := Lx:nat.Ld:Py:nat,natDecodeCell x y.ind_nat (natDecodeCell (succ x)) (Lz:False.ind_False (Lw:False.(succ x)=0) z) (Ly:nat.Lh:natDecodeCell (succ x) y.Ln:code_nat x y.ap succ (d y n))",
           "guideNatDecQ1442 := ind_nat (Lx:nat.Py:nat,natDecodeCell x y) natDecodeZero natDecodeNext"
-        ]
-      },
-      {
-        "title": "检查解码函数的输入方向",
-        "why": "先给 x 和 y，再给这一格的一个元素。所得路径从 x 走到 y。",
-        "commands": [
-          "(guideNatDecQ1442) : (Px:nat,Py:nat,code_nat x y-> x = y)"
         ]
       }
     ],
@@ -5748,19 +5802,12 @@
       },
       {
         "title": "逐格判断比较类型是 True 还是 False",
-        "why": "natCaseCell 要求每格交出一个分支及其类型等式。natCaseZero 在 (0,0) 选左支，其余格选右支。natCaseNext 每行先选右支，随后用 d y 照抄左上邻格。两个后继的比较会化简成前驱的比较，所以连等式证明也可以照用。",
+        "why": "natCaseCell 要求每格交出一个分支及其类型等式。natCaseZero 在 (0,0) 选左支，其余格选右支。natCaseNext 每行先选右支，随后用 d y 照抄左上邻格。两个后继的比较会化简成前驱的比较，所以连等式证明也可以照用。例如输入 2 和 3，结果落在右支，其中的路径证明 code_nat 2 3 等于 False。",
         "commands": [
           "natCaseCell := Lx:nat.Ly:nat.(code_nat x y=True)+(code_nat x y=False)",
           "natCaseZero := ind_nat (natCaseCell 0) (inl rfl) (Lk:nat.Lh:natCaseCell 0 k.inr rfl)",
           "natCaseNext := Lx:nat.Ld:Py:nat,natCaseCell x y.ind_nat (natCaseCell (succ x)) (inr rfl) (Ly:nat.Lh:natCaseCell (succ x) y.d y)",
           "guideNatCasesQ1444 := ind_nat (Lx:nat.Py:nat,natCaseCell x y) natCaseZero natCaseNext"
-        ]
-      },
-      {
-        "title": "把分支和等式一起交出来",
-        "why": "例如输入 2 和 3，结果落在右支，其中的路径证明 code_nat 2 3 等于 False。",
-        "commands": [
-          "(guideNatCasesQ1444) : (Px:nat,Py:nat,code_nat x y = True +code_nat x y = False)"
         ]
       }
     ],
@@ -6035,20 +6082,6 @@
         ]
       },
       {
-        "title": "用投影还原数对",
-        "why": "guideEta 把 w 连到由两个投影重建的数对。对 w 使用 ind_Prod 后，两个投影按定义算出原来的分量，在这个分支填自反即可。",
-        "commands": [
-          "guideEta := La:U.Lb:a->U.ind_Prod b (Lw:(Sx:a,b x).w=pair b (pr0 w) (prd1 w)) (Lx:a.Lu:b x.rfl)"
-        ]
-      },
-      {
-        "title": "第二分量要先移到同一纤维",
-        "why": "给定 p:x=y，第一份第二分量 u 属于 b x。先沿 p 把它运到 b y，才有与 v 的等式 q。对 p 归纳后，第一分量固定为 x，只需对 q 作用函数 pair b x。",
-        "commands": [
-          "guideSigma := La:U.Lb:a->U.Lx:a.Ly:a.Lp:x=y.ind_eq x (Lt:a.Ls:x=t.Pu:b x,Pv:b t,(trans b s u=v)->(pair b x u=pair b t v)) (Lu:b x.Lv:b x.Lq:u=v.ap (Lw:b x.pair b x w) q) y p"
-        ]
-      },
-      {
         "title": "以恒等等价为起点对等价作归纳",
         "why": "要对任意 e:A≃B 证明 C(B,e)，用 ua e 取出 A=B 的路径，对这条路径归纳。从恒等等价的答案得到 C(B,id2eqv(ua e))，再沿 id2eqv_ua e 把答案搬到 C(B,e)。",
         "commands": [
@@ -6073,10 +6106,31 @@
         ]
       },
       {
+        "title": "guidePairPath",
+        "why": "先对第一分量的路径 p 归纳，再在相同的纤维里沿第二分量的等式移动，得到依赖对的路径。",
+        "commands": [
+          "guidePairPath := La:U.Lb:a->U.Lx:a.Ly:a.Lu:b x.Lp:x=y.ind_eq x (Ly:a.Lp:x=y,Pv:b y,(trans b p u)=v->pair b x u=pair b y v) (Lv:b x.Lq:u=v.ap (Lv:b x.pair b x v) q) y p"
+        ]
+      },
+      {
+        "title": "依赖对相等的充分条件",
+        "why": "依赖对 (x,u) 与 (y,v) 的第二分量可能属于不同类型。p:x=y 提供把 u 从 b x 搬到 b y 的路线。",
+        "commands": [
+          "guidePairEq := (La:U.Lb:a->U.ind_Prod b (Lm:(Sx:a,b x),Pn:(Sx:a,b x),Pp:pr0 m=pr0 n,trans b p (prd1 m)=prd1 n->m=n) (Lx:a.Lu:b x.ind_Prod b (Ln:(Sx:a,b x),Pp:x=pr0 n,trans b p u=prd1 n->pair b x u=n) (Ly:a.Lv:b y.Lp:x=y.guidePairPath a b x y u p v)))"
+        ]
+      },
+      {
+        "title": "何时两份依赖数据一定相等",
+        "why": "假设底类型和每条纤维都是纯命题。给定两对 u 和 v，用 h 比较第一分量，把 u 的第二分量沿这条路径传到 v 所在的纤维，再用 k 比较。将这两条路径交给 guidePairEq。",
+        "commands": [
+          "sigProp := La:U.Lb:a->U.Lh:isProp a.Lk:Px:a,isProp (b x).Lu:Sx:a,b x.Lv:Sx:a,b x.guidePairEq a b u v (h (pr0 u) (pr0 v)) (k (pr0 v) (trans b (h (pr0 u) (pr0 v)) (prd1 u)) (prd1 v))"
+        ]
+      },
+      {
         "title": "先比较恒等函数的两份逆数据",
         "why": "每个分量都能经刚才的中心连到另一个分量。guideProdProp 把两个分量的命题性合成整对的命题性。",
         "commands": [
-          "guideProdProp := La:U.Lb:U.Lh:isProp a.Lk:isProp b.ind_Prod (Lx:a.b) (Lw:a X b.Pq:a X b,w=q) (Lx:a.Ly:b.ind_Prod (Lx:a.b) (Lq:a X b.(x,y)=q) (Lu:a.Lv:b.(ap (Lt:a.(t,y)) (h x u))*(ap (Lt:b.(u,t)) (k y v))))",
+          "guideProdProp := La:U.Lb:U.Lh:isProp a.Lk:isProp b.sigProp a (Lx:a.b) h (Lx:a.k)",
           "guideBiId := La:U.(Lh:isProp(Sg:a->a,guideEndoLaw a g).guideProdProp (Sg:a->a,guideEndoLaw a g) (Sg:a->a,guideEndoLaw a g) h h) (Lu:(Sg:a->a,guideEndoLaw a g).Lv:(Sg:a->a,guideEndoLaw a g).(inveq (guideIdContract a u))*(guideIdContract a v))"
         ]
       },
@@ -6089,10 +6143,10 @@
       },
       {
         "title": "正向函数相等，逆数据怎样比较",
-        "why": "沿 p 把 e 的逆数据传到 pr0 d 上。此时两份逆数据才属于同一类型，invDataAlong 用 guideBiProp 证明它们相等。把这份比较和 p 交给 guideSigma，得到两个显式数对之间的路径。两端用 guideEta 换回 e 与 d。",
+        "why": "沿 p 把 e 的逆数据传到 pr0 d 上。此时两份逆数据才属于同一类型，invDataAlong 用 guideBiProp 证明它们相等。将 p 和这条等式交给 guidePairEq，直接得到 e 与 d 之间的路径。",
         "commands": [
           "invDataAlong := La:U.Lb:U.Le:a~=b.Ld:a~=b.Lp:(pr0 e)=(pr0 d).guideBiProp a b (pr0 d) (trans (guideInvData a b) p (prd1 e)) (prd1 d)",
-          "guideEqFromFun := La:U.Lb:U.Le:a~=b.Ld:a~=b.Lp:(pr0 e)=(pr0 d).(guideEta (a->b) (guideInvData a b) e)*(guideSigma (a->b) (guideInvData a b) (pr0 e) (pr0 d) p (prd1 e) (prd1 d) (invDataAlong a b e d p))*(inveq (guideEta (a->b) (guideInvData a b) d))"
+          "guideEqFromFun := La:U.Lb:U.Le:a~=b.Ld:a~=b.Lp:(pr0 e)=(pr0 d).guidePairEq (a->b) (guideInvData a b) e d p (invDataAlong a b e d p)"
         ]
       },
       {
@@ -6814,16 +6868,9 @@
       },
       {
         "title": "把所有输入送到同一个值",
-        "why": "g x 属于 True，guideUnit 给出 g x=true。将它交给 ap f 就得到 f(g x)=f true，右端与 x 无关。",
+        "why": "给定 f、g 和任意布尔值 x，g x 属于 True，guideUnit 给出 g x=true。将它交给 ap f 就得到 f(g x)=f true，右端与 x 无关。保留 guideSameValue f g，下一题要给所有 x 选同一边。",
         "commands": [
           "guideSameValue := Lf:True->Bool.Lg:Bool->True.Lx:Bool.ap f (guideUnit (g x))"
-        ]
-      },
-      {
-        "title": "把这个结论留给下一题",
-        "why": "guideSameValue 依次接收 f、g 和一个布尔值 x，返回它的复合像通往 f true 的路径。",
-        "commands": [
-          "guideSameValue : (Pf:True->Bool,Pg:Bool->True,Px:Bool,f(g x) = f true)"
         ]
       }
     ],
@@ -6860,19 +6907,11 @@
         ]
       },
       {
-        "title": "将共同值与一个指定的布尔值比较",
-        "why": "若已知 p:f true=b，每个 x 都能沿 guideSameValue 接上 p。把 b 保留为参数就能同时处理两个分支。",
-        "commands": [
-          "allAt := Lf:True->Bool.Lg:Bool->True.Lb:Bool.Lp:f true=b.Lx:Bool.(guideSameValue f g x)*p",
-          "guideBoolCases := ind_Bool (Lb:Bool.(b=0b)+(b=1b)) (inl rfl) (inr rfl)"
-        ]
-      },
-      {
-        "title": "先选一个分支，再给出全体输入的证明",
-        "why": "对 f true 分类。分支由这个固定值决定，随后给出的函数必须对每个 x 都成立。",
+        "title": "按共同的输出选择一边",
+        "why": "先把共同值留作参数 b，假定每个 f(g x) 都等于 b。若 b 是 0b，就把这整份证明放进左边，若是 1b 就放进右边。最后取 b 为 f true，前题的 guideSameValue f g 恰好补上这个假定。",
         "commands": [
           "constantChoice := Lf:True->Bool.Lg:Bool->True.(Px:Bool,f(g x)=0b)+(Px:Bool,f(g x)=1b)",
-          "(Lf:True->Bool.Lg:Bool->True.ind_Sum (Lk:(f true=0b)+(f true=1b).constantChoice f g) (Lp:f true=0b.inl (allAt f g 0b p)) (Lp:f true=1b.inr (allAt f g 1b p)) (guideBoolCases (f true))) : (Pf:True->Bool,Pg:Bool->True,(Px:Bool,f(g x)=0b) + (Px:Bool,f(g x)=1b))"
+          "Lf:True->Bool.Lg:Bool->True.ind_Bool (Lb:Bool.(Px:Bool,f(g x)=b)->constantChoice f g) (Lh:Px:Bool,f(g x)=0b.inl h) (Lh:Px:Bool,f(g x)=1b.inr h) (f true) (guideSameValue f g)"
         ]
       }
     ],
@@ -7159,16 +7198,9 @@
       },
       {
         "title": "命题性会推出环的唯一性",
-        "why": "若 h 给出圆周的命题性，guideSet S1 h 就能比较同端点的任意两条路径。取自反环和生成环，便与绕数计算冲突。",
+        "why": "若 h 给出圆周的命题性，guideSet S1 h 就能比较同端点的任意两条路径。在 base 处取自反环和生成环，便与绕数计算冲突。因此 guideNoProp 排除了 isProp S1。",
         "commands": [
           "guideNoProp := Lh:isProp S1.guideDetect (guideSet S1 h base base (refl base) loop)"
-        ]
-      },
-      {
-        "title": "用同一个生成环检测",
-        "why": "isProp S1 会给出两端同为 base 的任意两条路相等。把这两条路选成 refl base 和 loop，整数覆盖就能区别它们。",
-        "commands": [
-          "(guideNoProp) : (not (isProp(S1)))"
         ]
       }
     ],
@@ -7343,16 +7375,9 @@
       },
       {
         "title": "比较两份命题性证明",
-        "why": "h 和 k 作用在 x、y 上都给出从 x 到 y 的路径。只用其中一份 h 就能推出 a 是集合，故两条路径相等。由内向外读，两次 fnext 依次去掉参数 y 和 x。",
+        "why": "h 和 k 作用在 x、y 上都给出从 x 到 y 的路径。只用其中一份 h 就能推出 a 是集合，故两条路径相等。由内向外读，两次 fnext 依次去掉参数 y 和 x。因此任意两份证明 h 和 k 都相等，这正是 isProp (isProp a)。",
         "commands": [
           "guidePropProp := La:U.Lh:isProp a.Lk:isProp a.fnext (Lx:a.fnext (Ly:a.guideSet a h x y (h x y) (k x y)))"
-        ]
-      },
-      {
-        "title": "把证明本身当作要比较的点",
-        "why": "这里 isProp 的输入类型是 isProp a。展开外层的 isProp，得到的正是对任意 h 和 k 给出 h=k。",
-        "commands": [
-          "(guidePropProp) : (Pa:U,isProp(isProp(a)))"
         ]
       }
     ],
@@ -7817,20 +7842,6 @@
     ],
     "sections": [
       {
-        "title": "用投影还原数对",
-        "why": "guideEta 把 w 连到由两个投影重建的数对。对 w 使用 ind_Prod 后，两个投影按定义算出原来的分量，在这个分支填自反即可。",
-        "commands": [
-          "guideEta := La:U.Lb:a->U.ind_Prod b (Lw:(Sx:a,b x).w=pair b (pr0 w) (prd1 w)) (Lx:a.Lu:b x.rfl)"
-        ]
-      },
-      {
-        "title": "第二分量要先移到同一纤维",
-        "why": "给定 p:x=y，第一份第二分量 u 属于 b x。先沿 p 把它运到 b y，才有与 v 的等式 q。对 p 归纳后，第一分量固定为 x，只需对 q 作用函数 pair b x。",
-        "commands": [
-          "guideSigma := La:U.Lb:a->U.Lx:a.Ly:a.Lp:x=y.ind_eq x (Lt:a.Ls:x=t.Pu:b x,Pv:b t,(trans b s u=v)->(pair b x u=pair b t v)) (Lu:b x.Lv:b x.Lq:u=v.ap (Lw:b x.pair b x w) q) y p"
-        ]
-      },
-      {
         "title": "从 h 选一条在对角线上能抵消的路径",
         "why": "直接选 h x y 会在 y=x 时留下 h x x，尚不知道它等于自反路径。在前面接上 h x x 的逆，新的标准路径在 y=x 时就有左逆律可用。对 p 作路径归纳，便能把 p 连到这条标准路径。",
         "commands": [
@@ -7852,13 +7863,6 @@
         ]
       },
       {
-        "title": "按分量构造任意两对之间的路径",
-        "why": "guideSigma 接收已经拆开的数对。对整对 u 和 v，先用 guideEta 拆开 u，中间比较各分量，最后反向使用 guideEta 还原 v。参数 q 的起点是传输过的第二分量。",
-        "commands": [
-          "pairByParts := La:U.Lb:a->U.Lu:(Sx:a,b x).Lv:(Sx:a,b x).Lp:pr0 u=pr0 v.Lq:trans b p (prd1 u)=prd1 v.(guideEta a b u)*(guideSigma a b (pr0 u) (pr0 v) p (prd1 u) (prd1 v) q)*(inveq (guideEta a b v))"
-        ]
-      },
-      {
         "title": "比较两个中心给出的路径族",
         "why": "沿 p 把第一份收缩移到第二个中心。现在两个函数在 z 处都给出从 pr0 d 到 z 的路径。可缩推出命题性，guideSet 又给出这些路径的唯一性。最后通过 fnext 比较两族路径。",
         "commands": [
@@ -7866,17 +7870,24 @@
         ]
       },
       {
-        "title": "用第一份收缩连到第二个中心",
-        "why": "把 p 取成 prd1 c (pr0 d)。pairByParts 的最后一个参数要比较传输后的路径族，填入 guideCtrPaths 在同一条 p 上的结果。",
+        "title": "guidePairPath",
+        "why": "先对第一分量的路径 p 归纳，再在相同的纤维里沿第二分量的等式移动，得到依赖对的路径。",
         "commands": [
-          "guideCtrProof := La:U.Lc:isContr a.Ld:isContr a.pairByParts a (Lx:a.Py:a,x=y) c d (prd1 c (pr0 d)) (guideCtrPaths a c d (prd1 c (pr0 d)))"
+          "guidePairPath := La:U.Lb:a->U.Lx:a.Ly:a.Lu:b x.Lp:x=y.ind_eq x (Ly:a.Lp:x=y,Pv:b y,(trans b p u)=v->pair b x u=pair b y v) (Lv:b x.Lq:u=v.ap (Lv:b x.pair b x v) q) y p"
         ]
       },
       {
-        "title": "读出收缩数据的命题性",
-        "why": "guideCtrProof 接受同一类型上的任意两份收缩数据，给出它们之间的路径。把这句话写为 isProp (isContr a)。",
+        "title": "依赖对相等的充分条件",
+        "why": "依赖对 (x,u) 与 (y,v) 的第二分量可能属于不同类型。p:x=y 提供把 u 从 b x 搬到 b y 的路线。",
         "commands": [
-          "(guideCtrProof) : (Pa:U,isProp(isContr(a)))"
+          "guidePairEq := (La:U.Lb:a->U.ind_Prod b (Lm:(Sx:a,b x),Pn:(Sx:a,b x),Pp:pr0 m=pr0 n,trans b p (prd1 m)=prd1 n->m=n) (Lx:a.Lu:b x.ind_Prod b (Ln:(Sx:a,b x),Pp:x=pr0 n,trans b p u=prd1 n->pair b x u=n) (Ly:a.Lv:b y.Lp:x=y.guidePairPath a b x y u p v)))"
+        ]
+      },
+      {
+        "title": "用第一份收缩连到第二个中心",
+        "why": "令 p 为 prd1 c (pr0 d)，它从 c 的中心通向 d 的中心。guidePairEq 还要求比较沿 p 传输后的路径族，正好填入 guideCtrPaths 在同一条 p 上的结果。于是任意两份收缩数据 c 和 d 相等，得到 isProp (isContr a)。",
+        "commands": [
+          "guideCtrProof := La:U.Lc:isContr a.Ld:isContr a.guidePairEq a (Lx:a.Py:a,x=y) c d (prd1 c (pr0 d)) (guideCtrPaths a c d (prd1 c (pr0 d)))"
         ]
       }
     ],
@@ -8069,20 +8080,6 @@
     ],
     "sections": [
       {
-        "title": "用投影还原数对",
-        "why": "guideEta 把 w 连到由两个投影重建的数对。对 w 使用 ind_Prod 后，两个投影按定义算出原来的分量，在这个分支填自反即可。",
-        "commands": [
-          "guideEta := La:U.Lb:a->U.ind_Prod b (Lw:(Sx:a,b x).w=pair b (pr0 w) (prd1 w)) (Lx:a.Lu:b x.rfl)"
-        ]
-      },
-      {
-        "title": "第二分量要先移到同一纤维",
-        "why": "给定 p:x=y，第一份第二分量 u 属于 b x。先沿 p 把它运到 b y，才有与 v 的等式 q。对 p 归纳后，第一分量固定为 x，只需对 q 作用函数 pair b x。",
-        "commands": [
-          "guideSigma := La:U.Lb:a->U.Lx:a.Ly:a.Lp:x=y.ind_eq x (Lt:a.Ls:x=t.Pu:b x,Pv:b t,(trans b s u=v)->(pair b x u=pair b t v)) (Lu:b x.Lv:b x.Lq:u=v.ap (Lw:b x.pair b x w) q) y p"
-        ]
-      },
-      {
         "title": "从 h 选一条在对角线上能抵消的路径",
         "why": "直接选 h x y 会在 y=x 时留下 h x x，尚不知道它等于自反路径。在前面接上 h x x 的逆，新的标准路径在 y=x 时就有左逆律可用。对 p 作路径归纳，便能把 p 连到这条标准路径。",
         "commands": [
@@ -8104,13 +8101,6 @@
         ]
       },
       {
-        "title": "按分量构造任意两对之间的路径",
-        "why": "guideSigma 接收已经拆开的数对。对整对 u 和 v，先用 guideEta 拆开 u，中间比较各分量，最后反向使用 guideEta 还原 v。参数 q 的起点是传输过的第二分量。",
-        "commands": [
-          "pairByParts := La:U.Lb:a->U.Lu:(Sx:a,b x).Lv:(Sx:a,b x).Lp:pr0 u=pr0 v.Lq:trans b p (prd1 u)=prd1 v.(guideEta a b u)*(guideSigma a b (pr0 u) (pr0 v) p (prd1 u) (prd1 v) q)*(inveq (guideEta a b v))"
-        ]
-      },
-      {
         "title": "比较两个中心给出的路径族",
         "why": "沿 p 把第一份收缩移到第二个中心。现在两个函数在 z 处都给出从 pr0 d 到 z 的路径。可缩推出命题性，guideSet 又给出这些路径的唯一性。最后通过 fnext 比较两族路径。",
         "commands": [
@@ -8118,10 +8108,24 @@
         ]
       },
       {
-        "title": "用第一份收缩连到第二个中心",
-        "why": "把 p 取成 prd1 c (pr0 d)。pairByParts 的最后一个参数要比较传输后的路径族，填入 guideCtrPaths 在同一条 p 上的结果。",
+        "title": "guidePairPath",
+        "why": "先对第一分量的路径 p 归纳，再在相同的纤维里沿第二分量的等式移动，得到依赖对的路径。",
         "commands": [
-          "guideCtrProof := La:U.Lc:isContr a.Ld:isContr a.pairByParts a (Lx:a.Py:a,x=y) c d (prd1 c (pr0 d)) (guideCtrPaths a c d (prd1 c (pr0 d)))"
+          "guidePairPath := La:U.Lb:a->U.Lx:a.Ly:a.Lu:b x.Lp:x=y.ind_eq x (Ly:a.Lp:x=y,Pv:b y,(trans b p u)=v->pair b x u=pair b y v) (Lv:b x.Lq:u=v.ap (Lv:b x.pair b x v) q) y p"
+        ]
+      },
+      {
+        "title": "依赖对相等的充分条件",
+        "why": "依赖对 (x,u) 与 (y,v) 的第二分量可能属于不同类型。p:x=y 提供把 u 从 b x 搬到 b y 的路线。",
+        "commands": [
+          "guidePairEq := (La:U.Lb:a->U.ind_Prod b (Lm:(Sx:a,b x),Pn:(Sx:a,b x),Pp:pr0 m=pr0 n,trans b p (prd1 m)=prd1 n->m=n) (Lx:a.Lu:b x.ind_Prod b (Ln:(Sx:a,b x),Pp:x=pr0 n,trans b p u=prd1 n->pair b x u=n) (Ly:a.Lv:b y.Lp:x=y.guidePairPath a b x y u p v)))"
+        ]
+      },
+      {
+        "title": "用第一份收缩连到第二个中心",
+        "why": "令 p 为 prd1 c (pr0 d)，它从 c 的中心通向 d 的中心。guidePairEq 还要求比较沿 p 传输后的路径族，正好填入 guideCtrPaths 在同一条 p 上的结果。",
+        "commands": [
+          "guideCtrProof := La:U.Lc:isContr a.Ld:isContr a.guidePairEq a (Lx:a.Py:a,x=y) c d (prd1 c (pr0 d)) (guideCtrPaths a c d (prd1 c (pr0 d)))"
         ]
       },
       {
@@ -8450,10 +8454,31 @@
         ]
       },
       {
-        "title": "两个纯命题的积仍是纯命题",
-        "why": "若 A、B 都是纯命题，两个数对 (x,y) 与 (x′,y′) 可以先把 x 换成 x′，然后把 y 换成 y′。对两个数对都做消去，分量会显式出现。",
+        "title": "guidePairPath",
+        "why": "先对第一分量的路径 p 归纳，再在相同的纤维里沿第二分量的等式移动，得到依赖对的路径。",
         "commands": [
-          "guideProdProp := La:U.Lb:U.Lh:isProp a.Lk:isProp b.ind_Prod (Lx:a.b) (Lw:a X b.Pq:a X b,w=q) (Lx:a.Ly:b.ind_Prod (Lx:a.b) (Lq:a X b.(x,y)=q) (Lu:a.Lv:b.(ap (Lt:a.(t,y)) (h x u))*(ap (Lt:b.(u,t)) (k y v))))"
+          "guidePairPath := La:U.Lb:a->U.Lx:a.Ly:a.Lu:b x.Lp:x=y.ind_eq x (Ly:a.Lp:x=y,Pv:b y,(trans b p u)=v->pair b x u=pair b y v) (Lv:b x.Lq:u=v.ap (Lv:b x.pair b x v) q) y p"
+        ]
+      },
+      {
+        "title": "依赖对相等的充分条件",
+        "why": "依赖对 (x,u) 与 (y,v) 的第二分量可能属于不同类型。p:x=y 提供把 u 从 b x 搬到 b y 的路线。",
+        "commands": [
+          "guidePairEq := (La:U.Lb:a->U.ind_Prod b (Lm:(Sx:a,b x),Pn:(Sx:a,b x),Pp:pr0 m=pr0 n,trans b p (prd1 m)=prd1 n->m=n) (Lx:a.Lu:b x.ind_Prod b (Ln:(Sx:a,b x),Pp:x=pr0 n,trans b p u=prd1 n->pair b x u=n) (Ly:a.Lv:b y.Lp:x=y.guidePairPath a b x y u p v)))"
+        ]
+      },
+      {
+        "title": "何时两份依赖数据一定相等",
+        "why": "假设底类型和每条纤维都是纯命题。给定两对 u 和 v，用 h 比较第一分量，把 u 的第二分量沿这条路径传到 v 所在的纤维，再用 k 比较。将这两条路径交给 guidePairEq。",
+        "commands": [
+          "sigProp := La:U.Lb:a->U.Lh:isProp a.Lk:Px:a,isProp (b x).Lu:Sx:a,b x.Lv:Sx:a,b x.guidePairEq a b u v (h (pr0 u) (pr0 v)) (k (pr0 v) (trans b (h (pr0 u) (pr0 v)) (prd1 u)) (prd1 v))"
+        ]
+      },
+      {
+        "title": "两个纯命题的积仍是纯命题",
+        "why": "取底类型为 A，让每条纤维都是 B。若 A、B 都是纯命题，sigProp 就给出 A 与 B 的积也是纯命题。",
+        "commands": [
+          "guideProdProp := La:U.Lb:U.Lh:isProp a.Lk:isProp b.sigProp a (Lx:a.b) h (Lx:a.k)"
         ]
       },
       {
@@ -8603,25 +8628,39 @@
         ]
       },
       {
+        "title": "guidePairPath",
+        "why": "先对第一分量的路径 p 归纳，再在相同的纤维里沿第二分量的等式移动，得到依赖对的路径。",
+        "commands": [
+          "guidePairPath := La:U.Lb:a->U.Lx:a.Ly:a.Lu:b x.Lp:x=y.ind_eq x (Ly:a.Lp:x=y,Pv:b y,(trans b p u)=v->pair b x u=pair b y v) (Lv:b x.Lq:u=v.ap (Lv:b x.pair b x v) q) y p"
+        ]
+      },
+      {
+        "title": "依赖对相等的充分条件",
+        "why": "依赖对 (x,u) 与 (y,v) 的第二分量可能属于不同类型。p:x=y 提供把 u 从 b x 搬到 b y 的路线。",
+        "commands": [
+          "guidePairEq := (La:U.Lb:a->U.ind_Prod b (Lm:(Sx:a,b x),Pn:(Sx:a,b x),Pp:pr0 m=pr0 n,trans b p (prd1 m)=prd1 n->m=n) (Lx:a.Lu:b x.ind_Prod b (Ln:(Sx:a,b x),Pp:x=pr0 n,trans b p u=prd1 n->pair b x u=n) (Ly:a.Lv:b y.Lp:x=y.guidePairPath a b x y u p v)))"
+        ]
+      },
+      {
+        "title": "何时两份依赖数据一定相等",
+        "why": "假设底类型和每条纤维都是纯命题。给定两对 u 和 v，用 h 比较第一分量，把 u 的第二分量沿这条路径传到 v 所在的纤维，再用 k 比较。将这两条路径交给 guidePairEq。",
+        "commands": [
+          "sigProp := La:U.Lb:a->U.Lh:isProp a.Lk:Px:a,isProp (b x).Lu:Sx:a,b x.Lv:Sx:a,b x.guidePairEq a b u v (h (pr0 u) (pr0 v)) (k (pr0 v) (trans b (h (pr0 u) (pr0 v)) (prd1 u)) (prd1 v))"
+        ]
+      },
+      {
         "title": "先比较恒等函数的两份逆数据",
         "why": "每个分量都能经刚才的中心连到另一个分量。guideProdProp 把两个分量的命题性合成整对的命题性。",
         "commands": [
-          "guideProdProp := La:U.Lb:U.Lh:isProp a.Lk:isProp b.ind_Prod (Lx:a.b) (Lw:a X b.Pq:a X b,w=q) (Lx:a.Ly:b.ind_Prod (Lx:a.b) (Lq:a X b.(x,y)=q) (Lu:a.Lv:b.(ap (Lt:a.(t,y)) (h x u))*(ap (Lt:b.(u,t)) (k y v))))",
+          "guideProdProp := La:U.Lb:U.Lh:isProp a.Lk:isProp b.sigProp a (Lx:a.b) h (Lx:a.k)",
           "guideBiId := La:U.(Lh:isProp(Sg:a->a,guideEndoLaw a g).guideProdProp (Sg:a->a,guideEndoLaw a g) (Sg:a->a,guideEndoLaw a g) h h) (Lu:(Sg:a->a,guideEndoLaw a g).Lv:(Sg:a->a,guideEndoLaw a g).(inveq (guideIdContract a u))*(guideIdContract a v))"
         ]
       },
       {
         "title": "从恒等函数推广到给定函数",
-        "why": "给定 f 的一份逆数据 u，就有等价 (f,u)。用 guideEquivInd 将恒等等价处的结论搬到这里，再把 u 和 v 代入，即得两份逆数据相等。",
+        "why": "给定 f 的一份逆数据 u，就有等价 (f,u)。用 guideEquivInd 将恒等等价处的结论搬到这里，再把 u 和 v 代入，即得两份逆数据相等。目标 isProp (guideInvData a b f) 只要求固定 f 后的这种唯一性，毋须给每个 f 找逆。",
         "commands": [
           "guideBiProp := La:U.Lb:U.Lf:a->b.Lu:guideInvData a b f.Lv:guideInvData a b f.guideEquivInd a (Lt:U.Le:a~=t.isProp (guideInvData a t (pr0 e))) (guideBiId a) b (pair (guideInvData a b) f u) u v"
-        ]
-      },
-      {
-        "title": "证明的是固定函数的逆数据可以相互连起来",
-        "why": "如果已有一份逆数据 u，f 和 u 一起给出等价 e。可以对 e 作等价归纳，把 f 化成恒等函数。此时左逆与右逆两组数据分别都可收缩到恒等函数及它的自反同伦，故两份完整数据相等。",
-        "commands": [
-          "(guideBiProp) : (Pa:U,Pb:U,Pf:a->b,isProp((Sg:b->a,Px:a,x=g(f x))X(Sh:b->a,Px:b,x=f(h x))))"
         ]
       }
     ],
@@ -8988,16 +9027,9 @@
       },
       {
         "title": "从最早元素缺失排除 cons 分支",
-        "why": "对 l 分类。空表分支要给 nil=nil，只需自反；非空表的比较结果已知不可能为 none，用题设等式得到 False，便可消去到目标。",
+        "why": "要从 firstList a l = none 推出 l = nil。空表分支只需自反。若 l 由 cons 构造，先看余下的列表。已经找到元素就保留它，否则取刚加的元素。guideFound 排除了两种情况下结果为 none 的可能，结合题设就得到 False。",
         "commands": [
           "guideFirstNil := La:U.ind_List (Ll:List a.firstList a l=none->l=nil) (Lp:(@none @0 a)=none.rfl) (Lx:a.Ll:List a.Lh:(firstList a l)=none->l=nil.Lp:firstList a (cons x l)=none.ind_False (Lz:False.cons x l=nil) (guideFound a x (firstList a l) p))"
-        ]
-      },
-      {
-        "title": "空表是唯一找不到最早元素的列表",
-        "why": "对 l 分类。空表分支要给 nil=nil，只需自反；非空表的比较结果已知不可能为 none，用题设等式得到 False，便可消去到目标。",
-        "commands": [
-          "(guideFirstNil) : (Pa:U,Pl:List a,firstList a l = none -> l = nil)"
         ]
       }
     ],
@@ -10131,16 +10163,9 @@
       },
       {
         "title": "在自反分支用数对的还原等式",
-        "why": "对路径 p 归纳。三次传输都化为恒等，余下的目标是 u 等于由两个投影重建的数对。在 pairEta 里把两个类型分别取成 c x 和 d x。",
+        "why": "要比较沿 p 传输整对的结果和沿 p 分别传输两个分量的结果。对 p 归纳，三次传输都化为恒等。剩下的目标是 u 等于由两个投影重建的数对。在 pairEta 里把两个类型分别取成 c x 和 d x。",
         "commands": [
           "transportPair := La:U.Lc:a->U.Ld:a->U.Lx:a.Ly:a.Lp:x=y.Lu:(c x)X(d x).ind_eq x (Lt:a.Lr:x=t.trans (Lz:a.(c z)X(d z)) r u=(trans c r (pr0 u),trans d r (pr1 u))) (pairEta (c x) (d x) u) y p"
-        ]
-      },
-      {
-        "title": "核对传输的方向",
-        "why": "先传输整对与分别传输两个投影得到同一个结果。两次分量传输都沿原路径 p。",
-        "commands": [
-          "transportPair : (Pa:U,Pc1:a->U,Pc2:a->U,Px:a,Py:a,Pp:x=y,Pu:(c1 x)X(c2 x),trans (Lx:a.(c1 x)X(c2 x)) p u = (trans c1 p (pr0 u), trans c2 p (pr1 u)))"
         ]
       }
     ],
@@ -10272,10 +10297,9 @@
       },
       {
         "title": "对移动函数所沿的路径归纳",
-        "why": "把终点记作 t，跟随它变化的路径记作 r。r 是自反时，carryFunction 中的两次传输都消去，左右都算成原函数。",
+        "why": "把终点记作 t，跟随它变化的路径记作 r。r 是自反时，carryFunction 中的两次传输都消去，左右都算成原函数。因此 transportFunction 给出整条计算律，输入先沿 p 的逆传回去，输出再沿 p 送过来。",
         "commands": [
-          "transportFunction := La:U.Lc:a->U.Ld:a->U.Lx:a.Ly:a.Lp:x=y.Lf:(c x)->(d x).ind_eq x (Lt:a.Lr:x=t.trans (Lz:a.(c z)->(d z)) r f=carryFunction a c d x t r f) rfl y p",
-          "transportFunction : (Pa:U,Pb:a->U,Pc:a->U,Pm:a,Pn:a,Pp:m=n,Pf:(b m)->(c m),(trans (Lx:a.(b x)->(c x)) p f) =Lu:b n.trans (Lx:a.c x) p (f (trans (Lx:a.b x) (inveq p) u)))"
+          "transportFunction := La:U.Lc:a->U.Ld:a->U.Lx:a.Ly:a.Lp:x=y.Lf:(c x)->(d x).ind_eq x (Lt:a.Lr:x=t.trans (Lz:a.(c z)->(d z)) r f=carryFunction a c d x t r f) rfl y p"
         ]
       }
     ],
@@ -10520,17 +10544,10 @@
       },
       {
         "title": "把指数中的加法变成乘法",
-        "why": "固定底数 n 和左加数 x。零处右边化为 0 加 n 的 x 次幂，所以倒用左加零。递推时先在归纳等式两端右乘 n，再倒用乘法结合律。",
+        "why": "依次给出底数 n、左加数 x 和右加数 y，pow_add n x y 就把指数 x+y 拆成两项。对 y 归纳，零处右边化为 0 加 n 的 x 次幂，所以倒用左零律。递推时先在归纳等式两端右乘 n，再倒用乘法结合律。",
         "commands": [
           "powerSum := Ln:nat.Lx:nat.Ly:nat.pow n (add x y)=mul (pow n x) (pow n y)",
           "pow_add := Ln:nat.Lx:nat.ind_nat (powerSum n x) (inveq (guideZeroAdd (pow n x))) (Ly:nat.Lh:powerSum n x y.(ap (timesRight n) h)*(inveq (mul_ass (pow n x) (pow n y) n)))"
-        ]
-      },
-      {
-        "title": "核对三个参数",
-        "why": "依次给底数 n、左加数 x 和右加数 y，pow_add 就能把 n 的 x+y 次幂拆成两个幂的积。",
-        "commands": [
-          "(pow_add) : (Pn:nat,Px:nat,Py:nat,pow n (add x y) = mul (pow n x) (pow n y))"
         ]
       }
     ],
@@ -10612,17 +10629,10 @@
       },
       {
         "title": "把指数中的乘法变成连续取幂",
-        "why": "mul x (succ y) 按定义化成 mul x y 加 x。用 pow_add 拆开这个和，再在第一个因子处代入归纳假设。现在固定的右因子是 pow n x。",
+        "why": "对 y 归纳。mul x (succ y) 按定义化成 mul x y 加 x，用 pow_add 拆开这个和，再在第一个因子处代入归纳假设。新添的右因子是 pow n x，所以右边先取 x 次幂，再取 y 次幂。",
         "commands": [
           "powerProduct := Ln:nat.Lx:nat.Ly:nat.pow n (mul x y)=pow (pow n x) y",
           "pow_mul := Ln:nat.Lx:nat.ind_nat (powerProduct n x) rfl (Ly:nat.Lh:powerProduct n x y.(pow_add n (mul x y) x)*(ap (timesRight (pow n x)) h))"
-        ]
-      },
-      {
-        "title": "读回幂的乘法公式",
-        "why": "指数 x 和 y 的顺序由归纳变量决定。右边先取 x 次幂，再取 y 次幂。",
-        "commands": [
-          "(pow_mul) : (Pn:nat,Px:nat,Py:nat,pow n (mul x y) = pow (pow n x) y)"
         ]
       }
     ],
@@ -11263,10 +11273,9 @@
       },
       {
         "title": "把乘数分成零、一与至少二",
-        "why": "用两次自然数归纳分出 0、1 和 succ (succ n)。前两支把假定的等式交给 guideNatEncQ1446，直接得到 False。第三支交给 guideFiveLarge n，它已经排除了所有这种乘数。",
+        "why": "用两次自然数归纳分出 0、1 和 succ (succ n)。前两支把假定的等式交给 guideNatEncQ1446，直接得到 False。第三支交给 guideFiveLarge n，它已经排除了所有这种乘数。三个分支合起来，guideNoSeven 就排除了所有满足 x×5=7 的自然数 x。",
         "commands": [
-          "guideNoSeven := ind_nat (Lx:nat.not(mul x 5=7)) (Lp:0=7.guideNatEncQ1446 0 7 p) (Ln:nat.Lh:not(mul n 5=7).ind_nat (Lk:nat.not(mul (succ k) 5=7)) (Lp:5=7.guideNatEncQ1446 5 7 p) (Lk:nat.Lr:not(mul (succ k) 5=7).guideFiveLarge k) n)",
-          "(guideNoSeven) : (Px:nat,not (eq (mul x 5) 7))"
+          "guideNoSeven := ind_nat (Lx:nat.not(mul x 5=7)) (Lp:0=7.guideNatEncQ1446 0 7 p) (Ln:nat.Lh:not(mul n 5=7).ind_nat (Lk:nat.not(mul (succ k) 5=7)) (Lp:5=7.guideNatEncQ1446 5 7 p) (Lk:nat.Lr:not(mul (succ k) 5=7).guideFiveLarge k) n)"
         ]
       }
     ],

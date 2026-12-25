@@ -92,6 +92,7 @@ try{
     const target=page.locator('.cited-definition .step-code');
     const back=page.locator('#citation-back');
     const inline=page.locator('.sources .lemma-proof[data-lemma="book775L43"]');
+    await inline.locator('xpath=ancestor::details[contains(@class,"source-group")]/summary').click();
     await inline.locator(':scope > summary .lemma-name').click();
     const mention=inline.locator('.lemma-body > .lemma-cites button').first();
     await mention.click();
@@ -103,11 +104,11 @@ try{
     assert.equal(new URL(page.url()).hash,'#q-780');
     assert.equal(await inline.locator('.lemma-prerequisites[open]').count(),0);
     await inline.locator(':scope > summary').click();
-    const firstUse=page.locator('.reference-use').first();
+    const firstUse=inline.locator('xpath=ancestor::li[1]').locator('.reference-use');
     await firstUse.click();
     await target.waitFor();
-    assert.match(await target.textContent(),/^d vcbook775L43 /);
-    assert.match(await page.locator('#citation-location').textContent(),/第 2 表 · p\d+/);
+    assert.equal(await target.textContent(),'d book775L43');
+    assert.match(await page.locator('#citation-location').textContent(),/第 14 表 · p1\b/);
     const useHash=new URL(page.url()).hash;
     const oldTop=await page.evaluate(()=>scrollY);
     await target.locator('a').click();
@@ -142,7 +143,7 @@ try{
     const same=own.locator('.step-code a[href="#q-779/def/bookInput779"]');
     await same.click();
     assert.equal(await target.textContent(),'m bookInput779');
-    assert.match(await page.locator('#citation-location').textContent(),/第 11 表 · 第 4 条命令/);
+    assert.match(await page.locator('#citation-location').textContent(),/第 12 表 · 第 4 条命令/);
     await back.click();
     await same.waitFor();
     assert(await same.evaluate(a=>a===document.activeElement&&a.closest('li').value===0));

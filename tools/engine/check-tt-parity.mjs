@@ -88,9 +88,9 @@ function auditCore(baseline,guided){
     [1493,3,2,'606e999912ba73ced221157952239710d114098a7c444f8b62de09b9db2ec696'],
     [1504,1,1,'ef31ecb3477c6d0640719768449ff4f35d4a0c1a0338dd5f436f878b263d256c'],
     [1506,0,2,'815e101949f35d0f35266cc61c1872b56cd9111ad6d1a4e74c7bf951d7f628fd'],
-    [1514,1,1,'56772b2edb0f8c81efab6fd6ecb27a83b115ca2aaa21935e780564318ee0f49f'],
-    [1524,3,2,'4f28819601ec9aaf3a76ba7f9903251d06a6f066d6600e460895a36329377705'],
-    [1530,1,5,'54b7ad59c1a1c98be7b5a09bee03882ef954ecb1b6eb9aa4f0655d3e08ddf208'],
+    // Same substitutions and traversal order. Poll the deadline in batches
+    // of at most 256 nodes, including both entry and return.
+    [1513,20,35,'bc195af4921cc635a1fd9aa2afe609870704b17f1b8ddf520eb2272cd6eaa440'],
     [1539,1,1,'9de8831977884ea76df0badad59fca3d84b1560be7ac91d8a1a110d221799fd5'],
     [1625,1,1,'0a2f370478228c975e2493b245e7b6ce3fd4964de56598ab6d98f2418f4c52ce'],
     [1658,1,1,'4fd802ae300cd6806a8617e2ea827048beec58079e4ac5dda176315ff3f809ea'],
@@ -144,9 +144,12 @@ const fixtures=Object.entries(proofs).map(([line,proof])=>{
   return {line:q.sourceLine,proof,target:q.target,definition:q.kind==='t:='?q.name.slice(2):null};
 });
 // Use the real GUI for theorem and definition checks without launching the surrounding game.
-const html=(await read('guided/workbench.html')).replace('<script type="module" src="engine/bridge.js"></script>','');
 const browser=await chromium.launch();
 async function run(base){
+  // The original TTGui installs a listener on #timeSelect. In the guided
+  // edition that selector lives in the parent settings panel instead.
+  const entry=base==='guided/engine'?'guided/workbench.html':base.slice(0,-3)+'/index.html';
+  const html=(await read(entry)).replace(/<script\b[^>]*>[\s\S]*?<\/script>/g,'');
   const page=await browser.newPage();
   try{
     await page.route('http://tt-parity.test/**',async route=>{
@@ -481,7 +484,35 @@ async function run(base){
       }finally{Math.random=originalRandom}
       if(corrected){
         const {NotebookReplay}=await import(directory+'tt/notebook-replay.js');
-        for(const lines of [badProof,alias,openType,unfilledFin,once,shortSum,['what := _'],['a := true : True : False'],[same,partial]]){
+        const fixture=n=>fixtures.find(item=>item.line===n).proof;
+        // These candidates agree with *every* former sample. Clipping k to n
+        // leaves the old triangle intact, clipping Fin at 4 preserves 0..4,
+        // and 0!! was outside all of the former random draws.
+        const clip='clipB := ind_nat (Ln:nat.nat->nat) (Ln:nat.0) (Ln:nat.Lf:nat->nat.ind_nat (Lk:nat.nat) 0 (Lk:nat.Lr:nat.succ (f k)))';
+        const variants=[
+          {name:'Combin',expected:'Combin 0 1',lines:[clip,fixture(1678).replace('Combin','goodB'),'Combin := Ln:nat.Lk:nat.goodB n (clipB n k)']},
+          {name:'Fin',expected:'Fin 5',lines:[clip,fixture(1569).replace('Fin','goodFin'),'Fin := Ln:nat.goodFin (clipB 4 n)']},
+          {name:'factorial2',expected:'factorial2 0',lines:[fixture(1680).replace('factorial2','goodFact'),'factorial2 := ind_nat (Ln:nat.nat) 0 (Li:nat.Lr:nat.goodFact (succ i))']},
+          {name:'Combin',expected:'类型',lines:['Combin := Lx:nat.0']}
+        ];
+        const rejectVariant=({name,expected})=>{
+          const result=gui.definitionResult(name);
+          if(result.passed||!result.reason.includes(expected)||Object.hasOwn(gui.core.state.defTypes,name)||
+             Object.hasOwn(gui.core.state.userDefs,name))throw Error(name+' 核查结果不符 '+JSON.stringify(result));
+        };
+        for(const variant of variants){
+          reset();
+          for(const source of variant.lines.slice(0,-1))if(!enter(source))throw Error('辅助定义未通过 '+source);
+          if(enter(variant.lines.at(-1)))throw Error('错误定义被接受 '+variant.name);
+          rejectVariant(variant);
+        }
+        // Recurse over k first, via a user-chosen auxiliary definition.
+        reset();
+        if(!enter('chooseK := Ln:nat.Lk:nat.ind_nat (Lx:nat.nat->nat) (Lt:nat.1) (Lj:nat.Lg:nat->nat.ind_nat (Li:nat.nat) 0 (Li:nat.Ls:nat.add s (g i))) k n')||
+           !enter('Combin := chooseK')||!gui.definitionResult('Combin').passed)throw Error('按 k 递归的组合数未通过');
+        gui.getInhabitatArray()[0].value='chooseK := Lx:nat.Ly:nat.0';
+        if(gui.definitionResult('Combin').passed)throw Error('修改辅助定义后仍接受旧计算');
+        for(const lines of [badProof,alias,openType,unfilledFin,once,shortSum,['what := _'],['a := true : True : False'],[same,partial],...variants.map(v=>v.lines)]){
           reset();
           const replay=new NotebookReplay(gui,{}, {},()=>{});
           try{
@@ -495,6 +526,8 @@ async function run(base){
               replay.invalidate(0);replay.setActive(true);
             });
             if(lines===badProof)guard();
+            const variant=variants.find(v=>v.lines===lines);
+            if(variant)rejectVariant(variant);
             if(gui.queryType('False')||gui.queryDefPuzzle('Fin')||gui.queryDefPuzzle('del_0')||gui.queryDefPuzzle('sumList'))
               throw Error('重放通过未完成的定义或错误的分支 '+lines);
             if(gui.queryDefPuzzle('what')||gui.queryDefPuzzle('code_nat')||gui.userDefinedConsts[0]?.[0]==='a'&&lines.length===1)
@@ -503,13 +536,15 @@ async function run(base){
         }
         const {checkDefinitionPuzzle}=await import(directory+'tt/notebook-judge.js');
         // Count distinct comparisons, including longer and repeated list inputs.
-        const counts={code_nat:32,Combin:45,factorial2:16,
-          fillList:4,joinList:6,lenList:7,sumList:7,mapList:6,invList:6,
-          firstList:6,lastList:6,del_0:6,count_0:6};
+        const counts={what:1,ftr:8,ftreq:8,code_nat:64,Fin:10,Combin:61,factorial2:26,
+          fillList:8,joinList:9,lenList:11,sumList:11,mapList:11,invList:10,
+          firstList:10,lastList:10,del_0:10,count_0:10};
         for(const [name,count] of Object.entries(counts)){
           const samples=new Set();
-          const probe={state:{userDefs:{[name]:{}}},checkType:ast=>samples.add(parser.stringify(ast))};
+          const probe={state:{userDefs:{[name]:{}},sysDefs:gui.core.state.sysDefs},checkType:ast=>samples.add(parser.stringify(ast))};
           if(!checkDefinitionPuzzle(probe,name)||samples.size!==count)throw Error(name+' 样例数 '+samples.size);
+          if(name==='Combin')for(const formula of ['Combin 0 1 === 0','Combin 8 9 === 0','Combin 13 2 === 78','Combin 5 2 === add (Combin 4 1) (Combin 4 2)'])
+            if(!samples.has(parser.stringify(parser.parse(formula))))throw Error('漏掉组合数样例 '+formula);
         }
       }
       const checker=base.startsWith('guided/')?(await import(directory+'tt/notebook-judge.js')).checkDefinitionPuzzle:gui.queryDefPuzzle;

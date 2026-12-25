@@ -86,7 +86,10 @@ for(const q of numbers){
             cues+=shortForms[name]?.length??0;
             if(worksheetReadings[name])updated++;
             if(name.endsWith('Given')&&s.results.at(-1).length>500)recordings++;
-            seen.set(name,passages(line,i,s));
+            if(s.numberShortcut){
+                assert(s.why.trim()&&s.commands.length<=20,name);
+                references(s,s.why);
+            }else seen.set(name,passages(line,i,s));
         }
     }
 }

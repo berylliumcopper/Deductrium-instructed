@@ -16,6 +16,7 @@ import {numberStages} from '../../guided/solutions/number-outline.mjs';
 import {numberPassages} from '../../guided/solutions/number-reading.mjs';
 import {numberLabels} from '../../guided/solutions/number-labels.mjs';
 import {RuleParser} from '../../guided/engine/fs/metarule.js';
+import {recordedRule} from '../../guided/solutions/classic-commands.mjs';
 
 const read=async name=>JSON.parse(await readFile(new URL('../../guided/'+name+'.json',import.meta.url),'utf8'));
 const [catalog,rewards,book,partials,...types]=await Promise.all([
@@ -28,20 +29,33 @@ const solutions=assembleSolutions(types,partials,book);
 const guide=buildContinuousGuide(lib,rewards,solutions);
 const parser=new ASTParser(),ruleParser=new RuleParser();
 const tight=s=>parser.stringifyTight(parser.parse(s));
-const used=new Map(),numbers=[];
+const used=new Map(),references=new Map(),numbers=[];
 let supplied=0,local=0;
 function checkSources(sections,imports,continuous){
     const rows=numberNotes(sections,imports);
+    for(const note of rows.flat()){
+        if(note?.name)assert(note.text&&!note.text.includes('undefined'),note.name);
+    }
+    // The closing call may feed a split in the same command. Only the
+    // left side of ':' consumes the premises listed at the top of this sheet.
+    const calls=sections.map(({commands})=>commands.flatMap(cmd=>{
+        if(!cmd.startsWith('d ')||!cmd.includes('Given'))return [];
+        let rule=ruleParser.parse(cmd.split(' ')[1]);
+        if(rule[0]===':')rule=rule[1];
+        while(rule[0]==='v')rule=rule[1];
+        const local=rule[0]==='>';
+        if(local)rule=rule[1];
+        return rule.length===1?[{name:rule[0],local}]:[];
+    }));
     for(const [index,part] of sections.entries()){
         const rule=part.commands.at(-1).match(/^m (b\w+Given)$/)?.[1];
         if(!rule)continue;
         const end=part.commands.findIndex(cmd=>!cmd.startsWith('hyp '));
-        const close=sections.findIndex((sheet,j)=>j>index&&sheet.commands.some(cmd=>
-            cmd.split(' ')[1]?.replace(/^v*>?/,'')===rule));
+        const close=calls.findIndex((list,j)=>j>index&&list.some(call=>call.name===rule));
         assert(close>index,'缺少补齐前提的表 '+rule);
         const next=sections[close];
-        const call=next.commands.find(cmd=>cmd.split(' ')[1]?.replace(/^v*>?/,'')===rule);
-        const n=call.split(' ')[1].includes('>')?end-1:end;
+        const call=calls[close].find(call=>call.name===rule);
+        const n=call.local?end-1:end;
         for(let i=0;i<end;i++){
             const note=rows[index][i];
             assert(note?.text&&!note.text.includes('undefined'),rule+' p'+i);
@@ -62,7 +76,15 @@ function checkSources(sections,imports,continuous){
     }
 }
 for(const line of guide.order){
-    if(line<2785)continue;
+    if(line<2785){
+        const plan=guide.records[line];
+        for(const {name} of plan.exports||[]){
+            if(!/^book/.test(name))continue;
+            assert(plan.sections.some(s=>s.commands.some(c=>recordedRule(c)===name)),name);
+            used.set(name,line);
+        }
+        continue;
+    }
     const q=byLine.get(line),plan=guide.records[line],sections=book[line];
     if(!sections)continue;
     assert(plan.complete&&guide.stepByLine.has(line));
@@ -82,6 +104,7 @@ for(const line of guide.order){
     const inspect=([name,...children])=>{
         if(children.length)return children.forEach(inspect);
         if(!/^b[A-Z]|^book/.test(name))return;
+        references.set(name,(references.get(name)||0)+1);
         assert(used.has(name),'缺少引理 '+name+' @ '+line);
         if(used.get(name)!==line)assert(plan.imports.some(ref=>ref.name===name&&ref.line===used.get(name)));
     };
@@ -103,6 +126,41 @@ for(const line of guide.order){
     numbers.push({题号:line,单独表数:sections.length,单独命令:sections.flatMap(s=>s.commands).length,
         连续表数:plan.sections.length,连续命令:plan.sections.flatMap(s=>s.commands).length});
 }
+// The notebook may reuse a proof from an earlier chapter. The empty-notebook
+// hint must still be executable without that extra recording.
+const reuse=[
+    [2794,2730,['book745L4','book747L4','book751L4']],
+    [2810,1558,['book751L4','book720L8','book770L38']],
+    [2813,32,['bookInput777','bIrrRatImplies']],
+    [2839,2283,['bOrdProductForAllABXCDY']],
+    [2830,3508,['bRcheckForAllA','bRzeroInImplies','bRzeroImplies']],
+    [2846,3258,['bRatRestoreForAllXY','bRatCancelForAllYUV','bRootRegroupForAllXY',
+        'bRdistForAllXYZ','bRcancelPairForAllXY','bRaddNegForAllX','bRmulCommForAllXY']],
+    [2855,2405,['bRootInsideForAllU','bRootDownForAllU','bRedgesForAllA','bRcomplementGiven','bRootHigherForAllUA']],
+];
+for(const [line,budget,names] of reuse){
+    const {sections,imports}=guide.records[line];
+    assert(sections.flatMap(part=>part.commands).length<=budget,'连续攻略重复推导 '+line);
+    for(const name of names){
+        const ref=imports.find(r=>r.name===name);
+        assert(ref&&guide.positions.get(ref.line)<guide.positions.get(line),line+' / '+name);
+        assert(guide.records[ref.line].exports.some(r=>r.name===name),name);
+        if(ref.line<2785)assert(!book[line].some(p=>p.commands.some(c=>c.includes(name))),name);
+    }
+    const sources=sections.flatMap((p,i)=>p.numberSources??[i]);
+    assert.deepEqual(sources,sources.map((_,i)=>i),'原表与缩短后的表未依次对应 '+line);
+    assert(!book[line].some(p=>p.numberSources||p.numberShortcut),'独立攻略混入笔记 '+line);
+}
+const quad=guide.records[2846].sections;
+assert.equal(quad[0].commands.at(-1),'m bookQDrop');
+assert.equal(quad[1].results.at(-1),'录得 ⊢(Va:((a@Q)>((a-a)=0q)))');
+assert.equal(quad[3].results.at(-1),'录得 ⊢(Vx:((x@R)>((x*0r)=0r)))');
+assert.equal(quad[5].results.at(-1),'录得 ⊢(Vx:((x@R)>((0r*x)=0r)))');
+assert(quad.slice(6).some(p=>p.commands.includes('d bRzeroMulForAllX')));
+assert(!quad.some(p=>p.commands.includes('m bGroupZeroGiven')));
+assert(book[2846].some(p=>p.commands.includes('m bGroupZeroGiven')));
+assert(numberStages(quad)[0].why.includes('分配')||numberStages(quad)[0].why.includes('x·(0+0)'));
+assert.equal(guide.records[2813].sections[0].commands[1],'d bookInput777');
 for(const [line,[before,after]] of numberCorrections){
     const q=byLine.get(line);
     assert.equal(q.target,after);
@@ -182,7 +240,7 @@ const calls=Object.keys(book).filter(line=>+line>=2785)
     .flatMap(line=>guide.records[line].sections.flatMap(sheet=>sheet.commands));
 for(const name of ['bOpenWitness','bWithWitness','bCloseWitness','bAssuming','bIn3','bIn4','bSplit3']){
     assert.equal(calls.filter(c=>c==='m '+name).length,1);
-    assert(calls.filter(c=>c.split(' ')[1]?.replace(/^[vc]*/,'')===name).length>2,name);
+    assert(references.get(name)>2,name);
 }
 assert(calls.some(c=>/^d v*\.&m1 /.test(c))&&!calls.some(c=>c.includes('bApplyJoint')));
 console.log('引理与结论表核对完成，已证引理 '+supplied+' 条，局部条件 '+local+' 条。');

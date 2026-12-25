@@ -1,9 +1,10 @@
 import { proofCell, proofColumns } from "./proof-cells.js";
-import {previewSystem} from './proof-scope.js';
+import {previewSystem,packaged,requireExpandable} from './proof-scope.js';
 export {previewSystem};
 
 export function expandInvocation(system, rows, index) {
     const {from} = rows[index];
+    requireExpandable(system,from.deductionIdx);
     const inputs = from.conditionIdxs.map(i => ({value: structuredClone(rows[i].value), from: null}));
     const copy = previewSystem(system, inputs);
     // A previously earned macro can use helper rules internally.
@@ -174,7 +175,7 @@ export class ProofInspector {
                 from.replaceValues.forEach((arg,i)=>inst.append(node('code',rule.replaceNames[i]+' ← '+fmt(arg))));
                 this.panel.append(inst);
             }
-            if(rule?.steps?.length){
+            if(rule?.steps?.length&&!packaged(this.gui.formalSystem,from.deductionIdx)){
                 const drawSteps=(focus)=>{
                     try{
                         const inner=state.expansion??=expandInvocation(this.gui.formalSystem,rows,index);

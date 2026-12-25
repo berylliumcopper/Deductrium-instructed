@@ -1,11 +1,18 @@
+import {lessonDefinitions} from '../optional/type-families.mjs';
+import {electiveById,offers,missing} from '../optional/model.mjs';
+import {credit,ledger,buyExtra,checkAccess,transact,keepHistory,restoreHistory,readOptions} from '../optional/ledger.mjs';
+import {prepareAlgebra,installAlgebra,addKit,generate,nativeAlgebra,cancelAlgebra} from './algebra/library.js';
 import {mode as sessionMode,creative as creativeSession,savedMode,assertMode} from '../mode.mjs';
 import {hasQuestionWork,questionProof,sameQuestionWork} from './question-drafts.js';
 import {createClassicGUI,attachClassicEditor} from './classic-editor.js';
+import {upgradeCreativeShelf} from './library/rule-tree.mjs';
 import {ClassicSheets} from './classic-sheets.js';
 import {readSavedTable,writeSavedTable,validateTable} from './proof-table.js';
 import {decodeWorkspace,escapeJson,packWorkspaces,unpackWorkspaces,validateWorkspace,validateLabs,wrongRoom} from './lab-save.js';
 import {TTGui} from './tt/gui.js';
 import {NotebookReplay} from './tt/notebook-replay.js';
+import {searchNotebook,checkNamedInput} from './tt/type-search.js';
+import {definitionType} from './tt/definition-checks.js';
 import {ASTParser as TypeParser} from './tt/astparser.js';
 import {Core} from './tt/core.js';
 import {Assist} from './tt/assist.js';
@@ -34,6 +41,99 @@ const [catalog,rewardList]=await Promise.all(['catalog','rewards'].map(async nam
 }));
 const indexed=rows=>new Map(rows.flatMap(row=>[[row.id,row],[row.hash,row],[row.name??row.id,row]]));
 const tasks=indexed(catalog), rewards=indexed(rewardList);
+const task=id=>tasks.get(id)??electiveById.get(id);
+let options=readOptions(),algebra=null;
+const extras=()=>ledger(doc.global,options,creativeSession,rewards,tasks);
+function plainWorkspace(){
+    if(zone)throw Error('请先离开公理实验，回到普通题目再使用数系工具。');
+}
+async function activateKit(domain){
+    plainWorkspace();
+    algebra=await addKit(fs,algebra,domain);
+    editor.refresh();changed();
+}
+async function purchaseExtra({id,step}){
+    const state=extras();
+    plainWorkspace();
+    if(step!==undefined&&id!==selected?.id)throw Error('请先选择这道题。');
+    const offer=offers.find(o=>o.id===id);
+    const copy=structuredClone(doc.global);
+    const paid=transact(copy,creativeSession,rewards,tasks,wallet=>buyExtra(wallet,state,rewards,tasks,id,step),true);
+    if(offer&&!offer.poly)await activateKit(offer.domain);
+    if(paid){
+        doc.global=copy;unlock.rewards=copy[0];
+    }
+    // buyToll also succeeds without charging when the native entrance
+    // has already been paid. Record the pickup in either case.
+    if(id==='kitN'&&!creativeSession)grantAll(['kit+*']);
+    changed();return status();
+}
+async function polynomial({domain,equation}){
+    plainWorkspace();
+    const state=extras();
+    if(!options.enabled||!state.owned.includes('poly'+domain))throw Error('请先开启选修课与数系工具，并取得对应数系的化简器。');
+    if(typeof equation!=='string'||!equation.trim())throw Error('请输入要证明的等式。');
+    const start=performance.now();
+    if(!algebra?.kits[domain])await activateKit(domain);
+    const {data,record}=await generate(fs,algebra,domain,equation.trim());
+    algebra=data;
+    editor.refresh();
+    setLayer('fs');
+    changed();
+    return {record,ms:Math.round(performance.now()-start),status:status()};
+}
+// A standalone command shares the RPC queue with purchases, switching
+// workspaces and saves. Never append a row to a different proof table.
+function connectPolynomialCommand(gui,sheets){
+    const input=gui.actionInput,cmd=gui.cmd,ordinary=cmd.actionInputKeydown.bind(cmd);
+    let running=false;
+    cmd.actionInputKeydown=e=>{
+        if(running){
+            if(e.key==='Escape')cancelAlgebra();
+            e.preventDefault?.();return;
+        }
+        const text=input.value.trim();
+        if(e.key!=='Enter'||e.shiftKey||e.isComposing||cmd.cmdBuffer.length||
+            !/^poly\s/.test(text)||text.includes('\n'))return ordinary(e);
+        e.preventDefault?.();
+        if(!options.enabled){gui.hintText.textContent='poly 已停用。请在「存档与设置」中开启「选修课与数系工具」。';return}
+        const match=/^poly\s+([NZQR])\s+(.+)$/.exec(text);
+        if(!match){gui.hintText.textContent='单独输入一条等式，如 poly N (a+b)*c=a*c+b*c';return}
+        const sheet=sheets.sheets[sheets.current];
+        running=input.readOnly=true;
+        gui.hintText.textContent='正在生成推导，按 Esc 可停止。';
+        queue=queue.then(async()=>{
+            try{
+                if(gui!==fs)return;
+                const {record,ms,status}=await polynomial({domain:match[1],equation:match[2]});
+                emit('polynomial',{status});
+                if(sheet!==sheets.sheets[sheets.current]||input.value.trim()!==text||cmd.cmdBuffer.length)return;
+                input.value='';
+                if(cmd.runProofLine('d '+record.name)){
+                    gui.updatePropositionList(true);
+                    gui.hintText.textContent=record.name+' 已加入规则库，生成用时 '+ms+' ms。';
+                }
+                changed();
+            }catch(error){gui.hintText.textContent=String(error?.message||error)}
+            finally{running=input.readOnly=false}
+        });
+    };
+}
+async function toggle({enabled}){
+    if(typeof enabled!=='boolean')throw Error('未知设置。');
+    if(enabled&&!zone&&!creativeSession&&!algebra?.kits?.N&&extras().owned.includes('kitN'))await activateKit('N');
+    options={enabled};
+    const outgoing=!enabled&&selected?.option?draft():null;
+    if(outgoing)selected=null;
+    showLessonDefinitions();
+    changed();return {...status(),outgoing};
+}
+async function prepareExtras(normal){
+    if(!normal?.global)return;
+    restoreHistory(normal.hsTable,normal.global[0],tasks,rewards);
+    if(normal.hsTable?.algebra)
+        await prepareAlgebra(normal,ledger(normal.global,{},creativeSession,rewards,tasks));
+}
 const toolCards=[...metatheorems,...mathReference,...fsReference,...extraReference,...strategyReference];
 function missingToolsMessage(ids){
     const names=ids.map(id=>id==='1st'?'一阶逻辑的量词与公理':
@@ -56,6 +156,14 @@ const zfcAxioms=Object.values(theoremPacks.find(pack=>pack.id==='.zfc').requires
 const byId=id=>document.getElementById(id);
 const layout=byId('panel').cloneNode(true);
 const parser=new TypeParser();
+const definitionNames=new Set(catalog.filter(q=>q.kind==='t:=').map(q=>q.name.slice(2)));
+// Only free occurrences in the requested type count. A student's binder
+// or an unrelated helper with the same name must not add a requirement.
+function definitionInputs(q){
+    const type=q.kind==='t:='?definitionType(q.name.slice(2)):q.checkTarget??q.target;
+    if(!type)return [];
+    return [...Core.getFreeVars(parser.parse(type))].filter(name=>definitionNames.has(name));
+}
 const delimiter='-(=)-';
 const verified=new Set();
 const allowedTool=id=>id && rewardList.some(r=>r.name===id) && !id.endsWith('-err-out') && !/^(?:enable|disable)/.test(id);
@@ -91,8 +199,9 @@ function getRaw(){
     const hsTable=proofTable?.save();
     const comments=editor?.ruleComments;
     if(hsTable&&comments?.length)hsTable.ruleComments=comments;
-    if(hsTable&&creativeSession&&!zone.startsWith('extensionality'))hsTable.creativeLibrary=true;
+    if(hsTable&&creativeSession&&!zone.startsWith('extensionality'))hsTable.creativeLibrary=2;
     if(hsTable && !zone){
+        if(algebra)hsTable.algebra=algebra;
         const packs=theoremPacks.filter(pack=>unlock.hasReward(pack.id)).map(pack=>pack.id);
         for(const id of numberRulePacks)if(unlock.hasReward(id))packs.push(id);
         if(packs.length)hsTable.reconciledPacks=packs;
@@ -103,7 +212,7 @@ function getRaw(){
         ttEditor:tt.captureRowDraft()};
 }
 function snapshot(){
-    return {version:1,current:getRaw(),...(cheating?{cheat:true}:{}),base:baseState,labs,zone,route};
+    return {version:1,current:getRaw(),options:{...options},...(cheating?{cheat:true}:{}),base:baseState,labs,zone,route};
 }
 function proofDrafts(){
     const proofs=[];
@@ -128,7 +237,7 @@ function status(){
     const owned=creativeSession?creativeTools:[...new Set(entries.map(id=>rewards.get(id)?.name).filter(Boolean))];
     const permitted=zone.startsWith('extensionality')?extensionalityTools(route):null;
     return {
-        mode:nativeMode(),cheat:cheating,retryBudget:Core.timeout,
+        mode:nativeMode(),cheat:cheating,optional:{...extras(),library:algebra},retryBudget:Core.timeout,
         achievements:earnedAchievements(entries),
         passed:[...new Set(entries.map(id=>tasks.get(id)?.id).filter(Boolean))],
         verified:[...verified],
@@ -235,6 +344,8 @@ function encode(withDetails=false){
     const reopen=!zone&&!live.id&&wrongRoom(live.nativeLab)&&live.initialFs===live.fs&&records[live.nativeLab];
     const primary=wrongRoom(zone)?zone:reopen?live.nativeLab:'';
     const {current,table,system}=packWorkspaces(normal,records,primary);
+    const report=nativeAlgebra(table,system);
+    keepHistory(table,live.global[0],tasks,rewards);
     const legacy=[legacyAchievementEntries(live.global[0]),...live.global.slice(1)];
     let hy=current.hy;
     if(primary){
@@ -251,7 +362,8 @@ function encode(withDetails=false){
     const fsText=JSON.stringify([...system.slice(0,7),...(normal.fsTail||[])]);
     const text=new LegacyCodec(nativeMode()).serializeStr([escapeJson(JSON.stringify(global)),hy,
         escapeJson(fsText),escapeJson(current.tt),...(normal.extra||[])].join(delimiter));
-    const note='当前表的 '+system[6].length+' 行已写入存档的当前证明区。其他推理表随存档保留。';
+    const note=(table.algebra?.parked?'当前表使用了导学版实数定义。原版会打开一张空表。':
+        '已将当前表的 '+system[6].length+' 行写入原版证明区。其他推理表随存档保留。')+report;
     return withDetails?{text,note}:text;
 }
 function markPending(start=0){
@@ -262,6 +374,7 @@ function renderTypes(){
     const previousSignature=tt.signatureGeneration;
     tt.updateTypeList(tt.unlockedTypes);
     renderedTypes=true;
+    showLessonDefinitions();
     if(previousSignature!==tt.signatureGeneration && (notebookReplay?.run ||
         tt.getInhabitatArray().some(input=>input.verifiedAst ||
             input.parentElement.matches('.error,.infering')))){
@@ -301,6 +414,7 @@ function setLayer(value){
     byId('panel-1').classList.toggle('show',layer==='fs');
     byId('panel-2').classList.toggle('show',layer==='tt');
     if(layer==='tt'){renderTypes();restoreTactic();tt.setRowEditorActive(true);}
+    showLessonDefinitions();
     notebookReplay.setActive(layer==='tt');
 }
 let sheetReader;
@@ -320,7 +434,8 @@ function boot(raw){
         // tool bundle installed here. Rebooting a rollback must be neutral.
         if(!creativeSession&&!doc.allTools)recognizeLegacyAccess(doc.global[0],tasks,rewards);
         if(nativeMode()==='survival')recoverAchievements(doc.global,tasks,rewards);
-        selected=tasks.get(raw.id)??null;
+        selected=task(raw.id)??null;
+        algebra=zone?null:raw.hsTable?.algebra??null;
         editor?.dispose();proofTable=null;editor=null;
         tt?.disposePresentation();
         byId('panel').replaceWith(layout.cloneNode(true));
@@ -353,11 +468,16 @@ function boot(raw){
             new FsSave(creative).deserialize(fs,raw.fs);
             // A native or older creative shelf can predate new definitions.
             // Reconcile once so later edits, including removals, stay intact.
-            if(creative&&!raw.hsTable?.creativeLibrary)installBuiltinRules();
+            if(creative&&raw.hsTable?.creativeLibrary!==2){
+                const existing=new Set(fs.deductions);
+                if(!raw.hsTable?.creativeLibrary)installBuiltinRules();
+                fs.deductions=upgradeCreativeShelf(fs.deductions,existing);
+            }
             for(const rule of earnedMeta)if(!fs.metarules.includes(rule))fs.metarules.push(rule);
         }
         // Restore a collected pack even when an old notebook omitted some of
         // its rules. Only append missing entries so existing folders stay intact.
+        installAlgebra(fs,algebra);
         if(!creative && !permitted){
             // An older notebook replaces the visible shelf after earned tools were granted.
             // Restore just the missing mathematical entries once, preserving any later edits.
@@ -404,7 +524,8 @@ function boot(raw){
         notebookReplay=new NotebookReplay(tt,byId('tt-status'),byId('retry'),restoreTactic);
         tt.deferNotebookEdit=input=>{
             const pending=tt.inhabitList.querySelector('.wrapper.pending');
-            if(!pending||!(pending===input.parentElement||pending.compareDocumentPosition(input)&Node.DOCUMENT_POSITION_FOLLOWING))return false;
+            const expensive=tt.puzzleDefs.has('Combin')&&/^\s*Combin\s*:=/.test(input.value);
+            if(!expensive&&(!pending||!(pending===input.parentElement||pending.compareDocumentPosition(input)&Node.DOCUMENT_POSITION_FOLLOWING)))return false;
             markPending(tt.getInhabitatArray().indexOf(input));
             return true;
         };
@@ -424,11 +545,26 @@ function boot(raw){
                 if(narrowWorkbench.matches){byId('panel-1').classList.remove('mobile-reference');refreshReferenceButtons();}
             }});
         proofTable=new ClassicSheets(fs,raw.hsTable,changed,sheetReader);
+        connectPolynomialCommand(fs,proofTable);
         if(!raw.hsTable?.classic && raw.commandText)fs.actionInput.value=[...(raw.command||[]),raw.commandText].join(' ');
         proofTable.refreshActions();
         refreshReferenceButtons();
         if(selected)showTarget(selected);
     }finally{silent=false;}
+}
+function addLessonDefinitions(id){
+    const q=electiveById.get(id);
+    if(!q?.setup?.length||selected?.id!==id||zone)throw Error('请先选择这道选修题。');
+    requireAccess(q);
+    if(tt.editingRow)throw Error('请先结束正在编辑的公式。');
+    const inputs=tt.getInhabitatArray();
+    return insertRows(inputs,inputs.map(e=>e.value.trim()),q.setup);
+}
+function showLessonDefinitions(){
+    if(!renderedTypes)return;
+    const q=selected?.setup?.length&&options.enabled&&!zone&&!missing(selected,extras()).length?selected:null;
+    if(tt.ruleShelf.lesson===q)return;
+    tt.ruleShelf.setLesson(q,q?lessonDefinitions(q):[],ast=>tt.ast2HTML('',ast),()=>addLessonDefinitions(q.id));
 }
 function showTarget(q){
     if(q.kind==='p'||q.kind==='d'){
@@ -436,7 +572,7 @@ function showTarget(q){
         return;
     }
     if(q.kind==='t'&&(tt.unlockedTactics?.has('intro')||doc.mode==='creative')){
-        tt.setLastGateTarget(q.target);
+        tt.setLastGateTarget(q.target,q.checkTarget??q.target);
     }else byId('copygate').replaceChildren();
 }
 function onTool(id){
@@ -507,6 +643,7 @@ function setExperiment(q,nextRoute){
     }
 }
 function requireAccess(q){
+    if(q?.option)return checkAccess(q,extras());
     if(nativeMode()==='creative')return;
     const gate=tollsFor(q).find(toll=>!canEnter(doc.global,nativeMode(),toll,tasks));
     if(gate)throw new Error('请先开通「'+gate.title+'」练习，所需推理素为 '+gate.cost+' µg。');
@@ -515,6 +652,7 @@ function requireAccess(q){
 }
 function select(q,preview=false){
     if(!q)throw new Error('题目不存在');
+    if(q.option&&!options.enabled)throw Error('请先在「存档与设置」中开启「选修课与数系工具」。');
     const active=experiment(q);
     if(!preview){
         requireAccess(q);
@@ -575,19 +713,22 @@ function appendWorkedProof(q){
     if(tt.editingRow)throw new Error('请先结束正在编辑的公式，再添加示范。');
     const inputs=tt.getInhabitatArray(),current=inputs.map(e=>e.value.trim());
     const rows=workedRowsForNotebook(current);
+    return insertRows(inputs,current,rows);
+}
+function insertRows(inputs,current,rows){
     const definition=s=>/^\s*([^\s:=()]+)\s*:=/.exec(s)?.[1];
     const names=current.map(definition),helpers=new Set(rows.map(definition).filter(Boolean));
     const additions=[];
     for(const row of rows){
         const name=definition(row);
         if(name&&names.some((n,i)=>n===name&&current[i]!==row.trim())){
-            throw new Error('已有另一条同名定义 '+name+'。请先为它换个名字，再添加示范。');
+            throw new Error('已有另一条同名定义 '+name+'。请先为它换个名字，再加入笔记。');
         }
         const existing=current.indexOf(row.trim());
         if(existing<0){additions.push(row);continue;}
         for(const dependency of row.match(/[A-Za-z_][A-Za-z0-9_']*/g)||[]){
             if(dependency!==name&&helpers.has(dependency)&&!names.slice(0,existing).includes(dependency)){
-                throw new Error('已有示范行位于依赖 '+dependency+' 之前。请先调整这行的位置。');
+                throw new Error('已有定义位于依赖 '+dependency+' 之前。请先调整这行的位置。');
             }
         }
     }
@@ -607,7 +748,53 @@ function appendWorkedProof(q){
     }
     return {added:additions.length,existing:rows.length-additions.length};
 }
-function check(q,explain=false){
+let typeSearch;
+// A historical pass opens the lesson. The submitted proof concerns the
+// definitions in the current notebook, including in creative mode.
+async function verifyTypes(q,signal){
+    async function verifyDefinition(name){
+        const timer=setTimeout(()=>emit('typeSearchProgress',{id:q.id,definition:name}),900);
+        try{return await checkNamedInput(tt,name,signal)}
+        finally{clearTimeout(timer)}
+    }
+    for(const name of definitionInputs(q)){
+        const result=await verifyDefinition(name);
+        if(!result.passed)return {passed:false,invalid:name,reason:'先核对当前笔记中的 '+name+'。'+result.reason};
+    }
+    if(q.kind==='t:=')return verifyDefinition(q.name.slice(2));
+    let passed;
+    if(q.option){
+        const query=tt.typeQuery(q.checkTarget,{
+            preferLast:true,constructive:q.id==='opt.poly.give',recheck:true
+        });
+        passed=await searchNotebook(tt,query,signal,
+            (done,total)=>emit('typeSearchProgress',{id:q.id,done,total}));
+    }else passed=tt.queryType(q.target,true);
+    return {passed,reason:tt.lastQueryReason};
+}
+async function checkNotebook(q){
+    const panel=byId('panel'),inert=panel.inert;
+    const controller=typeSearch=new AbortController();
+    const {signal}=controller;
+    panel.inert=true;
+    try{
+        // The editor is inert while we search. Also reject a result for a
+        // superseded signature or row if a replay completed asynchronously.
+        const signature=tt.signatureGeneration;
+        const rows=tt.getInhabitatArray().map(row=>[row,row.value,row.verifiedAst]);
+        const found=await verifyTypes(q,signal);
+        signal.throwIfAborted();
+        const current=tt.getInhabitatArray();
+        if(signature!==tt.signatureGeneration || current.length!==rows.length ||
+            rows.some(([row,value,ast],i)=>row!==current[i] || row.value!==value || row.verifiedAst!==ast))
+            throw Error('笔记已变动，请等复核结束后重新提交。');
+        return found;
+    }catch(e){
+        if(signal.aborted)throw Error('已停止验题，笔记和进度保持不变。');
+        throw e;
+    }finally{typeSearch=null;panel.inert=inert;}
+}
+async function check(q,explain=false){
     if(!q||q.id!==selected?.id)throw new Error('请先在电子书中选择此题');
     requireAccess(q);
     if(experiment(q)!==zone.split(':')[0])throw new Error('请先从题卡进入本题专用的公理环境');
@@ -622,11 +809,17 @@ function check(q,explain=false){
         if(tt.getInhabitatArray().some(e=>e.parentElement.classList.contains('pending'))){
             notebookReplay.schedule();throw new Error('工作台正在按顺序复核之前的定义，请待检查完成后再提交。');
         }
-        valid=q.kind==='t' ? tt.queryType(q.target,true) : tt.queryDefPuzzle(q.name.slice(2));
-        if(explain&&!valid&&q.kind==='t'&&tt.lastQueryReason)return {passed:false,reason:tt.lastQueryReason};
+        const result=await checkNotebook(q);
+        valid=result.passed;
+        if(!valid){
+            verified.delete(q.id);
+            if(result.invalid)verified.delete(tasks.get(':='+result.invalid).id);
+            if(explain&&result.reason)return {passed:false,reason:result.reason};
+        }
     }
     if(valid){
         verified.add(q.id);
+        if(q.option){credit(doc.global,q,creativeSession);changed();return true;}
         if(!doc.global[0].includes(q.name??q.id)&&!doc.global[0].includes(q.hash)){
             doc.global[0].push(q.name??q.id);
             if(!creativeSession)doc.global[3]++;
@@ -649,7 +842,8 @@ function restore(state){
     if(state.base)validateWorkspace(state.base,'',validate,true);
     validateLabs(state.labs??{},validate);
     assertMode(savedMode(state));
-    // Legacy survival backups may have enabled the old switch. Keep the
+    options=readOptions(state.options);
+    // Legacy survival backups may have enabled the old cheat switch. Keep the
     // earned library and notes but never reactivate it in survival.
     cheating=creativeSession&&state.cheat===true;
     route=state.route==='ua'?'ua':'I';zone=state.zone||'';labs=state.labs||{};baseState=state.base||null;
@@ -722,12 +916,14 @@ let completion,completionBaseline;
 async function complete(q,title){
     if(!creativeSession||!cheating||!q||q.id!==selected?.id)throw Error('请在作弊模式中选中本题。');
     if(experiment(q)!==zone.split(':')[0])throw Error('请先进入本题的公理环境。');
+    requireAccess(q);
     if(zone==='extensionality:ua')throw Error('这份证明用到了区间 I。请在工作台上方选择「从区间 I 构造」。');
     const formal=!q.kind.startsWith('t');
     if(!formal&&tt.editingRow)throw Error('请先应用或取消正在编辑的公式。');
     if(!formal&&tt.mode?.[0]?.theorem)throw Error('证明助手仍有未结束的证明，请先完成或退出。');
     completion=new AbortController();
     const {signal}=completion;
+    const priorChecks=new Set(verified);
     let previous;
     let message;
     const report=text=>{
@@ -741,28 +937,71 @@ async function complete(q,title){
         report('正在读取攻略，查找需要补证的引理…');
         const {tools,restrictedTools}=status();
         const available=tools.filter(id=>!restrictedTools.includes(id));
-        const result=await prepareSolution(q,fs,tt,signal,report,available);
+        // In creative mode the algebra kits are available but their rules
+        // are installed on first use. Include that operation in the same
+        // rollback as recording the proof, including any renamed rules.
+        const kit=q.option==='algebra' && offers.find(o=>!o.poly&&q.requires.includes(o.id));
+        if(kit&&!algebra?.kits?.[kit.domain]){
+            previous=completionBaseline=structuredClone(snapshot());
+            await activateKit(kit.domain);
+            if(signal.aborted)throw Error('已取消。');
+        }
+        const names=kit?algebra.kits[kit.domain]:undefined;
+        const result=await prepareSolution(q,fs,tt,signal,report,available,names);
         if(result.missing)throw Error(missingToolsMessage(result.missing));
-        previous=completionBaseline=snapshot();
+        if(!previous){
+            previous=completionBaseline=snapshot();
+            // A successful check writes its receipt to the live wallet.
+            // Do not let a later cancellation alter the rollback copy.
+            previous.current.global=structuredClone(previous.current.global);
+        }
         report('正在将证明写入工作区…');
         const added=formal?await installSheets(result,title,fs,proofTable,editor,signal):
             await installRows(result,tt,notebookReplay,signal,report);
         if(signal.aborted)throw Error('已取消。');
-        const verdict=check(q,true);
+        const verdict=await check(q,true);
+        if(signal.aborted)throw Error('已取消。');
         if(verdict!==true)throw Error(verdict?.reason||'当前工作台未能验证这份证明。');
         return {added,formal,status:status()};
     }catch(error){
-        if(previous)restore(previous);
+        if(previous){
+            restore(previous);
+            verified.clear();
+            for(const id of priorChecks)verified.add(id);
+        }
         throw error;
     }finally{completion=null;completionBaseline=null;}
 }
 
 async function handle(message){
     switch(message.action){
+        case 'setOption':return toggle(message);
+        case 'buyExtra':return purchaseExtra(message);
+        case 'polynomial':return polynomial(message);
+        case 'extraRule':{
+            plainWorkspace();
+            const {name}=message;
+            if(!options.enabled||typeof name!=='string'||!fs.lookupRule(name))throw Error('请先取得这条规则。');
+            setLayer('fs');proofTable.fillLine('d '+name);return true;
+        }
+        case 'setupLesson':return addLessonDefinitions(message.id);
+        case 'showDefinition':{
+            if(!selected?.kind.startsWith('t')||message.id!==selected.id||zone) return false;
+            requireAccess(selected);
+            setLayer('tt');
+            const builtin=!selected.setup?.some(line=>line.startsWith(message.name+' := '));
+            const row=tt.ruleShelf.definitionRow(message.name,builtin);
+            if(!row)return false;
+            const panel=byId('panel-2');
+            panel.classList.remove('solo');
+            if(narrowWorkbench.matches)panel.classList.add('mobile-reference');
+            refreshReferenceButtons();
+            return tt.ruleShelf.revealDefinition(row);
+        }
         case 'setTypeTimeout':return setRowLimit(message.ms);
         case 'setCheat':return setCheat(message.enabled===true);
-        case 'complete':return complete(tasks.get(message.id),message.title);
-        case 'select':return select(tasks.get(message.id),message.preview===true);
+        case 'complete':return complete(task(message.id),message.title);
+        case 'select':return select(task(message.id),message.preview===true);
         case 'fillProofLine':{
             const q=tasks.get(message.id);
             if(!q||q.id!==selected?.id||!['p','d'].includes(q.kind))throw Error('请先在书中进入这道推理题。');
@@ -770,7 +1009,7 @@ async function handle(message){
             if(experiment(q)!==zone.split(':')[0])throw Error('请先进入本题的公理环境。');
             setLayer('fs');proofTable.fillLine(message.text);return true;
         }
-        case 'check':return check(tasks.get(message.id),message.explain===true);
+        case 'check':return check(task(message.id),message.explain===true);
         case 'appendWorkedProof':return appendWorkedProof(tasks.get(message.id));
         case 'collectProofUnlock':{
             const newTools=collectProofUnlock(tasks.get(message.id));
@@ -779,13 +1018,18 @@ async function handle(message){
         case 'purchaseHint':{
             const q=tasks.get(message.id);
             if(!q||q.id!==selected?.id)throw new Error('请先在书中选择这道题。');
-            buyHintStep(doc.global,nativeMode(),q,message.level);
+            transact(doc.global,creativeSession,rewards,tasks,w=>buyHintStep(w,nativeMode(),q,message.level),options.enabled);
             changed();return status();
         }
         case 'purchase':{
             const gate=allTolls.find(t=>t.id===message.gateId);
             if(!gate)throw new Error('找不到这项购买。请从教材重新选择。');
-            try{buyToll(doc.global,nativeMode(),gate.id,rewards,tasks);}
+            if(options.enabled&&!zone&&gate.sourceLine===758&&!creativeSession){
+                const previous=extras().owned.includes('kitN');
+                const result=await purchaseExtra({id:'kitN'});
+                return {...result,newTools:previous?[]:[{id:'kit+*',title:rewards.get('kit+*').title}]};
+            }
+            try{transact(doc.global,creativeSession,rewards,tasks,w=>buyToll(w,nativeMode(),gate.id,rewards,tasks),options.enabled);}
             catch(error){
                 if(gate.requires&&error.message==='请先取得 '+gate.requires+'，再开通「'+gate.title+'」。')
                     throw new Error(missingToolsMessage([gate.requires]));
@@ -804,7 +1048,9 @@ async function handle(message){
         case 'import':{
             const state=decodeWorkspace(message.code,decode);
             assertMode(state.mode);
+            restoreHistory(state.hsTable,state.global[0],tasks,rewards);
             const saved=unpackWorkspaces(state,blank);
+            await prepareExtras(saved.normal);
             await prepareSheetReader([saved.normal,...Object.values(saved.labs||{})]);
             const restored=await replaceAtomically(()=>{
                 cheating=false;zone='';route='I';baseState=null;labs={};
@@ -823,7 +1069,9 @@ async function handle(message){
         }
         case 'restore':{
             const state=message.state;
+            if(message.importing)state.options={...options};
             assertMode(savedMode(state));
+            await prepareExtras(state.base??state.current);
             await prepareSheetReader([state?.current,state?.base,...Object.values(state?.labs||{})]);
             return replaceAtomically(()=>{restore(state);return status();});
         }
@@ -834,7 +1082,15 @@ let queue=Promise.resolve();
 window.addEventListener('message',ev=>{
     if(ev.origin!==location.origin||ev.source!==parent||ev.data?.source!=='guided-book')return;
     const msg=ev.data;
-    if(msg.action==='cancelCompletion'){completion?.abort();return;}
+    if(msg.action==='cancelTypeSearch'){typeSearch?.abort();return;}
+    if(msg.action==='cancelAlgebra'){cancelAlgebra();return;}
+    if(msg.action==='cancelCompletion'){
+        if(completion){
+            completion.abort();
+            typeSearch?.abort();
+        }
+        return;
+    }
     queue=queue.then(async()=>{
         try{emit('result',{requestId:msg.requestId,ok:true,value:await handle(msg)});}
         catch(error){emit('result',{requestId:msg.requestId,ok:false,error:String(error?.message||error)});}

@@ -252,7 +252,7 @@ export class Library {
             row.style.paddingInlineStart = Math.min(node.depth, 6)*10+'px';
         }
         if (node.children) {
-            const label = element(this.editing?'span':'button', 'folder', (this.editing?'▰ ':node.state==='+'?'▸ ':'▾ ')+node.title+' ('+node.count+')');
+            const label = element(this.editing?'span':'button', 'folder', (this.editing?'▰ ':node.state==='+'?'▸ ':'▾ ')+node.title+' ('+node.ruleCount+')');
             if (this.editing && !this.searching) {
                 const expanded = this.expanded.has(node.key);
                 const arrow = element('button','folder-toggle',expanded ? '▾' : '▸');
