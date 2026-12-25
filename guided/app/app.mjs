@@ -2570,4 +2570,10 @@ $('import-text').oninput=clearImport;
 $('save-dialog').addEventListener('close',clearImport);
 $('import-paste').onclick=()=>stageImport($('import-text').value);
 $('export-full').onclick=()=>busy(()=>download(true));$('export-old').onclick=()=>busy(()=>download(false));
-init().catch(e=>{const page=clear('page');append(page,make('h1','未能打开研习手册'),make('p',e.message),make('p','请使用项目的启动脚本打开本地网页。'));console.error(e)});
+// Settings read and modify workbench state. Wait for restoration, but keep
+// backup and recovery controls accessible if initialization fails.
+init().catch(e=>{
+  const page=clear('page');
+  append(page,make('h1','未能打开研习手册'),make('p',e.message),make('p','请使用项目的启动脚本打开本地网页。'));
+  console.error(e);
+}).finally(()=>{$('open-save').disabled=false});

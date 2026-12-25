@@ -264,6 +264,29 @@ async function teachingExamples(){
     }
     console.log('Kit substitution commands and polynomial examples in all four number systems OK');
 }
+async function startup(){
+    const p=await open();
+    let resume;
+    const stalled=new Promise(resolve=>resume=resolve);
+    await p.route('**/guided/workbench.html*',async route=>{
+        await stalled;
+        await route.fallback();
+    });
+    try{
+        const starting=p.waitForRequest('**/guided/workbench.html*');
+        await p.goto('http://localhost/guided/index.html?creative',{waitUntil:'domcontentloaded'});
+        await starting;
+        const settings=p.locator('#open-save');
+        assert(await settings.isDisabled(),'settings must wait for the workbench and saved options');
+        resume();
+        await settings.click();
+        await p.locator('#optional-switch').click();
+        await p.locator('#optional-confirm').click();
+        await p.locator('#optional-switch[aria-checked=true]').waitFor();
+        assert.equal(await p.locator('#optional-note').textContent(),'');
+        console.log('Settings open with a restored workbench after a slow first load.');
+    }finally{resume();await p.close()}
+}
 async function ui(){
     const p=await guided(true);
     await p.locator('#open-save').click();
@@ -2233,6 +2256,6 @@ async function mixed(){
     console.log('Z, Q qualification proofs + downstream ZQR macro across real native UI OK');
 }
 try{
-    for(const test of [ui,teachingExamples,mobile,readerNavigation,integratedRows,lessonInteractions,gameChapter,gameEntrance,shortRoutes,notationLinks,definitionShelf,course,alternatingHints,stairs,splitComparisons,redBlue,gameVariants,cancelSearch,games,gameRender,constructive,prepaidNatural,algebra,creativeReal,realDefinitions,command,mixed,pell,speed])if(!process.argv[2]||process.argv.includes(test.name))await test();
+    for(const test of [startup,ui,teachingExamples,mobile,readerNavigation,integratedRows,lessonInteractions,gameChapter,gameEntrance,shortRoutes,notationLinks,definitionShelf,course,alternatingHints,stairs,splitComparisons,redBlue,gameVariants,cancelSearch,games,gameRender,constructive,prepaidNatural,algebra,creativeReal,realDefinitions,command,mixed,pell,speed])if(!process.argv[2]||process.argv.includes(test.name))await test();
     assert.deepEqual(errors,[]);
 }finally{await browser.close()}
