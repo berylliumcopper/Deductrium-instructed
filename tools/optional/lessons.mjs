@@ -14,6 +14,30 @@ const root = new URL('../../', import.meta.url);
 const selected = process.argv.filter(a => a.startsWith('opt.'));
 const continuous = process.argv.includes('--continuous');
 const byId = new Map(lessons.map(lesson => [lesson.id, lesson]));
+// Keep the historical stair proof independent of the current guide. Both
+// old notebook layouts below predate the assistant-generated final line.
+const historicalStairs = [
+    [
+        "diag := diagFrom Combin",
+        "diagLaw := Ln:nat.Pt:nat,diag (succ n) (succ t)=add (diag n t) (diag (succ n) t)",
+        "crossFour := La:nat.Lb:nat.Lc:nat.Ld:nat.(add_ass (add a b) c d)*(ap (Lt:nat.add t d) (guideAddSwap a b c))*(inveq (add_ass (add a c) b d))",
+        "swapHead := La:nat.Lb:nat.Lc:nat.(add_ass a b c)*(ap (Lt:nat.add t c) (add_exc a b))*(inveq (add_ass b a c))",
+        "diagZero := Lt:nat.swapHead 1 (Combin t 0) (Combin t 1)",
+    ],
+    [
+        "diagMove := Ln:nat.Lt:nat.crossFour (diag n (succ t)) (diag (succ n) (succ t)) (Combin t (succ n)) (Combin t (succ (succ n)))",
+        "diagNext := Ln:nat.Lh:diagLaw n.Lt:nat.(ap (Lu:nat.add u (Combin (succ t) (succ (succ n)))) (h (succ t)))*(diagMove n t)",
+        "diagSplit := ind_nat diagLaw diagZero diagNext",
+    ],
+    [
+        "compareS := Ln:nat.diag n 0=fib (succ n)",
+        "sumPaths := La:nat.Lb:nat.Lc:nat.Ld:nat.Lp:a=c.Lq:b=d.(ap (Lu:nat.add u b) p)*(ap (add c) q)",
+        "stairNext := Ln:nat.Lp:compareS n.Lq:compareS (succ n).(diagSplit n 0)*(sumPaths (diag n 0) (diag (succ n) 0) (fib (succ n)) (fib (succ (succ n))) p q)",
+        "adjacent := Ln:nat.(compareS n) X (compareS (succ n))",
+        "stairPair := ind_nat adjacent (rfl,rfl) (Ln:nat.Lp:adjacent n.(pr1 p,stairNext n (pr0 p) (pr1 p)))",
+        "stairCount := (Ln:nat.pr0 (stairPair n)) : (Pn:nat, diagSum Combin n = fib (succ n))",
+    ],
+];
 const definitions = new Map();
 assert.equal(byId.size, 41);
 assert.equal(new Set(lessons.map(q => q.sourceLine)).size, lessons.length);
@@ -424,7 +448,9 @@ try {
             const page = await pageFor(browser, guided);
             try {
                 await page.evaluate(initType,guided);
-                await page.evaluate(({s,method}) => window[method](s),{s:stage(byId.get(id)),method});
+                const s=stage(byId.get(id));
+                if(method==="checkStairLegacy"||method==="checkStairExpanded")s.blocks=historicalStairs;
+                await page.evaluate(({s,method}) => window[method](s),{s,method});
             } finally {
                 await page.close();
             }

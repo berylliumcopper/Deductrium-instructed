@@ -1,5 +1,5 @@
 import {domains,offers,electives,electiveById,missing} from '../optional/model.mjs';
-import {sectionDomain} from '../optional/reading-order.mjs';
+import {offerAfter,sectionDomain} from '../optional/reading-order.mjs';
 import {kitRules} from '../engine/algebra/kit.js';
 import {mass} from './mass.mjs';
 import {illustrationShelf} from '../optional/illustrations.mjs';
@@ -21,7 +21,7 @@ const lawTitles={
 const two={N:'2',Z:'+2',Q:'2q',R:'2r'};
 export function optionalReader({$,make,button,append,clear,showDialog,showSheet,closeSheet,busy,toast,
     rpc,update,status,select,byLine,current,last,mobilePane,download,presentLayer,toolLink,
-    list,card,conditionBlock,conditionLine,proofLink}){
+    list,card,conditionBlock,conditionLine,proofLink,unlockCard}){
     const demos=illustrationShelf();
     const state=()=>status().optional;
     const enabled=()=>!!state()?.enabled;
@@ -59,22 +59,33 @@ export function optionalReader({$,make,button,append,clear,showDialog,showSheet,
         await download(true);$('optional-note').textContent='已生成完整备份。';
     });
     $('open-extras').onclick=()=>{$('save-dialog').close();open()};
-    function links(parent,record){
+    function conditionRows(record,fold=false){
         const ids=missing(record,state());
         const rows=[],required=[];
         for(const id of record.requires){
             const q=item(id);
             if(!q.domain){required.push(q);continue}
-            const name=button(q.title,()=>open(q.domain),'pack-source route-link');
+            const name=button(q.title,()=>openOffer(q),'pack-source route-link');
             rows.push(conditionLine('取得「',name,'」',state().owned.includes(id)?' · 已取得':''));
         }
         // Access in creative mode says nothing about completion. Use the
         // book's current proof status for both mandatory and alternative rows.
-        if(required.length>1)rows.push(conditionLine('以下练习须全部通过'));
-        rows.push(...required.map(q=>proofLink(q.sourceLine)));
+        const proofs=required.map(q=>proofLink(q.sourceLine));
+        if(fold&&required.length>3){
+            const done=required.filter(q=>state().lines.includes(q.sourceLine)||passed(q)).length;
+            const title='以下练习须全部通过 · 已通过 '+done+' / '+required.length+' 题';
+            rows.push(append(make('details',null,'gate-exercises'),make('summary',title),...proofs));
+        }else{
+            if(required.length>1)rows.push(conditionLine('以下练习须全部通过'));
+            rows.push(...proofs);
+        }
         if(record.any?.length)rows.push(conditionLine('通过任一项'),...record.any.map(id=>proofLink(item(id).sourceLine)));
         const tools=record.statementTools?.filter(id=>ids.includes(id));
         if(tools?.length)rows.push(conditionLine('题面还需要'),...tools.map(toolLink));
+        return rows;
+    }
+    function links(parent,record){
+        const rows=conditionRows(record);
         if(rows.length)parent.append(conditionBlock(...rows));
     }
     function draw(domain){
@@ -95,6 +106,14 @@ export function optionalReader({$,make,button,append,clear,showDialog,showSheet,
         if(!enabled())return;
         draw(domain);
         showSheet('optional-sheet');
+    }
+    function openOffer(offer,name){
+        open(offer.domain);
+        const section=$('optional-content').querySelector('[data-offer="'+offer.id+'"]');
+        const node=name&&[...section.querySelectorAll('[data-entry]')].find(n=>n.dataset.entry===name)||section;
+        const details=node.closest('details');
+        if(details)details.open=true;
+        node.tabIndex=-1;node.focus({preventScroll:true});node.scrollIntoView({block:'center'});
     }
     function refresh(){
         const sheet=$('optional-sheet');
@@ -131,17 +150,9 @@ export function optionalReader({$,make,button,append,clear,showDialog,showSheet,
             const card=make('details',null,'ref-card');
             card.dataset.searchOffer=id;
             card.open=!!term&&found.length<=4;
-            const jumpTo=name=>{
-                open(d);
-                const section=$('optional-content').querySelector('[data-offer="'+id+'"]');
-                const node=name&&[...section.querySelectorAll('[data-entry]')].find(n=>n.dataset.entry===name)||section;
-                const details=node.closest('details');
-                if(details)details.open=true;
-                node.tabIndex=-1;node.focus({preventScroll:true});node.scrollIntoView({block:'center'});
-            };
             card.append(make('summary',title+' · '+offerStatus(offer)));
-            for(const [name,label] of found)card.append(button(label,()=>jumpTo(name),'route-link'));
-            card.append(button(s.owned.includes(id)?'打开'+title:'查看取得条件',()=>jumpTo(),'route-link'));
+            for(const [name,label] of found)card.append(button(label,()=>openOffer(offer,name),'route-link'));
+            card.append(button(s.owned.includes(id)?'打开'+title:'查看取得条件',()=>openOffer(offer),'route-link'));
             host.append(card);
         }
         return count;
@@ -161,6 +172,28 @@ export function optionalReader({$,make,button,append,clear,showDialog,showSheet,
         const link=button(domains[domain]+' · 运算律与化简',()=>open(domain),'anchor-btn');
         link.dataset.domain=domain;
         parent.append(link);
+    }
+    // Only the original kit payment changes the amount reserved for the base course.
+    function shortfall(o){
+        const reserve=o.id==='kitN'?0:state().reserve;
+        return Math.round(10*(o.price+reserve-status().amount))/10;
+    }
+    function offerNotes(q,filtered=false){
+        if(!enabled())return [];
+        const id=offerAfter.get(q.option?q.id:q.sourceLine);
+        if(!id)return [];
+        const o=item(id),owned=state().owned.includes(id),gap=shortfall(o);
+        if(filtered&&(owned||!ready(o)))return [];
+        const label=owned?'已解锁':!ready(o)?'未解锁':gap>0?'还差 '+mass(gap):'可购买';
+        const contents=append(make('div',null,'unlock-contents'),make('span','解锁内容','contents-label'),
+            make('span',o.poly?'poly '+o.domain:kitRules(o.domain).length+' 条运算律','unlock-items'));
+        const price=conditionLine(owned?'购买条件（无需再付费）':'满足以下条件后支付 '+mass(o.price));
+        const conditions=conditionBlock(price,...conditionRows(o,true));
+        const note=unlockCard(o.title,label,()=>openOffer(o),conditions,contents);
+        note.dataset.offer=id;
+        note.append(make('small',o.poly?'用运算律证明多项式等式，将结果存为可复用的定理。':
+            '可在推理层直接引用加法交换律、乘法分配律等定理。','unlock-purpose'));
+        return [note];
     }
     function invoke(parent,name){
         const b=button('填入 d '+name,()=>busy(async()=>{
@@ -188,14 +221,14 @@ export function optionalReader({$,make,button,append,clear,showDialog,showSheet,
                 if(!claim)links(box,o);
                 if(ready(o)){
                     const note=make('output');
-                    const left=Math.round(10*(status().amount-(claim?0:o.price)))/10;
+                    const left=Math.round(10*(status().amount-(claim?0:o.price)))/10,gap=shortfall(o);
                     box.append(make('small',claim?'存档中已开通原版入口，无需再次付款。':
-                        left<0?'余额还差 '+mass(-left)+'。':'支付后余 '+mass(left)+'。'));
+                        gap>0?'余额还差 '+mass(gap)+'。':'支付后余 '+mass(left)+'。'));
                     const purchase=button(claim?'领取运算律包':'支付 '+mass(o.price)+' 取得',()=>busy(async()=>{
-                        try{await update(await rpc('buyExtra',{id:o.id}));open(d)}
+                        try{await update(await rpc('buyExtra',{id:o.id}));openOffer(o)}
                         catch(error){notice(note,error.message)}
                     }),'primary');
-                    purchase.disabled=left<0;
+                    purchase.disabled=!claim&&gap>0;
                     append(box,purchase,note);
                 }
             }
@@ -304,5 +337,5 @@ export function optionalReader({$,make,button,append,clear,showDialog,showSheet,
         }
         if(q.id==='opt.poly.give')box.append(make('small','此题会检查交卷项及其引用的定义。直接或间接使用 LEM 都不能通过。'));
     }
-    return {enabled,settings,ready,lesson,links,navigation,open,refresh,sectionTools,demos,search};
+    return {enabled,settings,ready,lesson,links,navigation,open,refresh,sectionTools,offerNotes,demos,search};
 }

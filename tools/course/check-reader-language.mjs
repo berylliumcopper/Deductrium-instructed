@@ -9,7 +9,7 @@ import {notation} from '../../guided/optional/notation.mjs';
 import {explorationFor} from '../../guided/content/explorations.mjs';
 import {constructions} from '../../guided/content/constructions.mjs';
 import {unlockItems} from '../../guided/content/unlock-items.mjs';
-import {proofCards} from '../../guided/course/unlock-cards.mjs';
+import {cardsByLine} from '../../guided/course/unlock-cards.mjs';
 import {typeUnlockCards} from '../../guided/content/type-unlock-cards.mjs';
 import {mulZMilestones} from '../../guided/content/types/mulz-assistance.mjs';
 import {courseReadings} from '../../guided/course/readings.mjs';
@@ -98,7 +98,8 @@ for(const s of library.routeSections){
 }
 for(const entry of [...Object.values(symbolReadings),...Object.values(stairNotes)])assert(entry.title&&entry.signature&&entry.definition);
 review('章首',[library.chapters,chapterIntros]);
-review('构造与解锁',[constructions,unlockItems,typeUnlockCards,proofCards.map(({title,purpose})=>[title,purpose])]);
+const unlockCards=new Set([...cardsByLine.values()].flat());
+review('构造与解锁',[constructions,unlockItems,typeUnlockCards,[...unlockCards].map(({title,purpose})=>[title,purpose])]);
 review('整数乘法示范',mulZMilestones.map(({title,text})=>[title,text]));
 review('工作台写法与用例',[playHelpers,treeHelpers,weightHelpers]);
 review('讲义和工具',[courseReadings,metatheorems,mathReference,fsReference,extraReference,strategyReference,symbolReadings,stairNotes]);

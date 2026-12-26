@@ -75,6 +75,7 @@ async function visitSource(page,id,source,name){
     await selected(page,source).waitFor();
     const definition=await page.locator('.cited-definition .step-code').textContent();
     assert.equal(definition.split(' := ')[0],name);
+    assert(await page.locator('.cited-definition').isVisible(),name+' must be visible when linked');
     await page.locator('#citation-back').click();
     await selected(page,id).waitFor();
     assert(await origin.evaluate(a=>document.activeElement===a));
@@ -125,7 +126,7 @@ try {
         await page.locator('#index a[href="#'+id+'"]').click();
         await selected(page,id).waitFor();
         await page.locator('.tactic-jump').click();
-        const panel=page.locator('.tactic-recipe[open]');
+        const panel=page.locator('.tactic-recipe:visible');
         await panel.locator('.tactic-goal').waitFor();
         const result=await panel.evaluate(el=>{
             const states=[];
@@ -134,13 +135,25 @@ try {
                 states.push([...el.querySelectorAll('.tactic-goal code,.tactic-pending code')].map(c=>c.textContent));
                 if(document.documentElement.scrollWidth>innerWidth)throw Error('assistant overflow');
             }
-            return {states,cell:el.closest('[data-command]').querySelector('.step-code').textContent,
+            const input=el.closest('.proof-input'),direct=input.querySelector('.direct-proof');
+            assertLayout();
+            function assertLayout(){
+                if(el.closest('[data-command]')||!direct.hidden||el.hidden)throw Error('mixed inputs');
+                if(input.closest('.proof-part')!==[...document.querySelectorAll('article .proof-part')].at(-1))
+                    throw Error('proof assistant must be in the final part');
+            }
+            input.querySelector('.tactic-direct').click();
+            if(!el.hidden||direct.hidden||document.documentElement.scrollWidth>innerWidth)throw Error('direct input');
+            input.querySelector('.tactic-jump').click();
+            assertLayout();
+            return {states,cell:direct.querySelector('.step-code').textContent,
                 source:el.querySelector('.tactic-start .tactic-snippet code').textContent,
                 fees:[...el.querySelectorAll('a.tactic-source')].map(a=>a.hash)};
         });
         const expected=traces[id],rows=answers[id].blocks.flat();
         assert.deepEqual(result.states,expected.trace.map(t=>t.goals),id);
-        assert.equal(result.cell,rows.at(-expected.replaced),id);
+        assert.equal(result.cell,rows.at(-1),id);
+        assert.equal(result.cell,expected.cmd,id);
         assert.equal(result.source,electives.find(q=>q.id===id).target,id);
         for(const hash of result.fees)assert.match(hash,/^#q-\d+\/tactic$/);
     }
@@ -251,6 +264,11 @@ try {
             assert(extra.some(text=>text.includes(panel.title)&&text.includes(rows.join('\n'))),q.id+' '+panel.title);
         }
     }
+    await page.evaluate(()=>location.hash='opt.fixed/tactic');
+    await selected(page,'opt.fixed').waitFor();
+    assert(await page.locator('.tactic-recipe').isVisible());
+    assert(await page.locator('.direct-proof').isHidden());
+    await visitSource(page,'opt.rb.chainBack','opt.rb.mirror','mirror');
     await visitSource(page,'opt.stairs','q-1678','Combin');
     const origin=await visitSource(page,'opt.rb.half','opt.rb.trans','holdTrans');
     // A live change must also clear a filtered directory and a deep citation.

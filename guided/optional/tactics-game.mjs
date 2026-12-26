@@ -1,8 +1,6 @@
-// Each proof starts at the problem's target and replaces the notebook suffix
-// beginning at replaceFrom. The final name remains available to later proofs.
 export const gameTactics = {
     'opt.game.clash': {
-        title: "把两份策略交给同一个子局", replaceFrom: "clashAt",
+        title: "把两份策略交给同一个子局",
         steps: [
             ["apply ind_W slotsB (Lx:Board.firstB x->lastB x->False)","对局面归纳","把要证的蕴含式直接作为 W 归纳的性质。只要证明任意一间房的两份胜法会导出矛盾。"],
             ["intro a f h p q","对局面归纳","设 a 是门号类型，f 给出门后的局面。h 是各子局上的归纳假设，p、q 分别是先手、后手的胜法。"],
@@ -11,7 +9,7 @@ export const gameTactics = {
         ],
     },
     'opt.game.book': {
-        title: "先选整盘棋，再按页码走第一步", replaceFrom: "beatB",
+        title: "先选整盘棋，再按页码走第一步",
         steps: [
             ["intro a f","整本书","固定页码类型 a 和每一页上的棋局 f。现在还不知道对手会翻到哪一页。"],
             ["ex treeB a f","整本书","把每个页码做成一扇门，门后放该页的棋局。用这棵树作见证。"],
@@ -21,7 +19,7 @@ export const gameTactics = {
         ],
     },
     'opt.game.piles': {
-        title: "用归纳保留削平两堆的走法编号", replaceFrom: "matchB", multiApply: true,
+        title: "用归纳保留削平两堆的走法编号", multiApply: true,
         steps: [
             ["intro n","固定短堆","固定右堆的石子数 n，先让两堆的差随 k 变化。"],
             ["hyp h : Pk:nat,canHit (heapB n) (pileDeck (succ (add n k)))","加强归纳目标","用 hyp 另证一条引理 h。对每个 k，除了能赢，还要给出在左堆走的编号和余局的后手胜法。这样左堆再添一颗时才有编号可改。"],
@@ -39,7 +37,7 @@ export const gameTactics = {
         ],
     },
     'opt.game.limit': {
-        title: "让恢复策略的程序选出一个元素", replaceFrom: "locked",
+        title: "让恢复策略的程序选出一个元素",
         steps: [
             ["expand not","假设能恢复策略","展开最外层的否定，准备从假想的恢复程序推出矛盾。"],
             ["intro r","假设能恢复策略","若能排除先手胜法，r 就会给出后手胜法。"],
@@ -56,7 +54,7 @@ export const gameTactics = {
         ],
     },
     'opt.game.sym': {
-        title: "在两次 W 归纳中同时交换先手和后手", replaceFrom: "sLeft", multiApply: true,
+        title: "在两次 W 归纳中同时交换先手和后手", multiApply: true,
         steps: [
             ["hyp t : Px:Board,Py:Board,symD x y","加强归纳目标","用 hyp 证明一个更强的命题 t。symD 的第一项交换后手胜法，第二项交换先手胜法。"],
             ["apply recHighD (Lx:Board.Py:Board,symD x y)","左盘归纳","对左盘作 W 归纳，保留任意右盘 y。这个归纳性质含有对 Board 的全称量词，用 recHighD。"],
@@ -81,8 +79,10 @@ export const gameTactics = {
         ],
     },
     'opt.game.cancel': {
-        title: "用两条局部引理消去两份相同的棋", replaceFrom: "joinG",
+        title: "用两条局部引理消去两份相同的棋",
         steps: [
+            ["hyp t : Px:Board,Py:Board,Pz:Board,llD x y z","接起两段等价","把传递律记作 t。llD x y z 是说，已知 X ≈ Y 和 Y ≈ Z，就能推出 X ≈ Z。"],
+            ["exact bridgeGame","接起两段等价","「不在桌上的那盘棋」已经证明了这条传递律。下面用 t 接起两段等价，三个局面通常能由第一段等价和目标推得。"],
             ["intro x y z p","固定共同的一盘","记给定的后手胜法为 p，它证明 X ⊕ Z ≈ Y ⊕ Z。"],
             ["hyp c : Pa:Board,Pb:Board,pairLose (sumB a b) (sumB b a)","交换两盘","用 hyp 先证交换律 c。后面要两次调整新添的棋在左还是在右。"],
             ["intro a b","交换两盘","任取两盘 a、b，目标是 a ⊕ b ≈ b ⊕ a。"],
@@ -90,13 +90,13 @@ export const gameTactics = {
             ["exact mirrorB a","交换两盘","用镜像策略。现在 c 已可用于任意两盘。"],
             ["hyp h : Pu:Board,pairLose (sumB (sumB u z) z) u","抵消两份 Z","再证局部引理 h。无论原来是哪盘 u，右边连续添两份 Z 都能回到 u。"],
             ["intro u","抵消两份 Z","取任意 u。要把 (u ⊕ Z) ⊕ Z 化成 u。"],
-            ["apply bridgeGame _ _ _ (assocGame u z z)","抵消两份 Z","每次给 bridgeGame 第一段等价，助手就留下第二段作目标。先用结合律把两份 Z 放进同一对括号。"],
-            ["apply bridgeGame _ _ _ (c u (sumB z z))","抵消两份 Z","用 c 把 Z ⊕ Z 调到左边，下一步才能按 extGame 的顺序添上 u。"],
-            ["apply bridgeGame _ _ _ (pr0 (extGame (sumB z z) endB u) (twiceGame z))","抵消两份 Z","twiceGame 证明 Z ⊕ Z 等价于空局。各添 u 后，左端正是当前局面，右端是 u ⊕ E。"],
+            ["apply t _ _ _ (assocGame u z z)","抵消两份 Z","每次给 t 第一段等价，助手就留下第二段作目标。先用结合律把两份 Z 放进同一对括号。"],
+            ["apply t _ _ _ (c u (sumB z z))","抵消两份 Z","用 c 把 Z ⊕ Z 调到左边，下一步才能按 extGame 的顺序添上 u。"],
+            ["apply t _ _ _ (pr0 (extGame (sumB z z) endB u) (twiceGame z))","抵消两份 Z","twiceGame 证明 Z ⊕ Z 等价于空局。各添 u 后，左端正是当前局面，右端是 u ⊕ E。"],
             ["exact unitGame u","抵消两份 Z","用 unitGame 拿走空局。引理 h 证完了。"],
-            ["apply bridgeGame x (sumB (sumB x z) z) y (symGame _ _ (h x))","从 X 到 Y","反用 h x，从 X 走到 (X ⊕ Z) ⊕ Z。这里把中间局面写出来，便于核对下一步要添在哪一侧。"],
-            ["apply bridgeGame _ _ _ (pr0 (extGame (sumB x z) (sumB y z) z) p)","从 X 到 Y","给 p 的两端各添 Z。extGame 把右端添成 Z ⊕ (Y ⊕ Z)，还要调一次位置。"],
-            ["apply bridgeGame _ _ _ (c z (sumB y z))","从 X 到 Y","用 c 交换最外层的两盘，得到 (Y ⊕ Z) ⊕ Z。"],
+            ["apply t x (sumB (sumB x z) z) y (symGame _ _ (h x))","从 X 到 Y","反用 h x，从 X 走到 (X ⊕ Z) ⊕ Z。这里把中间局面写出来，便于核对下一步要添在哪一侧。"],
+            ["apply t _ _ _ (pr0 (extGame (sumB x z) (sumB y z) z) p)","从 X 到 Y","给 p 的两端各添 Z。extGame 把右端添成 Z ⊕ (Y ⊕ Z)，还要调一次位置。"],
+            ["apply t _ _ _ (c z (sumB y z))","从 X 到 Y","用 c 交换最外层的两盘，得到 (Y ⊕ Z) ⊕ Z。"],
             ["exact h y","从 X 到 Y","用 h y 抵消两份 Z，回到 Y。"],
         ],
     },

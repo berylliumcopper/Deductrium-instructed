@@ -1,5 +1,5 @@
 export const treeTactics={
-    'opt.rb.mirror':{title:'按红方动的那一盘分别应答',replaceFrom:'reflect',steps:[
+    'opt.rb.mirror':{title:'按红方动的那一盘分别应答',steps:[
         ["apply ind_W ports (Lx:Tree.hold x x)","树归纳","对整棵树作 W 归纳。每次只要让两盘走到同一棵子树，就能用归纳假设。"],
         ["intro m f h","树归纳","m 列出两种颜色的着法，f 给出走完后的局面。h 对每个子局给出镜像策略。"],
         ["hyp answerRed:Pi:pr1 m,lead (f (inr i)) (root m f)","红方动左盘","先用 hyp 单列第一种应答。左盘走原红着 i 后，蓝方要从这个子局对原树先走。"],
@@ -12,7 +12,7 @@ export const treeTactics={
         ["exact h (inl j)","红方动右盘","两盘这次同在 f (inl j)，仍然有 h 给出的后手胜法。"],
         ["exact (answerRed,answerBlue)","合并应答","hold 先接收左盘原红着的应答，再接收右盘原蓝着的应答。按这个次序配成一对。"],
     ]},
-    'opt.rb.upper':{title:'看红方砍掉哪棵树的哪一段',replaceFrom:'restoreOne',steps:[
+    'opt.rb.upper':{title:'看红方砍掉哪棵树的哪一段',steps:[
         ["intro n","起步","要证 B ≥ Sₙ + Tₙ。右侧两棵树都换了色，红方能走它们原来的蓝着。"],
         ["destruct n","按下标归纳","归纳步里 n_ 是 B ≥ Sₙ + Tₙ 的证明。要给两棵下标为 n+1 的树安排应答。"],
         ["exact startHigh","n = 0","起点是 B ≥ B + 0，直接用本题定义中的 startHigh。"],
@@ -25,7 +25,7 @@ export const treeTactics={
         ["exact playNestedRed (capBlueR n) (starN (starR n)) oneB true n_","T 留下 Tₙ","同样剪一片叶子，这次要守住 B ≥ Sₙ + Tₙ，用归纳假设 n_。"],
         ["exact pairAbove (starN (starR n)) (capN (capBlueR n)) (Lt:True.emptyS) cut","合并应答","pairAbove 先接收动 S 时的应答，再接收动 T 时的应答。S 的根只有一种砍法，略去它的编号。"],
     ]},
-    'opt.rb.decrease':{title:'砍根和剪叶，哪一种要用归纳假设？',replaceFrom:'oneToZero',steps:[
+    'opt.rb.decrease':{title:'砍根和剪叶，哪一种要用归纳假设？',steps:[
         ["intro n","起步","固定红叶数 n，比较 Sₙ 和多一片红叶的 Sₙ₊₁。"],
         ["destruct n","按叶数归纳","先看左边没有红叶的情形。归纳步里，n_ 给出 Sₙ ≥ Sₙ₊₁。"],
         ["exact (noRedWait (starR 1),Lt:True.playBlueR oneN blank true (mirror blank))","n = 0","左边的 B 没有红着。若红方砍掉右边的根，蓝方也砍掉 B 的根，用 mirror blank 守住空局。"],
@@ -36,7 +36,7 @@ export const treeTactics={
         ["exact playBlueR (starN (starR n)) blank true (mirror blank)","红方砍右根","蓝方砍掉左边的根，又回到了两边都空的局面。"],
         ["exact (Lt:True.leaf,Lt:True.rootCut)","合并应答","每种走法只有一个编号。按剪左叶、砍右根的次序，把两份应答交给 hold。"],
     ]},
-    'opt.rb.gain':{title:'补上同一份 S，再把两边都凑成 B',replaceFrom:'doubleK',multiApply:true,steps:[
+    'opt.rb.gain':{title:'补上同一份 S，再把两边都凑成 B',multiApply:true,steps:[
         ["intro a g s b u v t k c r w p h n","起步","把 g 读作 ≥，s 读作并和，u n 和 v n 分别对应 Sₙ 和 Tₙ。p 证明 Sₙ + Tₙ ≈ B，h 证明两份 Sₙ₊₁ 合起来相当于 Sₙ。"],
         ["apply eraseK a g s w (s (v n) (u (succ n))) (v (succ n)) (u (succ n))","补上共同加数","要比较 Tₙ + Sₙ₊₁ 和 Tₙ₊₁。倒用消去律 w，在两边右端都添一份 Sₙ₊₁。"],
         ["apply viaK a g t _ _ b","选中间局面","viaK 用传递律 t 把目标分成两份，分别证明左边、右边都与 b 等价。这里的 b 对应蓝边 B。"],
@@ -49,13 +49,13 @@ export const treeTactics={
         ["exact acrossK a g s c _ _","右边","acrossK 同时给出交换前后两个方向的比较。"],
         ["exact p (succ n)","右边","用 p 在 n+1 处的结论补完第二条路。"],
     ]},
-    'opt.rb.table':{title:'由胜法读表，逐格找出不可能的比较',replaceFrom:'readCross',multiApply:true,steps:[
+    'opt.rb.table':{title:'由胜法读表，逐格找出不可能的比较',multiApply:true,steps:[
         ["intro t up down stop cutR cutB x y a h","起步","用 t 表示传递律，up、down、stop 比较有根的树和空局。cutR、cutB 能去掉共同的红根或蓝根。"],
         ["apply chooseSide (Li:sideR.Pj:sideR,readAt x y a i j)","选行","保留两个标记，先按左边的标记选行。每一行仍要对任意右标记 j 成立。"],
         ["apply chooseSide (readAt x y a rSide)","红行","再按右标记选列。三个目标从上到下依次是红、停、蓝。"],
-        ["exact Lp:_.h (cutR x y p)","红对红","p 是两棵红根树之间的后手胜法。用 cutR 去掉共同的红根，把树冠的比较交给 h。"],
+        ["exact Lp:hold (tipR x rSide) (tipR y rSide).h (cutR x y p)","红对红","p 是两棵红根树之间的后手胜法。用 cutR 去掉共同的红根，把树冠的比较交给 h。"],
         ["exact down x","红对停","这一格要排除红根 ≥ 空局，down x 正好做这件事。"],
-        ["exact Lp:_.down x (t (bury x) (raise y) blank p (up y))","红对蓝","若 p 说明红根 ≥ 蓝根，接上 up y 给出的蓝根 ≥ 空局，就与 down x 矛盾。"],
+        ["exact Lp:hold (tipR x rSide) (tipR y bSide).down x (t (bury x) (raise y) blank p (up y))","红对蓝","若 p 说明红根 ≥ 蓝根，接上 up y 给出的蓝根 ≥ 空局，就与 down x 矛盾。"],
         ["apply chooseSide (readAt x y a stopSide)","停行","左边没有下一段，整棵树是空局。再按右标记分三列。"],
         ["exact Lp:_.true","停对红","表中这一格是 True。给定胜法 p，返回 true 即可。"],
         ["exact Lp:_.true","停对停","两边都停，比较到此结束。这一格同样是 True。"],
@@ -63,9 +63,9 @@ export const treeTactics={
         ["apply chooseSide (readAt x y a bSide)","蓝行","左边是蓝根，只有最后一格还要比较树冠。"],
         ["exact Lp:_.true","蓝对红","右边是红根，表中已经给出 True。"],
         ["exact Lp:_.true","蓝对停","右边是空局，这一格也只需给出 true。"],
-        ["exact Lp:_.h (cutB x y p)","蓝对蓝","用 cutB 去掉共同的蓝根。此时 h 接收的正是两棵树冠的比较。"],
+        ["exact Lp:hold (tipR x bSide) (tipR y bSide).h (cutB x y p)","蓝对蓝","用 cutB 去掉共同的蓝根。此时 h 接收的正是两棵树冠的比较。"],
     ]},
-    'opt.rb.tableBack':{title:'由九格表构造胜法，哪些格子还要接回树根？',replaceFrom:'playRed',multiApply:true,steps:[
+    'opt.rb.tableBack':{title:'由九格表构造胜法，哪些格子还要接回树根？',multiApply:true,steps:[
         ["intro t up down putR putB x y a h","起步","t 是传递律。up 把蓝根与空局比较，down 把空局与红根比较。putR 和 putB 能接回同色的树根。"],
         ["apply chooseSide (Li:sideR.Pj:sideR,playAt x y a i j)","选行","按左标记选行。每行还要对右标记 j 给出从表中结论到后手胜法的函数。"],
         ["apply chooseSide (playAt x y a rSide)","红行","依次处理右边是红根、空局、蓝根的情形。"],
@@ -81,7 +81,7 @@ export const treeTactics={
         ["exact Lp:True.up x","蓝对停","右边正是空局，单用 up x 即可。"],
         ["exact Lp:a.putB x y (h p)","蓝对蓝","表中留下的是 a。用 h 比较树冠，再用 putB 给两棵树接上蓝根。"],
     ]},
-    'opt.rb.chain':{title:'先对长度归纳，再取两串标记',replaceFrom:'readCell',steps:[
+    'opt.rb.chain':{title:'先对长度归纳，再取两串标记',steps:[
         ["intro cell n","起步","把题设的读表规则记为 cell。先只取长度上界 n，暂不固定两串标记。"],
         ["destruct n","长度归纳","这样归纳假设 n_ 对任意两串都成立，稍后才能传入两条尾串。"],
         ["intro p q h","零格","p、q 是两串标记，h 是两条空链之间的后手胜法。"],
@@ -89,7 +89,7 @@ export const treeTactics={
         ["intro p q","再读一格","取两串 p 和 q，留下从整条链的胜法推出比较的函数目标。"],
         ["exact cell _ _ _ (n_ (tailStalkR p) (tailStalkR q)) (p 0) (q 0)","再读一格","把 n_ 用在两条尾串上，cell 就能推断两棵树冠和表中待定的命题。再用 p 0、q 0 选中一格。"],
     ]},
-    'opt.rb.chainBack':{title:'把尾链上的后手胜法接回整条链',replaceFrom:'playCell',steps:[
+    'opt.rb.chainBack':{title:'把尾链上的后手胜法接回整条链',steps:[
         ["intro cell n","起步","这次 cell 接收表中的证明，返回接好第一格以后的后手胜法。先取长度上界 n。"],
         ["destruct n","长度归纳","在输入两串标记之前归纳。这样 n_ 可以用在去掉第一格之后的两串上。"],
         ["intro p q h","零格","零格时 h 只证明 True。要守住的是两条空链。"],

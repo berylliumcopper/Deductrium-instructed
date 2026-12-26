@@ -8,8 +8,10 @@ import {readFile,mkdir} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {cardForTool} from '../../guided/course/unlock-cards.mjs';
-import {theoremPacks} from '../../guided/course/pack-access.mjs';
-import {directRewardsFor} from '../../guided/course/economy.mjs';
+import {packById} from '../../guided/course/pack-access.mjs';
+import {directRewardsFor,allTolls} from '../../guided/course/economy.mjs';
+import {visibleTools,proofSources} from '../../guided/course/proof-unlocks.mjs';
+import {unlockItems} from '../../guided/content/unlock-items.mjs';
 
 const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_PACKAGE||'playwright');
 const root=new URL('../../guided/',import.meta.url);
@@ -336,9 +338,17 @@ try{
     }
     cards+=data.count;
   }
-  for(const card of [...new Set(cardForTool.values()),...theoremPacks]){
-    assert(contents.has(card.title),'正文缺少解锁卡 '+card.title);
+  const purchases=allTolls.filter(g=>!g.hint);
+  const ids=visibleTools([...proofSources.flatMap(r=>r.tools),...purchases.flatMap(g=>g.grants)]);
+  for(const id of new Set(ids)){
+    const pack=packById.get(id),card=pack||cardForTool.get(id);
+    assert(card&&contents.has(card.title),'正文缺少解锁卡 '+id);
+    if(!pack&&!card.exercise)for(const name of unlockItems([id])){
+      assert(contents.get(card.title).includes(name),'正文未列出解锁内容 '+card.title+' / '+name);
+    }
   }
+  for(const gate of purchases)if(!visibleTools(gate.grants).length)assert(contents.has(gate.title),'正文缺少练习入口 '+gate.title);
+  assert.equal(contents.get('逆演绎与规则组合'),'midt、mcmt');
   assert.equal(contents.get('分离公理模式与子集记号'),'aSep、d<');
   assert.equal(contents.get('有序对、二元关系与集合等势'),'d()、dRel、dEquiv');
   assert.equal(contents.get('合取与析取'),'d&、d|');

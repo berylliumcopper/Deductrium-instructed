@@ -2,7 +2,7 @@ import {tacticWorkbench} from '../fixtures/tactic-workbench.mjs';
 import {readFileSync,writeFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {loadGuide} from '../../guided/solutions/catalog.mjs';
-import {typeReferences} from '../../guided/solutions/continuous-type.mjs';
+import {typeDependencies,typeReferences} from '../../guided/solutions/continuous-type.mjs';
 import {experiment} from '../../guided/engine/tools-for.mjs';
 import {tolls} from '../../guided/course/economy.mjs';
 import {initialTools} from '../../guided/course/proof-unlocks.mjs';
@@ -67,7 +67,7 @@ try{
             assert(q.kind==='t'&&cmd,line+' 须替代本题最后一行');
             assert(recipe.title&&recipe.steps.every(([c,b,w])=>c&&b&&w),line+' 缺少命令、分支或讲解');
         }
-        const {error,trace}=await page.evaluate(o=>window.replay(o),{
+        const {error,trace,generated}=await page.evaluate(o=>window.replay(o),{
             tools:[...tools,...optional.flatMap(t=>t.grants),...(upgraded?['ttelimcond','ttapply2']:[])],
             q,rows:keep?rows:[...before,...rows],
             cmd,target:q.target,commands,keep
@@ -82,6 +82,17 @@ try{
         if(recipe){
             assert.equal(trace.length,commands.length);
             assert.equal(trace.at(-1).goals.length,0);
+            // Reaching the same goal can conceal a second proof that skips
+            // the very lemmas the reader has just entered. A definition may
+            // be expanded for destruct, but then the explanation must say so.
+            const used=row=>new Set([...typeDependencies(row)].filter(k=>defs.has(k)));
+            const handwritten=used(cmd),assisted=used(generated);
+            for(const name of handwritten){
+                if(assisted.has(name))continue;
+                assert(recipe.steps.some(([,,why])=>why.includes(name)&&why.includes('展开')),
+                    line+' 助手绕过了逐行证明里的 '+name);
+            }
+            for(const name of assisted)assert(handwritten.has(name),line+' 助手另用了 '+name);
             results[line]={cmd,trace};
             total+=trace.length;
         }

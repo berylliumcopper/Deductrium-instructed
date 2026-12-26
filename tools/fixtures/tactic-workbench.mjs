@@ -53,7 +53,7 @@ export async function tacticWorkbench(){
                 assertValid(input);
                 return input;
             }
-            let replaced=0;
+            let replaced=0,generated;
             const trace=[];
             try{
                 for(const row of rows){
@@ -83,6 +83,7 @@ export async function tacticWorkbench(){
                         out.onblur({batch:true});
                         assertValid(out);
                     }
+                    generated=out.value;
                 }
                 if(cmd&&replaced!==1)throw Error('未替换唯一一行');
                 if(!q&&!cmd)return {trace}; // Standalone post-proof example rows.
@@ -91,7 +92,7 @@ export async function tacticWorkbench(){
                     if(!test.rows.length||!test.matches(test.rows[0]))throw Error('助手给出的证明未通过本题验算');
                 }else if(!(q.kind==='t:='?gui.queryDefPuzzle(q.name.slice(2)):gui.queryType(q.target,true)))throw Error('题目验关失败');
             }catch(e){return {error:String(e),trace};}
-            return {trace};
+            return {trace,generated};
         };
     });
     return {browser,page};

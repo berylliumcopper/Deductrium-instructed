@@ -314,7 +314,8 @@ try{
   assert.doesNotMatch(await page.locator('#target .feedback').textContent(),/本次已领/);
   await input.fill('a1 B B');
   await run("Array.from(document.querySelectorAll('#page .question-row')).find(b=>b.title==="+JSON.stringify(firstQuestion)+").click()");
-  await until(async()=>await input.inputValue()==='a1 A B','恢复题目草稿');
+  // Restoring the input precedes the book and target redraw.
+  await until(async()=>await input.inputValue()==='a1 A B'&&await run("!document.body.hasAttribute('aria-busy')"),'恢复题目草稿');
   await assertOpeningHasNoCoin();
   await page.setViewportSize({width:390,height:844});
   assert(await run('document.documentElement.scrollWidth<=innerWidth+1'),'手机横向溢出');

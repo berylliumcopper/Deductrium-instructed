@@ -1,5 +1,5 @@
 export const typeTactics={
-    'opt.stairs':{title:"把相邻两级的等式一起往前推",replaceFrom:"compareS",steps:[
+    'opt.stairs':{title:"把相邻两级的等式一起往前推",steps:[
         ["hyp pairs:Pn:nat,(diag n 0=fib (succ n)) X (diag (succ n) 0=fib (succ (succ n)))","归纳目标","要算第 n+2 级，得知道前两级的走法数。把第 n 级和第 n+1 级的等式配成一对。"],
         ["intro n","归纳目标","固定这对等式的起点 n。"],
         ["destruct n","按起点归纳","先核对第 0、1 级，再把起点向前移一级。"],
@@ -15,7 +15,7 @@ export const typeTactics={
         ["intro n","回到原题","相邻两级的等式已经证完。现在给定题目中的级数 n。"],
         ["exact pr0 (pairs n)","回到原题","取这对等式的第一条。diag n 0 就是 diagSum Combin n。"],
     ]},
-    'opt.probe':{title:"从灯灭时的子树算出整棵树的界",replaceFrom:"joinD",steps:[
+    'opt.probe':{title:"从灯灭时的子树算出整棵树的界",steps:[
         ["hyp step:Pl:labelD,jobD l","树的归纳步","先解决一个节点的问题。已知各棵子树的界，怎样给这个节点也找一个界？"],
         ["apply ind_Sum jobD stopD","按标签分类","标签是布尔值时已经到了叶子，用 stopD。还要处理标签是灯号的情形。"],
         ["intro n","查询节点","这个节点先读 n 号灯。"],
@@ -31,7 +31,7 @@ export const typeTactics={
         ["intro l g","整棵树","取根的标签 l，用 g i 表示沿分支 i 走到的子树。"],
         ["exact step l (Li:fanD l.runD (g i))","整棵树","把各棵子树的输出函数交给 step。它还要的各分支的界，恰好就是树归纳给出的假设。"],
     ]},
-    'opt.circle':{title:"用假设的右逆把截面带回原来的圆周",replaceFrom:"probeR",steps:[
+    'opt.circle':{title:"用假设的右逆把截面带回原来的圆周",steps:[
         ["intro w","起步","固定基点处的闭路 w。记沿 w 走两次所定义的圆周映射为 D。"],
         ["expand not","反设","展开否定，假设 D 有右逆，目标就变成导出矛盾。"],
         ["intro s","反设","记右逆为 f，即 pr0 s。对每个 x，prd1 s x 给出 D(f(x))=x。"],
@@ -40,7 +40,7 @@ export const typeTactics={
         ["apply trans coverR (prd1 s x)","传输颜色","沿 D(f(x))=x 传输。目标退回到起点 D(f(x)) 处的颜色。"],
         ["exact choiceR w (pr0 s x)","传输颜色","在 f(x) 处取新族的截面 choiceR w，得到所需的颜色。"],
     ]},
-    'opt.poly.give':{title:"从输出的标签判定一个纯命题",replaceFrom:"tagNo",steps:[
+    'opt.poly.give':{title:"从输出的标签判定一个纯命题",steps:[
         ["intro w","起步","取出题设给的依赖对。"],
         ["destruct w","起步","w0 是作用在每个类型上的函数，w1 保证它在 Bool 上把 0b 送到了别处。"],
         ["intro t","起步","要在 [[t]] 和它的否定之间选一边。截断 [[t]] 是纯命题，先对任意纯命题证明这件事。"],
@@ -62,7 +62,7 @@ export const typeTactics={
         ["exact w1 (tagKeep w0 p h d u)","输出仍是左标签","tagKeep 说明此时 w0 Bool 0b=0b，和 w1 矛盾。"],
         ["exact decide [[t]] (truncProp t)","回到原题","把 p 取成 [[t]]，用 truncProp t 证明它是纯命题。"],
     ]},
-    'opt.poly.get':{title:"为什么选出的函数一定会移动 0b",replaceFrom:"goodPick",steps:[
+    'opt.poly.get':{title:"为什么选出的函数一定会移动 0b",steps:[
         ["intro m","起步","记题设给的判定方法为 m。它对任意类型 a 判断 [[a]] 是否成立。"],
         ["ex freshFn m","选函数","取刚才定义的函数。只剩下证明它在 Bool 上不会把 0b 送回自身。"],
         ["hyp move:Pr:[[tryPoint Bool 0b]]+(not [[tryPoint Bool 0b]]),not(pickFn Bool 0b r=0b)","按判定结果分类","要分类讨论 m 的回答，就把回答单独记作 r。证明无论 r 走哪一支，pickFn 都不可能返回 0b。"],
@@ -76,7 +76,7 @@ export const typeTactics={
         ["exact rr [oneUnique]","否定回答","先前已证 1b 连同 0b≠1b 的证明是中心。把可缩性证明 oneUnique 放入截断，便与 rr 矛盾。"],
         ["exact move (m (tryPoint Bool 0b))","代入实际回答","把 m 的回答代回去。此时 pickFn 的值正是 freshFn m Bool 0b。"],
     ]},
-    'opt.fixed':{title:"用行号选出不动点",replaceFrom:"findRow",steps:[
+    'opt.fixed':{title:"用行号选出不动点",steps:[
         ["intro a b e s f","起步","表 e 的行号和列号都取自 a。给定任意函数 h : a→b，s 能找出逐列等于 h 的一行。现在要给 f 找不动点。"],
         ["hyp row:Si:a,Px:a,e i x=f (e x x)","找一行","读出对角线上的 e x x，再对它作用一次 f。先找一行，要求第 x 列恰好是 f (e x x)。"],
         ["exact s (Lx:a.f (e x x))","找一行","把这个函数交给 s，就有了行号和逐列的等式。"],

@@ -152,7 +152,8 @@ try{
             const panel=article.querySelector('.tactic-recipe');
             if(!panel)continue;
             panels++;
-            panel.open=true;panel.dispatchEvent(new Event('toggle'));
+            if(panel.closest('[data-command]')||panel.hidden||!article.querySelector('.direct-proof')?.hidden)
+                throw Error('证明助手混在逐行代码中 '+n);
             for(const el of panel.querySelectorAll('.tactic-source')){
                 if(!destinations.has(el.hash))throw Error('策略来源无法回查 '+n+' '+el.hash);
                 links++;

@@ -8,13 +8,13 @@ import {readFile} from 'node:fs/promises';
 import {sections as fs,lessonFor as fsLesson} from '../../guided/content/logic/fs.mjs';
 import {sections as tt,lessonFor as ttLesson} from '../../guided/content/types/tt.mjs';
 import {buildLibrary,newBook,chapters,chapterIntros} from '../../guided/course/library.mjs';
-import {groupSpecs,purposes} from '../../guided/content/curriculum.mjs';
+import {groupSpecs,purposes,sectionForLine} from '../../guided/content/curriculum.mjs';
 import {reflectionQuestions} from '../../guided/content/questions/reflection-questions.mjs';
 import {questionStatement} from '../../guided/content/statements/statements.mjs';
 import {ASTParser as FormalParser} from '../../guided/engine/fs/astparser.js';
 import {ASTParser as TypeParser} from '../../guided/engine/tt/astparser.js';
 import {lessonFlow} from '../../guided/course/lesson-flow.mjs';
-import {cardsByLine,cardForTool} from '../../guided/course/unlock-cards.mjs';
+import {cardsByLine,cardForTool,inCardSection} from '../../guided/course/unlock-cards.mjs';
 import {proofSources,visibleTools} from '../../guided/course/proof-unlocks.mjs';
 import {packById} from '../../guided/course/pack-access.mjs';
 import {courseReadings} from '../../guided/course/readings.mjs';
@@ -106,14 +106,19 @@ assert(library.isOpen(library.sectionMap.get('pro-first'),first));
 assert(!library.isOpen(library.sectionMap.get('logic-macro'),first));
 first.passed.push('aa');assert(library.isOpen(library.sectionMap.get('logic-macro'),first));
 const sourceLines=new Set([...library.byId.values()].map(q=>q.sourceLine));
+const bookCards=new Set();
 for(const [line,cards] of cardsByLine){
   assert(sourceLines.has(line),'missing unlock source '+line);
   assert.equal(cards.length,new Set(cards).size,'duplicate card '+line);
   for(const card of cards){
     assert(card.title?.trim()&&card.purpose?.trim(),'missing card copy '+line);
     assert(!/(?:第\s*\d+\s*题|book\d+L|\btt[a-z]+\b|钥匙)/.test(card.title+card.purpose),'internal name in '+card.title);
-    assert(card.lines.includes(line)||card.gates.some(g=>g.after?.includes(line)||
-      g.approaches?.some(path=>path.includes(line))),'misplaced card '+line);
+    assert(card.lines.includes(line)||card.entrance?.lines[0]===line||
+      card.entrance?.near?.includes(line)&&card.ids.some(id=>requiredProofTools(qs.find(q=>q.sourceLine===line)).includes(id))||
+      card.gates.some(g=>g.after?.includes(line)||
+      g.approaches?.some(path=>path.includes(line))||g.requires&&
+      (cardForTool.get(g.requires)?.lines.includes(line)||g.near?.includes(line))),'misplaced card '+line);
+    if(inCardSection(card,sectionForLine.get(line)))bookCards.add(card);
   }
 }
 for(const line of [290,153,193]){
@@ -122,7 +127,19 @@ for(const line of [290,153,193]){
 for(const route of proofSources)for(const id of visibleTools(route.tools)){
   if(packById.has(id))continue;
   const card=cardForTool.get(id);
-  assert(card&&route.lines.every(n=>cardsByLine.get(n)?.includes(card)),'missing unlock card '+id);
+  assert(bookCards.has(card)&&route.lines.every(n=>cardsByLine.get(n)?.includes(card)),'missing unlock card '+id);
+}
+// Search reads the purchase catalogue directly. Start here as well, so
+// skipping an entire kind of purchase in the book cannot pass unnoticed.
+for(const gate of allTolls){
+  if(gate.hint)continue;
+  const ids=visibleTools(gate.grants);
+  if(!ids.length)assert([...bookCards].some(c=>c.entrance===gate),'missing exercise entrance '+gate.title);
+  for(const id of ids){
+    const pack=packById.get(id),card=cardForTool.get(id);
+    assert(pack?pack.fee===gate||pack.shortcut===gate:bookCards.has(card)&&card.gates.includes(gate),
+      'missing purchase in book '+gate.title+' / '+id);
+  }
 }
 // The renderer inserts a lesson *before* its exercise. Check examples before
 // granting that exercise's tools, including the student-defined functions.

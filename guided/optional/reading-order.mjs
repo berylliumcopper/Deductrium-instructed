@@ -81,3 +81,10 @@ export const sectionDomain={
     'sets-int':'Z','arith-signed':'Z','arith-fractions':'Q',
     'arith-cuts':'R','arith-limits':'R'
 };
+
+// Reading positions only. The offer itself defines the proof and price.
+// The original kit+* card also introduces the natural-number extension.
+export const offerAfter=new Map([
+    [735,'polyN'],[763,'kitZ'],['opt.test.z','polyZ'],
+    [2794,'kitQ'],['opt.test.q','polyQ'],[2848,'kitR'],[2846,'polyR']
+]);

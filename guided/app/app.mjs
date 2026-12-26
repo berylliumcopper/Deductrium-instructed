@@ -214,7 +214,7 @@ const sec=()=>readingSection(book.section), current=()=>lookup(book.question);
 const extra=optionalReader({$,make,button,append,clear,showDialog,showSheet,closeSheet,busy,toast,
   rpc,last:()=>book.lastOptional,status:()=>engineStatus,select:chooseFromIndex,
   byLine,current,mobilePane,download,presentLayer,toolLink,
-  list:root=>renderContents(root,true),card:indexQuestion,conditionBlock,conditionLine,proofLink,
+  list:root=>renderContents(root,true),card:indexQuestion,conditionBlock,conditionLine,proofLink,unlockCard,
   update:async status=>{
     const previous=engineStatus.optional,q=current();
     if(previous.enabled!==status.optional.enabled){
@@ -589,10 +589,13 @@ function packConditions(pack,subject,fold=false,lists){
   block.classList.add('pack-condition');
   return block;
 }
-function unlockContents(ids,pack){
+function unlockContents(ids,pack,entrance){
   const row=make('div',null,'unlock-contents'),body=make('span',null,'unlock-items');
   const exercise=cardForTool.get(ids[0])?.exercise;
-  if(exercise)body.textContent='「'+qTitle(byLine.get(exercise))+'」';
+  if(entrance&&!ids.length){
+    const first='「'+qTitle(byLine.get(entrance.lines[0]))+'」';
+    body.textContent=entrance.lines.length===1?first:first+'等 '+entrance.lines.length+' 道练习';
+  }else if(exercise)body.textContent='「'+qTitle(byLine.get(exercise))+'」';
   else if(pack){
     const count=pack.rules.length;
     if(pack.rules.some(rule=>pack.requires?.[rule])){
@@ -624,6 +627,10 @@ function packPreview(pack,subject,lists){
   const card=unlockCard(pack.title,packState(pack),()=>openPacks(pack.id),packConditions(pack,subject,!subject,lists),unlockContents([],pack));
   card.classList.add('pack-offer');card.dataset.pack=pack.id;
   card.append(make('small',pack.purpose,'unlock-purpose'));
+  if(pack.id==='kit+*'&&extra.enabled()){
+    const link=button('自然数运算律包',()=>extra.open('N'),'pack-source route-link');
+    card.append(append(make('small',null,'unlock-purpose'),'取得本包后，可在「',link,'」中补入 x+x=2*x，无需另付费。'));
+  }
   return card;
 }
 // The automatic prover has two independent prerequisites. Keep the
@@ -699,30 +706,45 @@ function purchaseConditions(rawGate,{subject,route,list,showPrice=true}={}){
   }
   return rows;
 }
-function proofConditions({route,lines,any,gates,title},subject,lists){
+function proofConditions({route,lines,any,gates,title,entrance},subject,lists){
   const rows=[];
   if(lines.length)rows.push(...proofRows(route,lines,any,title,subject,lists));
   for(const gate of gates)rows.push(...purchaseConditions(gate,{subject,route,list:rows[0]}));
+  if(entrance?.bypass)rows.push(questionCondition([entrance.bypass],{subject,prefix:'也可通过',suffix:'免付入口费'}));
   return conditionBlock(...rows);
 }
-function unlockNotes(q,seen=new Set(),subject,lists){
+function unlockNotes(q,seen=new Set(),subject,lists,before=false){
   const notes=[];
+  const filtered=!subject&&onlyMissing&&hasPassed(q);
   const uses=library.usesOfDefinition.get(q.id);
-  if(uses)notes.push(make('small','在类型层定义 '+q.name.slice(2)+'，后面有 '+uses.length+' 道练习会用到它。','pack-label'));
+  if(uses&&!before&&!filtered)notes.push(make('small','在类型层定义 '+q.name.slice(2)+'，后面有 '+uses.length+' 道练习会用到它。','pack-label'));
   for(const entry of cardsByLine.get(q.sourceLine)||[]){
-    if(seen.has(entry)||!subject&&!inCardSection(entry,q.section))continue;
+    if(seen.has(entry)||!subject&&(!!entry.entrance!==before||!inCardSection(entry,q.section)))continue;
+    const {ids,title,purpose,route,any,lines,gates,entrance}=entry;
+    const owned=ids.length?ids.every(canUseTool):!tollDue(entrance),passed=passedLines();
+    // Passing the exercise can be the very event that makes a purchase
+    // possible. Keep that offer even when its exercise row is filtered out.
+    if(filtered&&(route||entrance||owned||gates.every(g=>missingRequirement(g,passed))))continue;
     seen.add(entry);
-    const {ids,title,purpose,route,any,lines,gates}=entry;
-    const owned=ids.every(canUseTool),passed=passedLines();
     const eligible=route&&lines.some(n=>passed.has(n))&&(any||meetsProof(route,passed,recorded));
     const state=owned?'已解锁':eligible?'可领取':purchaseState(gates,passed);
     const refs=theoremCards.filter(c=>ids.includes(c.unlock));
     const id=ids.find(t=>!canUseTool(t))||ids[0];
-    const open=!owned&&(gates.length||eligible||lines.length>1)?()=>openUnlocks({tool:id}):
+    const open=!owned&&entrance?()=>openUnlocks({gate:entrance.id}):
+      !owned&&(gates.length||eligible||lines.length>1)?()=>openUnlocks({tool:id}):
       refs.length?()=>openTools('',refs.map(c=>c.id)):null;
-    const card=unlockCard(title,state,open,proofConditions(entry,subject,lists),unlockContents(ids));
+    const card=unlockCard(title,state,open,proofConditions(entry,subject,lists),unlockContents(ids,null,entrance));
     card.append(make('small',purpose,'unlock-purpose'));
     notes.push(card);
+  }
+  // Parallel chapters share a receipt. Link to it where the reader can
+  // enter without having visited the page with the full introduction.
+  if(before)for(const gate of tollsFor(q)){
+    const entry=cardForTool.get(gate.grants[0]);
+    if(entry?.entrance!==gate||seen.has(entry)||!tollDue(gate))continue;
+    seen.add(entry);
+    const link=button(entry.title,()=>openUnlocks({gate:gate.id}),'pack-source route-link');
+    notes.push(append(make('small',null,'pack-label'),'本题需要「',link,'」 · '+mass(gate.cost,3)));
   }
   return notes;
 }
@@ -1007,7 +1029,7 @@ function showToll(host,gate,passed,expanded,alternative=false){
   card.append(make('summary',title+' · '+(alternative?'':gate.hint?'仅提示 · ':gate.shortcut?'直接取得 · ':'')+
     (open?(owned?'已解锁':gate.approaches&&engineStatus.paidTolls?.includes(gate.id)?'已付费':tollLabel(gate)):price)));
   const tools=visibleTools(gate.grants);
-  if(!embedded)append(card,unlockContents(tools,pack),pack?packConditions(pack):null);
+  if(!embedded)append(card,unlockContents(tools,pack,!gate.hint&&gate.lines.length?gate:null),pack?packConditions(pack):null);
   if(gate.description)card.append(make('p',gate.description));
   if(!pack){
     const rows=purchaseConditions(gate,{showPrice:false});
@@ -1330,10 +1352,19 @@ function renderPage(preserve=false){
   const award=sectionRewards(qs);
   if(award)page.append(make('small',award,'section-awards'));
   const shownUnlocks=new Set(),shownPacks=new Set(),lists=new Map();
+  function afterExercise(host,q,shown){
+    for(const pack of packsFor(q)){
+      if(!inCardSection(pack,s.id)||shownPacks.has(pack)||!shown&&packOwned(pack))continue;
+      host.append(packPreview(pack,null,lists));
+      shownPacks.add(pack);
+    }
+    append(host,...unlockNotes(q,shownUnlocks,null,lists),...extra.offerNotes(q,!shown));
+  }
   for(const g of groups){
-    const remaining=g.questions.filter(q=>!hasPassed(q));
-    const visible=onlyMissing?remaining:g.questions;
-    if(!visible.length)continue;
+    if(onlyMissing&&g.questions.every(hasPassed)){
+      for(const q of g.questions)afterExercise(page,q,false);
+      continue;
+    }
     const part=make('section',null,'exercise-group');part.id=g.id;part.tabIndex=-1;
     const heading=[make('h3',g.title),progressTally(counts(g.questions)),...g.intro.split('\n').map(text=>make('p',text))];
     // When a group opens with a question, let the reader see it before
@@ -1346,6 +1377,7 @@ function renderPage(preserve=false){
       if(q.sourceLine!==g.lines[0])explainBefore(list,q.sourceLine);
       const shown=!onlyMissing||!hasPassed(q);
       if(shown){
+        append(list,...unlockNotes(q,shownUnlocks,null,lists,true));
         if(q.claim&&!onlyMissing)list.append(make('pre',q.target,'example'));
         if(q.option&&!onlyMissing)extra.demos.append(list,q.id,'page');
         const purpose=purposeFor(q);
@@ -1353,10 +1385,7 @@ function renderPage(preserve=false){
           purpose?make('small',purpose,'question-purpose'):null);
         list.append(row);
       }
-      for(const pack of packsFor(q)){
-        if(inCardSection(pack,s.id)&&!shownPacks.has(pack)&&(shown||!packOwned(pack))){list.append(packPreview(pack,null,lists));shownPacks.add(pack)}
-      }
-      if(shown)append(list,...unlockNotes(q,shownUnlocks,null,lists));
+      afterExercise(list,q,shown);
     }
     append(page,append(part,list));
   }
@@ -1620,6 +1649,7 @@ function renderPaidHints(host,q,{levels,read:available}){
         engineStatus=q.option?await rpc('buyExtra',{id:q.id,step:i}):await rpc('purchaseHint',{id:q.id,level:i+1});
         engineDirty=true;
         const stored=await queueSave(true);
+        renderPage(true);
         renderTarget();const opened=$('hint-pane').querySelector('[data-hint-level="'+(i+1)+'"]');
         if(!stored)throw Error('提示已在工作台开放，本地保存失败。请在关闭前导出存档。');
         if(opened)opened.open=true;toast(tiered?'这一级提示已开放。':'已购买讲解，可以随时回来读。');

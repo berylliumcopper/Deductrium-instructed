@@ -1,10 +1,11 @@
-.tactic-jump,.tactic-recipe{color:var(--green);background:var(--wash,#f1f6ee);border:1px solid var(--line);border-radius:8px}
-.tactic-jump{font-size:.92rem;font-weight:600}
-.tactic-recipe{container-type:inline-size;overflow-wrap:anywhere;margin:.8rem 0 0 -1.85rem;scroll-margin-top:1rem;font-size:.94rem;color:var(--ink,#243a31)}
-.tactic-recipe>summary{padding:.75rem 1rem;font-size:1rem}
-.tactic-recipe>summary span{margin-left:1em;font-weight:500}
+.proof-input{container-type:inline-size;margin-top:.9rem;scroll-margin-top:4rem}
+.proof-input-controls{display:flex;gap:.45rem;align-items:center;flex-wrap:wrap;margin-bottom:.55rem;font-size:.92rem}
+.proof-input-controls button{font-size:inherit}
+.proof-input-controls [aria-pressed=true]{background:var(--green);color:var(--paper,#fff);border-color:var(--green)}
+.proof-input [hidden]{display:none}
+.tactic-recipe{container-type:inline-size;overflow-wrap:anywhere;background:var(--wash,#f1f6ee);border:1px solid var(--line);border-radius:6px;font-size:.94rem;color:var(--ink,#243a31)}
 .tactic-start,.tactic-detail{background:var(--paper,white)}
-.tactic-start{border-block:1px solid var(--line);padding:.85rem 1rem;font-size:.9rem}
+.tactic-start{border-bottom:1px solid var(--line);padding:.85rem 1rem;font-size:.9rem}
 .tactic-recipe code{font: .92rem/1.52 Consolas,"Microsoft YaHei",monospace}
 .tactic-snippet,.tactic-bar,.tactic-scope,.tactic-pending>div,.tactic-step{display:flex;align-items:center;gap:.55rem}
 .tactic-snippet{padding:.44rem .55rem .44rem .78rem;background:var(--wash,#f1f6ee);border-radius:5px;flex-wrap:wrap;margin:.45rem 0}
@@ -47,7 +48,7 @@ html[data-theme=dark] .tactic-bar button:disabled{color:var(--soft);background:v
     .tactic-rail{display:flex;overflow-x:auto;gap:.2rem;padding:.4rem}
     .tactic-step{flex:none;width:auto;max-width:75%}
     .tactic-step small{display:none}
-    .tactic-recipe>summary span{display:block;margin-left:0}
+    .proof-input-controls span{flex-basis:100%}
     .tactic-bar{gap:.25em}
     .tactic-bar button{padding-inline:.45em}
 }

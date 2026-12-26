@@ -8,13 +8,6 @@ import {mass} from './mass.mjs';
 export function tacticFor(q,record){
     const line=q.sourceLine,recipe=record?.assistant??recipes[line],result=record?.traceData??traces[line];
     if(!recipe||!result||result.cmd!==record?.sections?.at(-1)?.commands.at(-1))return;
-    if(result.replaced>1){
-        const sections=record.sections;
-        let i=sections.length-1,j=sections[i].commands.length-result.replaced;
-        while(j<0&&i>0)j+=sections[--i].commands.length;
-        if(!sections[i].commands[j]?.startsWith(recipe.replaceFrom+' := '))return;
-        return {...recipe,...result,target:q.target,start:{i,j}};
-    }
     return {...recipe,...result,target:q.target};
 }
 
@@ -35,16 +28,30 @@ export function tacticSources(guide){
     }
     return sources;
 }
-export function tacticPanel(recipe,copy,sources,line){
-    const box=node('details','tactic-recipe');
-    const summary=node('summary',null,'证明助手 · '+recipe.trace.length+' 步');
-    summary.append(node('span',null,recipe.title));
-    box.append(summary);
-    box.addEventListener('toggle',function init(){
-        if(!box.open)return;
-        box.removeEventListener('toggle',init);
-        fill(box,recipe,copy,sources,line);
-    });
+// Both controls write one and the same conclusion. The prefix stays in
+// place and is never copied as part of either input.
+export function finalInput(direct,recipe,copy,sources,line,last){
+    const box=node('div','proof-input');
+    const controls=node('div','proof-input-controls');
+    const label=last?'最后一行的输入方式':'输入方式';
+    controls.setAttribute('role','group');
+    controls.setAttribute('aria-label',label);
+    const assist=node('button','tactic-jump','证明助手 · '+recipe.trace.length+' 步');
+    const raw=node('button','tactic-direct','直接输入');
+    assist.type=raw.type='button';
+    controls.append(node('span',null,label),assist,raw);
+    const panel=node('div','tactic-recipe');
+    function select(usingAssistant){
+        assist.setAttribute('aria-pressed',String(usingAssistant));
+        raw.setAttribute('aria-pressed',String(!usingAssistant));
+        panel.hidden=!usingAssistant;
+        direct.hidden=usingAssistant;
+        if(usingAssistant&&!panel.hasChildNodes())fill(panel,recipe,copy,sources,line);
+    }
+    assist.onclick=()=>select(true);
+    raw.onclick=()=>select(false);
+    box.append(controls,panel,direct);
+    select(true);
     return box;
 }
 
@@ -60,18 +67,9 @@ function fill(box,recipe,copy,sources,line){
         wrap.append(code,button,status);
         return wrap;
     }
-    const start=recipe.start;
-    let instruction='可以用下面的步骤代替上一行代码。保留前面的笔记，';
-    if(start){
-        const prefix=start.j?'先写到第 '+(start.i+1)+' 段第 '+start.j+' 行。':
-            start.i?'先写完前 '+start.i+' 段。':'本题的证明可以全部用助手完成。';
-        instruction=prefix+'从 '+recipe.replaceFrom+' 到 '+name+' 的 '+recipe.replaced+' 行都可以省去。';
-    }
-    top.append(node('div',null,instruction+'把目标写入新行，点该行的「证明」。'),
-        snippet(target,'复制目标'));
     const extras=optionalTolls(recipe).map(id=>tolls.find(t=>t.sourceLine===id));
     if(extras.length){
-        const note=node('div','tactic-cost','本示范用到的选购策略');
+        const note=node('div','tactic-cost','用到的选购策略');
         for(const item of extras){
             const first=sources.get(item.sourceLine),label=unlockItems(item.grants).join('、');
             if(first===line)note.append(node('span',null,gateTitle(item)+'　'+label+' · '+mass(item.cost)));
@@ -81,14 +79,16 @@ function fill(box,recipe,copy,sources,line){
                 note.append(a);
             }
         }
+        note.append('没有这些策略时，选「直接输入」即可。');
         top.append(note);
     }
+    top.append(node('div',null,'把目标写入笔记新行，点该行的「证明」。每输入一条命令，按一次回车。'),snippet(target,'复制目标'));
     if(name){
         const save=node('div','tactic-save','完成后，在助手生成的证明行首加上 ');
-        save.append(node('code',null,name+' := '),'，再验算一次，名字就和逐行解法一致了。');
+        save.append(node('code',null,name+' := '),'，再验算一次，以后就能按这个名字引用它。');
         top.append(save);
     }
-    top.append(node('div','tactic-instruction','选一步查看输入前的状态。每次在助手中输入一条命令，按回车后看下一步。'));
+    top.append(node('div','tactic-instruction','选一步，查看输入该命令前的已知条件和目标。'));
     const body=node('div','tactic-body'),rail=node('div','tactic-rail');
     rail.setAttribute('role','group');
     rail.setAttribute('aria-label','按步骤查看命令');

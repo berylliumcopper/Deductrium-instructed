@@ -6,7 +6,7 @@ const placements = {
   'logic-macro':[45,86,208,219],
   'logic-neg':[84,260,287],
   'logic-connect':[157,137],
-  'logic-meta':[210,221],
+  'logic-meta':[210,221,301],
   'logic-rewrite':[682,684],
   'first-scope':[326,326,335],
   'first-sub':[363,359,353],

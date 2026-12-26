@@ -10,6 +10,7 @@ import {measure,measureGamePage} from './game-render.mjs';
 import {toggleExtras} from './settings-ui.mjs';
 import {buildLibrary,newBook} from '../../guided/course/library.mjs';
 import {groupSpecs} from '../../guided/content/curriculum.mjs';
+import {mass} from '../../guided/app/mass.mjs';
 import {sections as logicSections,lessonFor as logicLesson} from '../../guided/content/logic/fs.mjs';
 import {sections as typeSections,lessonFor} from '../../guided/content/types/tt.mjs';
 const root=new URL('../../',import.meta.url);
@@ -371,6 +372,13 @@ const sectionTools={
     'arith-ind':'N','arith-order':'N','arith-prime':'N',
     'sets-int':'Z','arith-signed':'Z','arith-fractions':'Q','arith-cuts':'R','arith-limits':'R'
 };
+const offerPositions={
+    'arith-ind':[[735,'polyN']],
+    'arith-signed':[[763,'kitZ'],['opt.test.z','polyZ']],
+    'arith-fractions':[[2794,'kitQ'],['opt.test.q','polyQ']],
+    'arith-cuts':[[2848,'kitR'],[2846,'polyR']]
+};
+const bookOffer=id=>'#page .unlock-card[data-offer="'+id+'"]';
 const contents='#index-results > .tree-branch > .tree-branch';
 async function readFromContents(p,sectionIndex,groupIndex){
     await p.locator('#open-index').click();
@@ -460,6 +468,26 @@ async function integratedRows(){
             const shortcuts=p.locator('#page .section-shortcuts [data-domain]');
             const domains=await shortcuts.evaluateAll(nodes=>nodes.map(n=>n.dataset.domain));
             assert.deepEqual(domains,enabled&&sectionTools[s.id]?[sectionTools[s.id]]:[],s.id);
+            const placed=await p.locator('#page .unlock-card[data-offer]').evaluateAll(nodes=>nodes.map(el=>{
+                let row=el.previousElementSibling;
+                while(row&&!row.matches('.question-row'))row=row.previousElementSibling;
+                return [row?.dataset.questionId,el.dataset.offer];
+            }));
+            const expectedOffers=enabled?offerPositions[s.id]??[]:[];
+            assert.deepEqual(placed,expectedOffers.map(([anchor,id])=>[typeof anchor==='number'?q(anchor).id:anchor,id]),s.id);
+            for(const [,id] of expectedOffers){
+                const note=p.locator(bookOffer(id));
+                assert.equal(await note.locator('.pack-status').innerText(),'已解锁');
+                assert.equal(await note.locator('.unlock-condition').count(),0);
+                await note.locator('button.pack-name').click();
+                await p.locator('#optional-content [data-offer="'+id+'"]:focus').waitFor();
+                await p.locator('#optional-sheet .close').click();
+            }
+            if(s.id==='arith-ind'){
+                const pack=p.locator('#page .unlock-card[data-pack="kit+*"]');
+                assert.equal(await pack.count(),1);
+                assert.equal(await pack.getByRole('button',{name:'自然数运算律包',exact:true}).count(),enabled?1:0);
+            }
             assert.equal(await p.locator('#page .question-list .extra-item').count(),0);
             if(domains.length){
                 await shortcuts.click();
@@ -547,6 +575,71 @@ async function integratedRows(){
         await readFromContents(p,sections.findIndex(s=>s.id==='tt-algebra'));
         assert.equal(await p.locator(electiveRow(stairs.id)).count(),1);
         console.log('48 original sections, 9 separate groups, 10 exercises, section tools, search, quick menu, guide, reload and switch OK');
+    }finally{await p.close()}
+}
+async function offerCards(){
+    assert.deepEqual(new Set(Object.values(offerPositions).flat().map(([,id])=>id)),
+        new Set(offers.filter(o=>o.id!=='kitN').map(o=>o.id)),'每个新增工具都应有正文入口');
+    const p=await guided();
+    try{
+        await toggleExtras(p,true);
+        const blank=await rpc(p,'snapshot');
+        const tools=['macro','1st','peano','add-mul','mcvt','mct','midt','mdt','mcmt','dZn','dZ+','dZ*','dZop','dQn','dQop1','dQ*','dQ/','dRn','dR+','dR-','dR*'];
+        async function load(section,lines,amount=100000){
+            const engine=structuredClone(blank),historical=lines.map(n=>q(n).id);
+            engine.current.global[0].push(...historical,...tools);
+            engine.current.global[1]=amount;
+            const book={...newBook(),historical,section,opened:[section],question:historical.at(-1),preview:true};
+            const data=JSON.stringify({format:'deductrium-guided',version:1,engine,book});
+            await p.locator('#open-save').click();
+            await p.locator('#import-file').setInputFiles({name:'offers.json',mimeType:'application/json',buffer:Buffer.from(data)});
+            await p.locator('#import-preview button').click();await idle(p);
+        }
+        const status=id=>p.locator(bookOffer(id)+' .pack-status').innerText();
+        for(const [section,positions] of Object.entries(offerPositions)){
+            await load(section,[positions[0][0]]);
+            for(const [,id] of positions){
+                const o=offers.find(o=>o.id===id),note=p.locator(bookOffer(id));
+                assert.equal(await note.locator('.pack-name').innerText(),o.title);
+                assert.equal(await status(id),id==='kitR'?'可购买':'未解锁');
+                assert((await note.innerText()).includes(mass(o.price)));
+                const requires=o.requires.filter(key=>typeof key==='number'||exercise(key));
+                const proofs=await note.locator('.proof-link > span:first-child').allTextContents();
+                assert.deepEqual(proofs,[...requires,...o.any??[]].map(key=>typeof key==='number'?questionTitle(key):exercise(key).title),id);
+                if(o.poly){
+                    const kit=offers.find(t=>t.id==='kit'+o.domain);
+                    await note.getByRole('button',{name:kit.title,exact:true}).click();
+                    await p.locator('#optional-content [data-offer="'+kit.id+'"]:focus').waitFor();
+                    await p.locator('#optional-sheet .close').click();
+                }
+            }
+        }
+        const o=offers.find(o=>o.id==='kitZ');
+        await load('arith-signed',[576,763],o.price-1);
+        const gap=1+(await rpc(p,'status')).optional.reserve;
+        assert.equal(await status('kitZ'),'还差 '+mass(gap));
+        const openKit=()=>p.locator(bookOffer('kitZ')+' .pack-name').click();
+        const buyKit=p.locator('#optional-content [data-offer=kitZ] .primary');
+        await openKit();
+        assert(await buyKit.isDisabled());
+        await p.locator('#optional-sheet .close').click();
+        await load('arith-signed',[576,763]);
+        assert.equal(await status('kitZ'),'可购买');
+        await p.locator('#page .practice-head button').filter({hasText:'只看未通过'}).click();
+        assert.equal(await p.locator('#page [data-question-id="'+q(763).id+'"]').count(),0);
+        assert.equal(await status('kitZ'),'可购买');
+        await p.locator('#page .practice-head button').filter({hasText:'显示全部'}).click();
+        await openKit();await buyKit.click();await idle(p);
+        await p.locator('#optional-sheet .close').click();
+        assert.equal(await status('kitZ'),'已解锁');
+        assert.equal(await status('polyZ'),'未解锁');
+        assert.equal((await rpc(p,'status')).amount,100000-o.price);
+        await toggleExtras(p,false);
+        assert.equal(await p.locator('#page .unlock-card[data-offer]').count(),0);
+        await toggleExtras(p,true);
+        assert.equal(await status('kitZ'),'已解锁');
+        assert.equal((await rpc(p,'status')).amount,100000-o.price);
+        console.log('Survival offer cards: all seven prices and prerequisites, wallet, purchase and toggle OK');
     }finally{await p.close()}
 }
 const toRedBlue=async p=>{
@@ -2257,6 +2350,6 @@ async function mixed(){
     console.log('Z, Q qualification proofs + downstream ZQR macro across real native UI OK');
 }
 try{
-    for(const test of [startup,ui,teachingExamples,mobile,readerNavigation,integratedRows,lessonInteractions,gameChapter,gameEntrance,shortRoutes,notationLinks,definitionShelf,course,alternatingHints,stairs,splitComparisons,redBlue,gameVariants,cancelSearch,games,gameRender,constructive,prepaidNatural,algebra,creativeReal,realDefinitions,command,mixed,pell,speed])if(!process.argv[2]||process.argv.includes(test.name))await test();
+    for(const test of [startup,ui,teachingExamples,mobile,readerNavigation,integratedRows,offerCards,lessonInteractions,gameChapter,gameEntrance,shortRoutes,notationLinks,definitionShelf,course,alternatingHints,stairs,splitComparisons,redBlue,gameVariants,cancelSearch,games,gameRender,constructive,prepaidNatural,algebra,creativeReal,realDefinitions,command,mixed,pell,speed])if(!process.argv[2]||process.argv.includes(test.name))await test();
     assert.deepEqual(errors,[]);
 }finally{await browser.close()}

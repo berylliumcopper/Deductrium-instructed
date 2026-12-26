@@ -1,3 +1,5 @@
+import {traces} from './tactic-traces.mjs';
+
 // 引用连续攻略已录的定义，按首次出现的题号列出。
 const definitions = {
     Fin: [1569, 'Fin := ind_nat (Lx:nat.U) False (Lx:nat.La:U.a+True)'],
@@ -933,11 +935,7 @@ export const commands = {
         prior:[],
         tools:'type ttsimplFn ttBool ttProd ttpr ttindBool ttindFalse ttSum ttindSum ttnotFn ttW'.split(' '),
         blocks:[
-        [
-            'clashAt := Lx:Board.firstB x->lastB x->False',
-            'clashStep := La:U.Lf:a->Board.Lh:Pi:a,clashAt (f i).Lp:firstB (treeB a f).Lq:lastB (treeB a f).h (pr0 p) (q (pr0 p)) (prd1 p)',
-            'clashB := ind_W slotsB clashAt clashStep',
-        ]
+        [traces['opt.game.clash'].cmd],
         ],
     },
     'opt.game.mirror': {
@@ -957,10 +955,7 @@ export const commands = {
         prior:[],
         tools:'type ttsimplFn ttBool ttProd ttpr ttindBool ttindFalse ttSum ttindSum ttnotFn ttW'.split(' '),
         blocks:[
-        [
-            'beatB := La:U.Lf:a->Board.Li:a.leftB (f i) a f i (mirrorB (f i))',
-            'bookB := La:U.Lf:a->Board.pair (Lx:Board.Pi:a,firstB (sumB x (f i))) (treeB a f) (beatB a f)',
-        ]
+        [traces['opt.game.book'].cmd],
         ],
     },
     'opt.game.piles': {
@@ -971,18 +966,8 @@ export const commands = {
         [
             'goalB := Lx:Board.Ld:GameD.Li:szD d.lastB (sumB (goD d i) x)',
             'canHit := Lx:Board.Ld:GameD.Si:szD d,goalB x d i',
-            'matchB := Ld:GameD.pair (goalB (asD d) (pileMore d)) (inr true) (mirrorB (asD d))',
         ],
-        [
-            'keepB := Lx:Board.Ld:GameD.Lu:canHit x d.pair (goalB x (pileMore d)) (inl (pr0 u)) (prd1 u)',
-            'aboveB := Ln:nat.Lk:nat.pileDeck (succ (add n k))',
-            'gapB := Ln:nat.Lk:nat.canHit (heapB n) (aboveB n k)',
-            'gapWin := Ln:nat.ind_nat (gapB n) (matchB (pileDeck n)) (Lk:nat.Lh:gapB n k.keepB (heapB n) (aboveB n k) h)',
-        ],
-        [
-            'chooseB := Lx:Board.Ld:GameD.Lu:canHit x d.takeL d x (pr0 u) (prd1 u)',
-            'pileWin := Ln:nat.Lk:nat.chooseB (heapB n) (aboveB n k) (gapWin n k)',
-        ]
+        [traces['opt.game.piles'].cmd],
         ],
     },
     'opt.game.ticket': {
@@ -1098,15 +1083,8 @@ export const commands = {
         [
             'panel := La:U.treeB a (Li:a.endB)',
             'lock := La:U.stepB (panel a)',
-            'locked := La:U.Lk:not (not a).Lp:firstB (lock a).k (Li:a.pr0 (prd1 p i))',
-            'takeKey := La:U.Lq:lastB (lock a).pr0 (q true)',
         ],
-        [
-            'reviveB := Lx:Board.not (firstB x)->lastB x',
-            'thinDNE := Lr:Pa:U,reviveB (lock a).La:U.Lk:not (not a).takeKey a (r a (locked a k))',
-            'overreach := Lr:Px:Board,reviveB x.thinDNE (La:U.r (lock a))',
-            'noRecover := Lr:Px:Board,not (firstB x)->lastB x.guideNoDNE (overreach r)',
-        ]
+        [traces['opt.game.limit'].cmd],
         ],
     },
     'opt.game.sym': {
@@ -1118,24 +1096,8 @@ export const commands = {
             'wd := Lx:GameD.Ly:GameD.pairWin (asD x) (asD y)',
             'ld := Lx:GameD.Ly:GameD.pairLose (asD x) (asD y)',
             'symD := Lx:Board.Ly:Board.(pairLose x y->pairLose y x)X(pairWin x y->pairWin y x)',
-            'sLeft := Lx:GameD.Ly:GameD.Pi:szD x,symD (goD x i) (asD y)',
-            'sRight := Lx:GameD.Ly:GameD.Pj:szD y,symD (asD x) (goD y j)',
         ],
-        [
-            'sWait := Lx:GameD.Ly:GameD.Lu:sLeft x y.Lv:sRight x y.Lp:ld x y.waitD y x (Lj:szD y.pr1 (v j) (p (inr j))) (Li:szD x.pr1 (u i) (p (inl i)))',
-        ],
-        [
-            'sTakeL := Lx:GameD.Ly:GameD.Lu:sLeft x y.Li:szD x.Lp:pairLose (goD x i) (asD y).takeR (asD y) x i (pr0 (u i) p)',
-            'sTakeR := Lx:GameD.Ly:GameD.Lv:sRight x y.Lj:szD y.Lp:pairLose (asD x) (goD y j).takeL y (asD x) j (pr0 (v j) p)',
-            'sPick := Lx:GameD.Ly:GameD.Lu:sLeft x y.Lv:sRight x y.pickD x y (wd y x) (sTakeL x y u) (sTakeR x y v)',
-        ],
-        [
-            'symAt := Lx:Board.Py:Board,symD x y',
-            'sPair := Lx:GameD.Ly:GameD.Lu:sLeft x y.Lv:sRight x y.(sWait x y u v,sPick x y u v)',
-            'sStep := Lx:GameD.Lh:Pi:szD x,symAt (goD x i).recD (symD (asD x)) (Ly:GameD.sPair x y (Li:szD x.h i (asD y)))',
-            'symBoth := recHighD symAt sStep',
-            'symGame := Lx:Board.Ly:Board.pr0 (symBoth x y)',
-        ]
+        [traces['opt.game.sym'].cmd],
         ],
     },
     'opt.game.relay': {
@@ -1278,37 +1240,7 @@ export const commands = {
             'extStep := Lx:GameD.Ly:GameD.Lz:GameD.Lu:ixD x y z.Lv:iyD x y z.Lw:izD x y z.(extWait x y z u v w,pickAB x y z u v)',
             'extGame := triD extD extStep',
         ],
-        [
-            'joinG := Px:Board,Py:Board,Pz:Board,llD x y z',
-            'extG := Px:Board,Py:Board,Pz:Board,extD x y z',
-            'copyG := Px:Board,pairLose x x',
-            'swapG := Le:extG.Lm:copyG.Lx:Board.Ly:Board.pr0 (e x x y) (m x)',
-            'sameG := Lc:joinG.Le:extG.Lm:copyG.Lx:Board.Ly:Board.Lz:Board.Lp:pairLose x y.c (sumB x z) (sumB z y) (sumB y z) (pr0 (e x y z) p) (swapG e m z y)',
-            'bothG := Lc:joinG.Le:extG.Lm:copyG.Lx:Board.Ly:Board.Lz:Board.Lp:pairLose x y.c (sumB z x) (sumB x z) (sumB z y) (swapG e m z x) (pr0 (e x y z) p)',
-        ],
-        [
-            'addR := Px:Board,Py:Board,Pz:Board,pairLose x y->pairLose (sumB x z) (sumB y z)',
-            'addL := Px:Board,Py:Board,Pz:Board,pairLose x y->pairLose (sumB z x) (sumB z y)',
-            'flipG := Px:Board,Py:Board,pairLose x y->pairLose y x',
-            'linkG := Px:Board,Py:Board,Pz:Board,assocD x y z',
-            'unitG := Px:Board,unitAt x',
-            'selfG := Px:Board,pairLose (sumB x x) endB',
-            'backG := Px:Board,Pz:Board,pairLose (sumB (sumB x z) z) x',
-            'upG := Lc:joinG.Ll:addL.Ls:selfG.Lu:unitG.Lx:Board.Lz:Board.c (sumB x (sumB z z)) (sumB x endB) x (l (sumB z z) endB x (s z)) (u x)',
-            'dnG := Lc:joinG.La:linkG.Ll:addL.Ls:selfG.Lu:unitG.Lx:Board.Lz:Board.c (sumB (sumB x z) z) (sumB x (sumB z z)) x (a x z z) (upG c l s u x z)',
-        ],
-        [
-            'preG := Lc:joinG.Lx:Board.Ly:Board.Lz:Board.c (sumB (sumB x z) z) (sumB (sumB y z) z) y',
-            'movG := Lc:joinG.Lr:addR.Lb:backG.Lx:Board.Ly:Board.Lz:Board.Lp:pairLose (sumB x z) (sumB y z).preG c x y z (r (sumB x z) (sumB y z) z p) (b y z)',
-            'revG := Ls:flipG.Lb:backG.Lx:Board.Lz:Board.s (sumB (sumB x z) z) x (b x z)',
-            'midG := Lc:joinG.Ls:flipG.Lb:backG.Lx:Board.Ly:Board.Lz:Board.c x (sumB (sumB x z) z) y (revG s b x z)',
-            'canG := Lc:joinG.Lr:addR.Ls:flipG.Lb:backG.Lx:Board.Ly:Board.Lz:Board.Lp:pairLose (sumB x z) (sumB y z).midG c s b x y z (movG c r b x y z p)',
-        ],
-        [
-            'cancelAt := Lc:joinG.Lr:addR.Lt:flipG.La:linkG.Ll:addL.Ls:selfG.Lu:unitG.canG c r t (dnG c a l s u)',
-            'solveG := Lc:joinG.Le:extG.Lm:copyG.Lt:flipG.La:linkG.cancelAt c (sameG c e m) t a (bothG c e m)',
-            'cancelG := solveG bridgeGame extGame mirrorB symGame assocGame twiceGame unitGame',
-        ]
+        [traces['opt.game.cancel'].cmd],
         ],
     },
     'opt.probe': {
@@ -1329,14 +1261,8 @@ export const commands = {
             'outD := Ln:nat.Li:nat.Lk:nat.(ap (Lt:nat.pulseD t n) (jumpD n i k))*(offD n (add i k))',
             'sameD := Ln:nat.Lf:Bool->outputD.Li:nat.Lp:pulseD i n=0b.ap (Lb:Bool.f b (pulseD i)) p',
             'keepD := Ln:nat.Lf:Bool->outputD.Li:nat.Lh:safeAt (f 0b) i.Lk:nat.(sameD n f (add (add k (succ n)) i) (outD n i k))*(h (add k (succ n)))',
-            'joinD := Ln:nat.Lf:Bool->outputD.Li:nat.Lh:safeAt (f 0b) i.Lk:nat.trans (missAt (askD n f)) (inveq (add_ass k (succ n) i)) (keepD n f i h k)',
-            'shiftD := Ln:nat.Lf:Bool->outputD.Li:nat.Lh:safeAt (f 0b) i.pair (safeAt (askD n f)) (add (succ n) i) (joinD n f i h)',
         ],
-        [
-            'passD := Ln:nat.Lf:Bool->outputD.Lh:(Pi:Bool,safeD (f i)).shiftD n f (pr0 (h 0b)) (prd1 (h 0b))',
-            'combineD := ind_Sum jobD stopD passD',
-            'boundD := ind_W fanD (Lt:probeD.safeD (runD t)) (Ll:labelD.Lg:fanD l->probeD.combineD l (Li:fanD l.runD (g i)))',
-        ]
+        [traces['opt.probe'].cmd],
         ],
     },
     'opt.poly.give': {
@@ -1362,12 +1288,8 @@ export const commands = {
             'tagTest := Lf:(Pa:U,a->a).Lp:U.f (True+p) (tagOff p)',
             'tagMatch := Lf:(Pa:U,a->a).Lp:U.Lh:isProp p.Lu:p.polyNat f Bool (True+p) (tagEq p h u) 0b',
             'tagKeep := Lf:(Pa:U,a->a).Lp:U.Lh:isProp p.Ld:tagTest f p=tagOff p.Lu:p.(tagIn p u (f Bool 0b))*(ap (tagRead p) ((tagMatch f p h u)*d))',
-            'tagNo := Lf:(Pa:U,a->a).Ln:not(f Bool 0b=0b).Lp:U.Lh:isProp p.Ld:tagTest f p=tagOff p.Lu:p.n (tagKeep f p h d u)',
-            'tagCase := Lp:U.Lz:True+p.(z=tagOff p->not p)->p+(not p)',
-            'tagBranch := Lp:U.ind_Sum (tagCase p) (Lt:True.Lv:(@inl @0 @0 True p t=tagOff p->not p).inr (v (ap (@inl @0 @0 True p) (guideUnit t)))) (Lu:p.Lv:(tagOn p u=tagOff p->not p).inl u)',
-            'tagDec := Lf:(Pa:U,a->a).Ln:not(f Bool 0b=0b).Lp:U.Lh:isProp p.tagBranch p (tagTest f p) (tagNo f n p h)',
-            'polyGive := ind_Prod (Lf:(Pa:U,a->a).not(f Bool 0b=0b)) (Lw:(Sf:(Pa:U,a->a),not(f Bool 0b=0b)).Pa:U,[[a]]+not [[a]]) (Lf:(Pa:U,a->a).Ln:not(f Bool 0b=0b).La:U.tagDec f n [[a]] (truncProp a))',
-        ]
+        ],
+        [traces['opt.poly.give'].cmd],
         ],
     },
     'opt.poly.get': {
@@ -1392,26 +1314,15 @@ export const commands = {
             'pickFn := La:U.Lx:a.guideCases [[tryPoint a x]] (not [[tryPoint a x]]) a (Lt:[[tryPoint a x]].pr0 (pointPick a x t)) (Lu:not [[tryPoint a x]].x)',
             'freshFn := Lm:smallLEM.La:U.Lx:a.pickFn a x (m (tryPoint a x))',
         ],
-        [
-            'goodPick := Lt:[[tryPoint Bool 0b]].Lp:pr0 (pointPick Bool 0b t)=0b.prd1 (pointPick Bool 0b t) (inveq p)',
-            'goodTest := Lr:[[tryPoint Bool 0b]]+(not [[tryPoint Bool 0b]]).not(pickFn Bool 0b r=0b)',
-            'noTest := Lu:not [[tryPoint Bool 0b]].Lv:0b=0b.u [oneUnique]',
-            'freshMove := Lm:smallLEM.ind_Sum goodTest goodPick noTest (m (tryPoint Bool 0b))',
-            'polyGet := Lm:smallLEM.pair (Lf:(Pa:U,a->a).not (f Bool 0b=0b)) (freshFn m) (freshMove m)',
-        ]
+        [traces['opt.poly.get'].cmd],
         ],
     },
     'opt.fixed': {
         uses:[],
         prior:[],
-        tools:'type ttsimplFn ttEq ttsimplEq ttProd ttpr ttinveq'.split(' '),
+        tools:'type ttsimplFn ttEq ttsimplEq ttProd ttpr ttindProd ttinveq'.split(' '),
         blocks:[
-        [
-            'findRow := La:U.Lb:U.Le:a->a->b.Ph:a->b,Si:a,Px:a,e i x=h x',
-            'rowFixed := La:U.Lb:U.Le:a->a->b.Lf:b->b.Li:a.Lk:(Px:a,e i x=f (e x x)).pair (Ly:b.f y=y) (e i i) (inveq (k i))',
-            'lawRow := La:U.Lb:U.Le:a->a->b.Ls:findRow a b e.Lf:b->b.s (Lx:a.f (e x x))',
-            'lawvere := La:U.Lb:U.Le:a->a->b.Ls:findRow a b e.Lf:b->b.rowFixed a b e f (pr0 (lawRow a b e s f)) (prd1 (lawRow a b e s f))',
-        ]
+        [traces['opt.fixed'].cmd],
         ],
     },
     'opt.circle': {
@@ -1440,20 +1351,13 @@ export const commands = {
             'closeR := Lw:base=base.(laceR w)*(acrossR w)*(undoR w)',
             'choiceR := Lw:base=base.ind_S1 (fiberR w) 0b (closeR w)',
         ],
-        [
-            'probeR := Ld:S1->S1.Lc:S1->U.(not (Px:S1,c x))X(Px:S1,c (d x))',
-            'exhibitR := Lw:base=base.pair (probeR (twiceR w)) coverR (stopR,choiceR w)',
-            'rootR := Ld:S1->S1.Sf:S1->S1,Px:S1,d (f x)=x',
-            'liftR := Ld:S1->S1.Lc:S1->U.Ls:rootR d.Lu:Px:S1,c (d x).Lx:S1.trans c (prd1 s x) (u (pr0 s x))',
-            'obstructR := Ld:S1->S1.Lw:Sc:S1->U,probeR d c.Ls:rootR d.pr0 (prd1 w) (liftR d (pr0 w) s (pr1 (prd1 w)))',
-            'noRoot := Lw:base=base.obstructR (twiceR w) (exhibitR w)',
-        ]
+        [traces['opt.circle'].cmd],
         ],
     },
     'opt.stairs': {
         uses:[],
         prior:notebook('guideSuccEq guideZeroAdd guideSuccAdd add_exc add_ass guideAddSwap Combin'),
-        tools:'type ttsimplFn ttEq ttNat ttindnat ttrfl ttadd ttinveq ttap ttcompeq ttindeq ttProd ttpr ttsimplEq'.split(' '),
+        tools:'type ttsimplFn ttEq ttNat ttindnat ttrfl ttadd ttinveq ttap ttap2 ttcompeq ttindeq ttProd ttpr ttsimplEq'.split(' '),
         blocks:[
         [
             'diag := diagFrom Combin',
@@ -1467,14 +1371,7 @@ export const commands = {
             'diagNext := Ln:nat.Lh:diagLaw n.Lt:nat.(ap (Lu:nat.add u (Combin (succ t) (succ (succ n)))) (h (succ t)))*(diagMove n t)',
             'diagSplit := ind_nat diagLaw diagZero diagNext',
         ],
-        [
-            'compareS := Ln:nat.diag n 0=fib (succ n)',
-            'sumPaths := La:nat.Lb:nat.Lc:nat.Ld:nat.Lp:a=c.Lq:b=d.(ap (Lu:nat.add u b) p)*(ap (add c) q)',
-            'stairNext := Ln:nat.Lp:compareS n.Lq:compareS (succ n).(diagSplit n 0)*(sumPaths (diag n 0) (diag (succ n) 0) (fib (succ n)) (fib (succ (succ n))) p q)',
-            'adjacent := Ln:nat.(compareS n) X (compareS (succ n))',
-            'stairPair := ind_nat adjacent (rfl,rfl) (Ln:nat.Lp:adjacent n.(pr1 p,stairNext n (pr0 p) (pr1 p)))',
-            'stairCount := (Ln:nat.pr0 (stairPair n)) : (Pn:nat, diagSum Combin n = fib (succ n))',
-        ],
+        [traces['opt.stairs'].cmd],
         ],
     },
 };

@@ -63,8 +63,13 @@ try{
     assert.equal(await page.evaluate(()=>window.copiedProof),'destruct x');
     await prev.click();
     assert.equal(await panel.locator('.tactic-branch').innerText(),'正数');
-    await panel.locator('summary').click();
-    await panel.locator('summary').click();
+    await page.locator('.tactic-direct').click();
+    assert(await panel.isHidden());
+    assert.equal(await page.locator('.direct-proof .step-code').textContent(),traces[1118].cmd);
+    await page.locator('.direct-proof .copy').click();
+    assert.equal(await page.evaluate(()=>window.copiedProof),traces[1118].cmd);
+    await page.locator('.tactic-jump').click();
+    assert(await page.locator('.direct-proof').isHidden());
     assert.equal(await panel.locator('.tactic-branch').innerText(),'正数');
     await page.locator('#find').fill('');
     await page.setViewportSize({width:360,height:780});

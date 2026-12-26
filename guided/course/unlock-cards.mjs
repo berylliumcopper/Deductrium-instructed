@@ -39,7 +39,7 @@ const memberTitles={aExt:'外延公理',peano:'自然数公理',ttZ:'整数类�
 export const individualTitle=id=>memberTitles[id]??copy[id]?.[0];
 
 function note(ids,lines,gates,route){
-  const [title,purpose]=copy[ids.join(' ')];
+  const [title,purpose]=ids.length?copy[ids.join(' ')]:[gates[0].title,gates[0].description];
   // ind_S1 and apd_loop are already in S1. The extra requirement
   // gates the exercise, not a second copy of those constants.
   const exercise=ids.includes('ttindS1')?1471:undefined;
@@ -73,13 +73,27 @@ for(const card of proofCards){
   for(const line of card.lines)place(line,card);
 }
 for(const gate of allTolls){
-  if(!gate.after?.length||gate.lines.length||gate.hint||gate.shortcut)continue;
+  if(gate.hint)continue;
   const ids=visibleTools(gate.grants);
-  if(!ids.length||ids.some(id=>packById.has(id)||cardForTool.has(id)))continue;
-  // Either branch can finish last. Share one card so the page can deduplicate it.
+  // Proof cards already include their purchase alternatives. Packs have
+  // their own previews. All other offers need a place in the book too.
+  if(ids.some(id=>packById.has(id)||cardForTool.has(id)))continue;
   const card=note(ids,[],[gate],null);
-  const exits=new Set([gate.after.at(-1),...(gate.approaches||[]).map(path=>path.at(-1))]);
-  for(const line of exits)place(line,card);
+  if(gate.lines.length){
+    // A tool may first appear outside its entrance, e.g. E! in first-order
+    // logic before the set theory exercises. Pure fees stay at the entrance.
+    card.entrance=gate;
+    place(ids.length&&gate.near?.length?gate.near[0]:gate.lines[0],card);
+    continue;
+  }
+  // A tool can be the entire prerequisite. Prefer the proof that gives
+  // it. Otherwise use the first nearby example, never as a new condition.
+  const anchor=gate.after?.at(-1)??cardForTool.get(gate.requires)?.lines[0]??gate.near?.[0];
+  const exits=new Set([anchor,...(gate.approaches||[]).map(path=>path.at(-1))]);
+  for(const line of exits){
+    if(!sectionForLine.has(line))throw Error('缺少正文解锁位置 '+gate.title);
+    place(line,card);
+  }
 }
 
 // Each cross-section card has one place in the reading order. A line

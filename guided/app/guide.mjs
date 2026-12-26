@@ -19,7 +19,7 @@ import {mfChoiceDemo} from '../solutions/passages/choice.mjs';
 import {loadGuide} from '../solutions/catalog.mjs';
 import {lemmaDerivation} from '../solutions/lemma-proof.mjs';
 import {proofPlans} from '../solutions/proof-plan.mjs';
-import {tacticFor,tacticPanel,tacticSources} from './tactic-guide.mjs';
+import {tacticFor,finalInput,tacticSources} from './tactic-guide.mjs';
 import {courseReadings,readingDetails} from '../course/readings.mjs';
 import {explorationFor} from '../content/explorations.mjs';
 import {allTolls} from '../course/economy.mjs';
@@ -621,8 +621,8 @@ function appendExamples(article,{application,demo}){
     }
 }
 const commandPageSize=50;
-function proofPart(part,i,total,formal,longProof){
-    const box=el('details',null,'proof-part');box.open=!longProof&&(total===1||i===0);
+function proofPart(part,i,total,formal,longProof,tactic){
+    const box=el('details',null,'proof-part');box.open=!!tactic||(!longProof&&(total===1||i===0));
     const notes=passages(active.sourceLine,i,part);
     const reading=formal&&classicLemmaReading(part.statement);
     const rule=formal&&part.commands.map(recordedRule).find(Boolean);
@@ -640,7 +640,7 @@ function proofPart(part,i,total,formal,longProof){
     }else if(goal)box.append(el('p',goal,'target'));
     const why=notes.length===1?notes[0].why:part.why||reading?.[1];
     if(why)paragraphs(box,why,'table-why');
-    onExpand(box,()=>appendCommands(box,part,formal,notes));
+    onExpand(box,()=>appendCommands(box,part,formal,notes,undefined,tactic));
     return box;
 }
 // History restoration can open a lazy table and its command pages in the
@@ -716,9 +716,6 @@ function typeCode(pre,cmd,context){
 }
 function appendCommandRows(box,part,formal,start,end,tableRow,context){
     let steps=el('ol');steps.start=start+1;
-    const record=!context&&!formal&&guide.records[active.sourceLine];
-    const tactic=record&&tacticFor(active,record);
-    const position=tactic?.start;
     for(let j=start;j<end;j++){
         const cmd=part.commands[j];
         const row=el('li'),pre=el('pre',cmd,'step-code'),button=el('button','复制','copy'),status=el('span',null,'copy-result');
@@ -746,15 +743,23 @@ function appendCommandRows(box,part,formal,start,end,tableRow,context){
         }
         row.append(pre,button,status);
         if(part.results?.[j]&&!(note&&cmd==='hyp '+part.results[j]))row.append(el('div',part.results[j],'line-result'));
-        if(tactic&&part===record.sections.at(position?.i??-1)&&j===(position?.j??part.commands.length-1)){
-            row.append(tacticPanel(tactic,copy,tacticOrigins,active.sourceLine));
-        }
         steps.append(row);
     }
     box.append(steps);
 }
-function appendCommands(box,part,formal,notes,context){
+function appendCommands(box,part,formal,notes,context,tactic){
     const count=part.commands.length;
+    if(tactic){
+        // All prerequisite lines precede the input choice. A group copy
+        // must never put the last proof in the notebook a second time.
+        if(count>2)copyGroup(box,'复制前 '+(count-1)+' 行',()=>part.commands.slice(0,-1).join('\n'));
+        if(count>1)appendCommandRows(box,part,false,0,count-1,0);
+        const direct=el('div',null,'direct-proof');
+        appendCommandRows(direct,part,false,count-1,count,0);
+        const last=count>1||guide.records[active.sourceLine].sections.length>1;
+        box.append(finalInput(direct,tactic,copy,tacticOrigins,active.sourceLine,last));
+        return;
+    }
     if(count>1)copyGroup(box,formal?'复制本表命令':'复制本段代码',()=>part.commands.join('\n'));
     // Passage offsets are editorial data. Never lose a definition link or
     // render a command twice if a shortened proof has stale offsets.
@@ -793,20 +798,14 @@ function openPanel(box){
     box.open=true;
     loaders.get(box)?.();
 }
-function revealCommand(box,j,cited=false,openTactic=false){
+function revealCommand(box,j,cited=false){
     if(!box)return;
     openPanel(box.closest('.proof-tables'));openPanel(box);
     const page=[...box.querySelectorAll('.command-page')].find(p=>+p.dataset.start<=j&&j<+p.dataset.end);
     openPanel(page);
     const row=box.querySelector('[data-command="'+j+'"]');
     if(!row)return;
-    const panel=openTactic&&row.querySelector('.tactic-recipe');
-    if(panel){
-        panel.open=true;
-        panel.querySelector('summary').focus({preventScroll:true});
-        panel.scrollIntoView({block:'start'});
-        return;
-    }
+    row.closest('.proof-input')?.querySelector('.tactic-direct').click();
     if(cited)row.classList.add('cited-definition');
     row.tabIndex=-1;row.focus({preventScroll:true});
     // A recorded rule can include several screens of hypotheses. Keep the
@@ -863,23 +862,17 @@ function appendProof(proof,parts,formal,showConclusion=false){
         }
     }else if(formal&&active.option&&parts.length)proof.append(downloadSheets(active,guide.records[active.sourceLine]));
     const count=parts.reduce((sum,part)=>sum+part.commands.length,0);
-    if(!formal&&(count>3||guide.records[active.sourceLine].imports?.length)){
+    const tactic=!formal&&tacticFor(active,guide.records[active.sourceLine]);
+    if(!formal&&(count>3||guide.records[active.sourceLine].imports?.length)&&(!tactic||count>1)){
         proof.append(el('p','粗体是这一行定义的名字。点代码里带下划线的名字可另开一页，回看它第一次出现的定义。','code-key'));
     }
     // A single table already has collapsible passages. Avoid wrapping its
     // outline in two more closed panels.
     const longProof=parts.length>1&&(parts.length>8||count>120||parts.some(part=>part.commands.length>commandPageSize));
     const tables=longProof?el('details',null,'proof-tables'):proof;
-    const boxes=parts.map((part,i)=>proofPart(part,i,parts.length,formal,longProof));
-    const tactic=tacticFor(active,guide.records[active.sourceLine]);
-    if(tactic){
-        const label=!tactic.start?'用证明助手推导最后一行':
-            tactic.replaced===count?'用证明助手完成整题':'用证明助手代替最后 '+tactic.replaced+' 行';
-        const jump=el('button',label+' · '+tactic.trace.length+' 步','tactic-jump');
-        jump.onclick=()=>revealCommand(boxes.at(tactic.start?.i??-1),tactic.start?.j??parts.at(-1).commands.length-1,false,true);
-        proof.append(jump);
-    }
+    const boxes=parts.map((part,i)=>proofPart(part,i,parts.length,formal,longProof,i===parts.length-1&&tactic));
     if(longProof){
+        if(tactic)tables.open=true;
         if(showConclusion){
             const final=parts.at(-1);
             const main=el('div',null,'proof-conclusion');
@@ -1032,7 +1025,11 @@ function display(focus=false){
         const proof=el('section');
         proof.append(el('h2',recipe.refutation?'在类型层验证反证':q.kind==='t:='?'定义与验算':'完整证明'));
         if(recipe.refutation)proof.append(el('p','最后一行把题面所求的项当作假设，从这个假设推出 False。可以在类型层逐行检查这份反证。'));
-        if(recipe.sections.length)proof.append(el('p',formal?
+        if(tacticFor(q,recipe)){
+            const prefix=recipe.sections.length>1||recipe.sections[0].commands.length>1;
+            proof.append(el('p',prefix?'先把前面的代码按顺序写入类型笔记。最后一行可以用证明助手逐步写出，也可以直接输入证明项。':
+                '在类型笔记中只需添一行。可以用证明助手逐步写出，也可以直接输入证明项。'));
+        }else if(recipe.sections.length)proof.append(el('p',formal?
             '每张推导表从 p0 开始。同一表内分段阅读时，沿用前面的行号和结论。点「复制本表命令」可一次粘贴整表，m 会把结论录成规则。':
             '在原来的类型笔记末尾接着写。下面每条代码占一行，按顺序输入即可。'));
         else proof.append(el('p','前题写下的定义已经满足这道题的要求。保留这些行，回到教材点「'+(q.kind==='t:='?'检查定义':'验证证明')+'」。'));
@@ -1068,7 +1065,12 @@ function display(focus=false){
     citationBar(from&&title(from),[title(active),destination&&place(destination),destination?.meaning].filter(Boolean).join(' · '),destination);
     const tool=targetAccess&&article.querySelector('[data-access="'+targetAccess[2]+'"]');
     if(match&&location.hash.endsWith('/tactic')){
-        article.querySelector('.tactic-jump')?.click();
+        const button=article.querySelector('.tactic-jump');
+        if(button){
+            button.click();
+            button.focus({preventScroll:true});
+            button.closest('.proof-input').scrollIntoView({block:'start'});
+        }
     }else if(tool){
         tool.classList.add('cited-tool');
         for(const detail of tool.querySelectorAll('details'))detail.open=true;

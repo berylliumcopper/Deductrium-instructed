@@ -1,15 +1,11 @@
 // Kept out of the textbook bundle. Each answer appends to the same type notebook.
-import {readCell,playCell} from './red-blue-definitions.mjs';
+import {traces} from './tactic-traces.mjs';
 
 export const redBlueProofs = {
     mirror: {
         uses: [],
         rows: [
-            'reflect := Lx:Tree.hold x x',
-            'echoBlue := Lm:Menu.Lf:ports m->Tree.Lh:Pi:ports m,reflect (f i).Lj:pr0 m.blue (f (inl j)) m f j (h (inl j))',
-            'echoRed := Lm:Menu.Lf:ports m->Tree.Lh:Pi:ports m,reflect (f i).Li:pr1 m.red (f (inr i)) m f i (h (inr i))',
-            'echoAtRoot := Lm:Menu.Lf:ports m->Tree.Lh:Pi:ports m,reflect (f i).(echoRed m f h,echoBlue m f h)',
-            'mirror := ind_W ports reflect echoAtRoot',
+            traces['opt.rb.mirror'].cmd,
         ],
     },
     lower: {
@@ -30,13 +26,7 @@ export const redBlueProofs = {
     upper: {
         uses: [],
         rows: [
-            'restoreOne := Lv:Tree.playRedR oneB (addNode zeroN (capN v)) (inr true) otherHigh',
-            'takeBack := Lu:Tree.Ly:Tree.playNestedRed y (starN u) oneB true',
-            'redChoice := Lu:Tree.Lv:Tree.ind_Bool (Lj:Bool.lead oneB (plusR (draw (starN u)) (bm (capN v) j)))',
-            'forceBack := Lu:Tree.Lv:Tree.Lq:hold oneB (plusR u blank).Lp:hold oneB (plusR u v).redChoice u v (takeBack u blank q) (takeBack u v p)',
-            'balanceBack := Lu:Tree.Lv:Tree.Lq:hold oneB (plusR u blank).Lp:hold oneB (plusR u v).pairAbove (starN u) (capN v) (Lt:True.restoreOne v) (forceBack u v q p)',
-            'lessBlue := Ln:nat.hold oneB (plusR (starR n) (capBlueR n))',
-            'winBack := ind_nat lessBlue startHigh (Ln:nat.balanceBack (starR n) (capBlueR n) (upperBlue n))',
+            traces['opt.rb.upper'].cmd,
         ],
     },
     reverse: {
@@ -185,13 +175,7 @@ export const redBlueProofs = {
     decrease: {
         uses: ['opt.rb.mirror'],
         rows: [
-            'oneToZero := playBlueR oneN blank true (mirror blank)',
-            'firstDown := (noRedWait (draw (starN oneB)),Lt:True.oneToZero)',
-            'cutRoot := Lu:Tree.playBlueR (starN u) blank true (mirror blank)',
-            'cutTop := Lu:Tree.Lp:hold u (draw (starN u)).playRedR u (starN (draw (starN u))) true p',
-            'oneDown := Lu:Tree.Lp:hold u (draw (starN u)).(Lt:True.cutTop u p,Lt:True.cutRoot u)',
-            'descendingR := Ln:nat.hold (starR n) (starR (succ n))',
-            'starFalls := ind_nat descendingR firstDown (Ln:nat.oneDown (starR n))',
+            traces['opt.rb.decrease'].cmd,
         ],
     },
     half: {
@@ -264,11 +248,7 @@ export const redBlueProofs = {
         rows: [
             'eraseK := La:U1.Lg:domR a.Ls:opR a.Lw:cancelK a g s.Lx:a.Ly:a.Lz:a.Lp:bothR a g (s x z) (s y z).(w x y z (pr0 p),w y x z (pr1 p))',
             'viaK := La:U1.Lg:domR a.Lt:transK a g.Lx:a.Ly:a.Lz:a.Lp:bothR a g x z.Lq:bothR a g y z.thenK a g t x z y p (pr1 q,pr0 q)',
-            'doubleK := La:U1.Lg:domR a.Ls:opR a.Lt:transK a g.Lk:keepK a g s.Lc:commK a g s.Lr:rotK a g s.Lx:a.Ly:a.Lz:a.Lh:bothR a g (s y y) z.thenK a g t _ _ _ (circleK a g s t k c r x y y) (alsoK a g s k _ z x h)',
-            'wholeK := La:U1.Lg:domR a.Ls:opR a.Lt:transK a g.Lk:keepK a g s.Lc:commK a g s.Lr:rotK a g s.Lx:a.Ly:a.Lz:a.Lb:a.Lh:bothR a g (s y y) z.Lp:bothR a g (s z x) b.thenK a g t _ _ _ (doubleK a g s t k c r x y z h) p',
-            'otherK := La:U1.Lg:domR a.Ls:opR a.Lt:transK a g.Lc:commK a g s.Lx:a.Ly:a.Lb:a.Lp:bothR a g (s y x) b.thenK a g t _ _ _ (acrossK a g s c x y) p',
-            'sumStepK := La:U1.Lg:domR a.Ls:opR a.Lt:transK a g.Lk:keepK a g s.Lc:commK a g s.Lr:rotK a g s.Lw:cancelK a g s.Lx:a.Ly:a.Lz:a.Lq:a.Lb:a.Lh:bothR a g (s y y) z.Lp:bothR a g (s z x) b.Ld:bothR a g (s y q) b.eraseK a g s w (s x y) q y (viaK a g t _ _ _ (wholeK a g s t k c r x y z b h p) (otherK a g s t c q y b d))',
-            'riseAll := La:U1.Lg:domR a.Ls:opR a.Lb:a.Lu:nat->a.Lv:nat->a.Lt:transK a g.Lk:keepK a g s.Lc:commK a g s.Lr:rotK a g s.Lw:cancelK a g s.Lp:totalK a g s b u v.Lh:halveK a g s u.Ln:nat.sumStepK a g s t k c r w (v n) (u (succ n)) (u n) (v (succ n)) b (h n) (p n) (p (succ n))',
+            traces['opt.rb.gain'].cmd,
         ],
     },
     preserve: {
@@ -323,43 +303,26 @@ export const redBlueProofs = {
         uses: [],
         rows: [
             'readAt := Lx:Tree.Ly:Tree.La:U.Li:sideR.Lj:sideR.hold (tipR x i) (tipR y j)->compareR a i j',
-            'readCross := Lt:Px:Tree,Py:Tree,Pz:Tree,hold x y->hold y z->hold x z.Lx:Tree.Ly:Tree.Lu:hold (raise y) blank.Ld:hold (bury x) blank->False.Lp:hold (bury x) (raise y).d (t (bury x) (raise y) blank p u)',
-            'readRed := Lx:Tree.Ly:Tree.La:U.Lh:hold x y->a.Lr:hold (bury x) (bury y)->hold x y.chooseSide (readAt x y a rSide) (Lp:hold (bury x) (bury y).h (r p))',
-            'readStop := Lx:Tree.Ly:Tree.La:U.chooseSide (readAt x y a stopSide) (Lp:hold blank (bury y).true) (Lp:hold blank blank.true)',
-            'readBlue := Lx:Tree.Ly:Tree.La:U.Lh:hold x y->a.Lb:hold (raise x) (raise y)->hold x y.chooseSide (readAt x y a bSide) (Lp:hold (raise x) (bury y).true) (Lp:hold (raise x) blank.true) (Lp:hold (raise x) (raise y).h (b p))',
-            'readRows := Lx:Tree.Ly:Tree.La:U.chooseSide (Li:sideR.Pj:sideR,readAt x y a i j)',
-            'eraseRoots := Lf:Tree->Tree.Px:Tree,Py:Tree,hold (f x) (f y)->hold x y',
-            'readTable := Lt:Px:Tree,Py:Tree,Pz:Tree,hold x y->hold y z->hold x z.Lu:Px:Tree,hold (raise x) blank.Ld:Px:Tree,hold (bury x) blank->False.Le:Px:Tree,hold blank (raise x)->False.Lr:eraseRoots bury.Lb:eraseRoots raise.Lx:Tree.Ly:Tree.La:U.Lh:hold x y->a.readRows x y a (readRed x y a h (r x y) (d x) (readCross t x y (u y) (d x))) (readStop x y a (e y)) (readBlue x y a h (b x y))',
+            traces['opt.rb.table'].cmd,
         ],
     },
     tableBack: {
         uses: ['opt.rb.mirror'],
         rows: [
             'playAt := Lx:Tree.Ly:Tree.La:U.Li:sideR.Lj:sideR.compareR a i j->hold (tipR x i) (tipR y j)',
-            'playRed := Lx:Tree.Ly:Tree.La:U.Lh:a->hold x y.Lr:hold x y->hold (bury x) (bury y).chooseSide (playAt x y a rSide) (Lp:a.r (h p)) (ind_False (Lp:False.hold (bury x) blank)) (ind_False (Lp:False.hold (bury x) (raise y)))',
-            'playStop := Lx:Tree.Ly:Tree.La:U.Ld:hold blank (bury y).chooseSide (playAt x y a stopSide) (Lp:True.d) (Lp:True.mirror blank) (ind_False (Lp:False.hold blank (raise y)))',
-            'playBlue := Lx:Tree.Ly:Tree.La:U.Lh:a->hold x y.Lb:hold x y->hold (raise x) (raise y).Lv:hold (raise x) (bury y).Lu:hold (raise x) blank.chooseSide (playAt x y a bSide) (Lp:True.v) (Lp:True.u) (Lp:a.b (h p))',
-            'playRows := Lx:Tree.Ly:Tree.La:U.chooseSide (Li:sideR.Pj:sideR,playAt x y a i j)',
-            'addRoots := Lf:Tree->Tree.Px:Tree,Py:Tree,hold x y->hold (f x) (f y)',
-            'playTable := Lt:Px:Tree,Py:Tree,Pz:Tree,hold x y->hold y z->hold x z.Lu:Px:Tree,hold (raise x) blank.Ld:Px:Tree,hold blank (bury x).Lr:addRoots bury.Lb:addRoots raise.Lx:Tree.Ly:Tree.La:U.Lh:a->hold x y.playRows x y a (playRed x y a h (r x y)) (playStop x y a (d y)) (playBlue x y a h (b x y) (t (raise x) blank (bury y) (u x) (d y)) (u x))',
+            traces['opt.rb.tableBack'].cmd,
         ],
     },
     chain: {
         uses: [],
         rows: [
-            'readCell := '+readCell.join(' '),
-            'readOrder := Ln:nat.Pp:nat->sideR,Pq:nat->sideR,hold (stalkR n p) (stalkR n q)->lexR n p q',
-            'readNext := Lu:readCell.Ln:nat.Lh:readOrder n.Lp:nat->sideR.Lq:nat->sideR.u (stalkR n (tailStalkR p)) (stalkR n (tailStalkR q)) _ (h (tailStalkR p) (tailStalkR q)) (p 0) (q 0)',
-            'readChain := Lu:readCell.ind_nat readOrder (Lp:nat->sideR.Lq:nat->sideR.Lv:hold blank blank.true) (readNext u)',
+            traces['opt.rb.chain'].cmd,
         ],
     },
     chainBack: {
         uses: ['opt.rb.mirror'],
         rows: [
-            'playCell := '+playCell.join(' '),
-            'playOrder := Ln:nat.Pp:nat->sideR,Pq:nat->sideR,lexR n p q->hold (stalkR n p) (stalkR n q)',
-            'playNext := Lu:playCell.Ln:nat.Lh:playOrder n.Lp:nat->sideR.Lq:nat->sideR.u (stalkR n (tailStalkR p)) (stalkR n (tailStalkR q)) _ (h (tailStalkR p) (tailStalkR q)) (p 0) (q 0)',
-            'playChain := Lu:playCell.ind_nat playOrder (Lp:nat->sideR.Lq:nat->sideR.Lv:True.mirror blank) (playNext u)',
+            traces['opt.rb.chainBack'].cmd,
         ],
     },
 };

@@ -9,9 +9,7 @@ import {tolls} from '../../guided/course/economy.mjs';
 import {optionalTolls} from '../../guided/solutions/tactic-recipes.mjs';
 import {answers,borrowedNotes} from '../../guided/optional/answers.mjs';
 import {readingGroups} from '../../guided/optional/reading-order.mjs';
-import {electiveById} from '../../guided/optional/model.mjs';
 import {experiment} from '../../guided/engine/tools-for.mjs';
-import {typeDependencies} from '../../guided/solutions/continuous-type.mjs';
 
 const root=new URL('../../guided/optional/',import.meta.url);
 const subset=process.argv.find(arg=>arg.startsWith('--set='))?.slice(6);
@@ -27,20 +25,6 @@ for(const key of subset?[subset]:['types','game','tree']){
 const keep=process.argv.includes('--notebook'),upgraded=process.argv.includes('--upgraded');
 const file=new URL('tactic-traces.mjs',root);
 const results={},grants=new Set(initialTools),paid=new Set(),entered=new Map();
-const needed=new Map();
-for(const [id,answer] of Object.entries(answers)){
-    if(electiveById.get(id).kind!=='t')continue;
-    const direct=new Set(answer.blocks.flat().flatMap(row=>[...typeDependencies(row)]));
-    for(const source of borrowedNotes(answer)){
-        for(const row of source.rows){
-            const name=row.split(' := ')[0];
-            if(direct.has(name))needed.set(name,id);
-        }
-    }
-    for(const row of [...answer.application?.rows??[],...answer.demo?.lines??[]]){
-        for(const name of typeDependencies(row))needed.set(name,id);
-    }
-}
 const {browser,page}=await tacticWorkbench();
 let failures=0,total=0;
 function unique(rows){
@@ -54,22 +38,14 @@ function unique(rows){
     }
     return fresh;
 }
-async function replay(q,rows,recipe){
+async function replay(q,rows,recipe,extra=[]){
     const cmd=recipe?rows.at(-1):null;
-    let replaced=0;
     if(recipe){
         assert(q.kind==='t'&&cmd&&recipe.title&&recipe.steps.every(([c,b,w])=>c&&b&&w),q.id);
-        const start=recipe.replaceFrom?rows.findIndex(r=>r.startsWith(recipe.replaceFrom+' := ')):rows.length-1;
-        assert(start>=0,q.id+' missing '+recipe.replaceFrom);
-        for(const row of rows.slice(start,-1)){
-            const next=needed.get(row.split(' := ')[0]);
-            assert(!next,q.id+' still used by '+next+' '+row.slice(0,40));
-        }
-        replaced=rows.length-start;
-        rows=[...rows.slice(0,start),cmd];
+        assert.deepEqual(answers[q.id].blocks.at(-1),[cmd],q.id+' 最后一段应只有助手生成的证明行');
     }
     const commands=recipe?[...recipe.steps.map(([c])=>c),'qed']:[];
-    const {error,trace}=await page.evaluate(o=>window.replay(o),{
+    const {error,trace,generated}=await page.evaluate(o=>window.replay(o),{
         tools:[...grants,...(upgraded?['ttelimcond','ttapply2']:[])],
         q,rows:keep?unique(rows):rows,cmd,target:q.target,commands,keep
     });
@@ -82,9 +58,18 @@ async function replay(q,rows,recipe){
     if(recipe){
         assert.equal(trace.length,commands.length);
         assert.equal(trace.at(-1).goals.length,0);
-        results[q.id]={cmd,replaced,trace};
+        // The free input is exactly the line produced by qed. Verify a fresh
+        // notebook with the same prerequisites but no extra paid tactics.
+        if(!keep&&!upgraded){
+            const direct=await page.evaluate(o=>window.replay(o),{
+                tools:[...grants].filter(id=>!extra.includes(id)),
+                q,rows:[...rows.slice(0,-1),generated]
+            });
+            assert(!direct.error,q.id+' 直接输入失败 '+direct.error);
+        }
+        results[q.id]={cmd:generated,trace};
         total+=trace.length;
-        console.log(q.id,replaced,'rows replaced,',trace.length,'commands');
+        console.log(q.id,trace.length,'commands');
     }
 }
 try{
@@ -113,7 +98,7 @@ try{
                     for(const tool of toll.grants)if(!grants.has(tool)){grants.add(tool);extra.push(tool)}
                 }
                 assert(step.balanceAfter>=[...paid].reduce((sum,t)=>sum+t.cost,0));
-                await replay(q,[...before,...q.setup,...borrowed,...answer.blocks.flat()],recipe);
+                await replay(q,[...before,...q.setup,...borrowed,...answer.blocks.flat()],recipe,extra);
                 if(!keep){for(const tool of extra)grants.delete(tool);paid.clear()}
             }
         }
