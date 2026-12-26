@@ -67,8 +67,8 @@ export function appendHelpers(host,q){
     host.append(details);
 }
 
-// The standalone solution has no preceding lesson or rule shelf. Include
-// the definitions in dependency order here along with their notebook lines.
+// A bookmark may land in the middle of a chapter. Keep the definitions
+// available in dependency order without repeating several screens of notes.
 export function appendNotation(host,q){
     const notes=notation(q);
     if(!notes?.names.length)return;
@@ -78,8 +78,11 @@ export function appendNotation(host,q){
         method.append(element('h4',title),element('p',text));
         host.append(method);
     }
-    const box=element('div');
+    const box=element('details');
     box.className='lesson-notation';
+    const names=notes.direct.length?notes.direct:notes.names;
+    const label=names.slice(0,3).join('、')+(names.length>3?' 等':'');
+    box.append(element('summary','回顾 '+label+' 的定义与用例'));
     for(const name of notes.names){
         const {title,signature,definition,equations,example,implementation,recursion}=readings[name];
         const entry=element('div'),label=element('div');

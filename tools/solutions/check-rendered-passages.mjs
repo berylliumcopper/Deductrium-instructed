@@ -7,6 +7,8 @@ import {readFile} from 'node:fs/promises';
 import {hintSheets,hintReferences} from '../../guided/solutions/passages/hints.mjs';
 import {recordedRule} from '../../guided/solutions/classic-commands.mjs';
 import {readingOrder} from '../../guided/optional/reading-order.mjs';
+import {gameQuestions} from '../../guided/optional/game-chapter.mjs';
+import {toggleExtras} from '../optional/settings-ui.mjs';
 const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_PACKAGE||'playwright');
 const root=new URL('../../guided/',import.meta.url);
 const published=process.argv.includes('--published');
@@ -164,15 +166,24 @@ try{
     assert.match(await demo.innerText(),/本表的局部条件/);
     assert.deepEqual(errors,[]);
     console.log('教材单题示范按自己的表号标明引理与局部条件。');
+    await page.locator('#hint-sheet .close').click();
+    await toggleExtras(page,true);
     const last=readingOrder.at(-1);
-    await page.goto(base+'optional-guide.html#'+last.id,{timeout:120000});
+    await page.goto(base+'guide.html?creative#'+last.id,{timeout:120000});
     await page.locator('#solution h1').waitFor({timeout:120000});
     assert.equal(await page.locator('#solution h1').textContent(),last.title);
-    assert.deepEqual(await page.locator('#index a').evaluateAll(links=>links.map(a=>a.hash.slice(1))),readingOrder.map(q=>q.id));
+    assert.equal(await page.locator('#index a').count(),count.questions+readingOrder.length);
+    await page.locator('#coverage').selectOption('optional');
+    const ids=await page.locator('#index a').evaluateAll(links=>links.map(a=>a.hash.slice(1)));
+    assert.deepEqual(ids,readingOrder.map(q=>q.id));
+    await page.locator('#chapter').selectOption('game-theory');
+    assert.deepEqual(await page.locator('#index a').evaluateAll(links=>links.map(a=>a.hash.slice(1))),gameQuestions.map(q=>q.id));
     assert.deepEqual(errors,[]);
-    console.log('选修攻略直达末题，目录顺序和教材一致。');
+    console.log('开启选修后在逐题攻略直达末题，筛选组合游戏章时目录顺序和教材一致。');
     if(published){
-        for(const file of ['app/guide.mjs','app/app.mjs','app/electives.mjs','optional/game-chapter.mjs','optional/ledger.mjs',
+        for(const file of ['guide.html','optional-guide.html','app/guide.mjs','app/guide-options.mjs','app/storage.mjs',
+            'app/app.mjs','app/electives.mjs','optional/game-chapter.mjs','optional/ledger.mjs',
+            'optional/guide.mjs','optional/guide-results.mjs','optional/answers.mjs','optional/red-blue-answers.mjs',
             'engine/algebra/poly.js','engine/bridge.js','engine/tt/type-search-worker.js',
             'solutions/passages/sets.mjs','solutions/passages/hints.mjs','solutions/passages/hint-index.mjs',
             'solutions/number-notes.mjs','solutions/number-outline.mjs','solutions/continuous-type.mjs']){

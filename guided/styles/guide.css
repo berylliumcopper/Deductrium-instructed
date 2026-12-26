@@ -38,6 +38,9 @@ aside p,.location{color:var(--soft,#56675c);font-size:.84rem}#index{overflow:aut
 .proof-tables{margin:1em 0}.proof-name{font-size:.84em;font-weight:normal}.command-page{margin:.75em 0}.proof-conclusion p{white-space:pre-line;overflow-wrap:anywhere}
 #index h3{margin:.8em 0 .25em;font-size:.9rem}
 .notebook{padding-left:1em;border-left:3px solid var(--line)}
+.proof-extra,.setup-notes{margin:.85em 0;overflow-wrap:anywhere}
+.proof-extra>summary,.setup-notes>summary{margin-bottom:.5em}
+article .lesson-notation>summary{font-size:1rem;font-weight:600}
 .reader{min-width:0}
 #citation-bar:not([hidden]){
   position:sticky;top:0;z-index:2;display:flex;gap:1em;align-items:center;
@@ -119,6 +122,10 @@ a.reference-use{display:inline-block;color:var(--green);text-decoration:underlin
 button.lemma-mention{border:none;border-radius:0;padding:0;background:transparent;color:var(--green);font:inherit;display:inline;overflow-wrap:anywhere;text-decoration:underline dotted;text-underline-offset:.2em}
 button.lemma-mention:hover{text-decoration:underline}
 @media(max-width:540px){
+  aside .theme-control{grid-row:3;grid-column:2;display:flex;align-items:center;gap:4px;white-space:nowrap;font-size:.84rem}
+  .mast{flex-wrap:wrap}
+  .mast>span{display:none}
+  .mast a{white-space:nowrap}
   .lemma-body{padding-left:.4em}
   .lemma-body ol{padding-left:1.9em}
   .lemma-prerequisite{padding:.4em}

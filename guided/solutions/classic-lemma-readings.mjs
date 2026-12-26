@@ -111,7 +111,9 @@ const statementLabels=new Map([
 const sharedLabels=new Map([
     ['bookNatPlusFive','任意自然数加五都不等于一'],
     ['bookNatSwapTail','若 a、c、z 都是自然数，则 (a+c)+z=(a+z)+c'],
+    ['book743L6','对自然数 x、y、z，若 x≤y 且 y≤z，则 x≤z'],
     ['book745L4','对自然数 a、b、c，若 a≤b，则 a+c≤b+c'],
+    ['book745L5','对自然数 x、y、z，若 x≤y，则 x+z≤y+z'],
     ['book747L4','对自然数 a、b、c，若 a+c≤b+c，则 a≤b'],
     ['book751L4','对自然数 a、b、c，若 a≤b，则 a×c≤b×c'],
     ['book770L38','二是素数'],

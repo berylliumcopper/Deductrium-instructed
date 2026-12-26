@@ -36,11 +36,12 @@ const interpolationLaws = ['One','Sub','Restore','Dist','OneMul','MulComm','Mul'
 export const trials = {
     'opt.test.z': {
         tools: [...logic,'dZ','dZ+','dZ*'],
-        text: '记 U=(i+j)*(i-j)。要认出 U 是 i*i 减去 j*j 所得的差，先看 j*j+U 能否还原成 i*i。把 j+(i-j)=i 两边同乘 i+j，展开后得到 (i*j+j*j)+U=i*i+i*j。把 i*j 移到两边开头，就可以消去它。',
+        readings: {fitZ2:'代入两个整数', fitZ3:'代入三个整数', liftIJ:'给运算律加上两个全称量词', squareDiffZ:'整数的平方差公式'},
+        text: '记 U=(i+j)*(i-j)。要证 U=i*i-j*j，先证 j*j+U=i*i。把 j+(i-j)=i 两边同乘 i+j，展开后得到 (i*j+j*j)+U=i*i+i*j。只要把两边的 i*j 都移到开头，就可以用加法消去律。',
         steps: [
             ...applicationSteps('Z'),
             ['在闭式前补上两个量词','稍后要对 i、j 作全称概括。运算律中没有自由的 i、j，先录下给任意这样的公式加上 Vi:Vj: 的方法。'],
-            ['先消去 i*j，再消去 j*j','前九条假设就是末表要用的九条运算律。先把 (i+j)*j+U=(i+j)*i 的两边写成 i*j 加上另一项，再用消去律得到 j*j+U=i*i。最后用 j*j+(i*i-j*j)=i*i 确定 U。'],
+            ['先消去 i*j，再消去 j*j','先把九条运算律列为假设，最后一表再逐一代入整数包的定理。先把 (i+j)*j+U=(i+j)*i 的两边写成 i*j 加上另一项，再用消去律得到 j*j+U=i*i。最后用 j*j+(i*i-j*j)=i*i 确定 U。'],
             ['用整数包的定理解除假设','>> 把最后两条假设 i@Z、j@Z 移到蕴含号左边。vv 把整条推理都放在 Vi:Vj: 下，所以前九行也要先用 liftIJ 加上这两个量词。']
         ],
         blocks: [
@@ -97,12 +98,13 @@ export const trials = {
     },
     'opt.test.q': {
         tools: [...logic,'dQ','dQn','dQop1','dQ*'],
+        readings: {fitQ2:'代入两个有理数', fitQ3:'代入三个有理数', liftIJK:'给运算律加上三个全称量词', interpolateQ:'有理数线性插值的两种写法'},
         text: '把起点 i 拆成两份 k*i 和 (1q-k)*i。加上位移 k*(j-i) 后，第一份变成 k*j，第二份保持不动。用到的两次还原是 k+(1q-k)=1q 和 i+(j-i)=j。再用分配律、交换律和结合律整理各项。整个过程没有比较大小，所以 k 超出 0 到 1 的范围也无妨。',
         steps: [
             ...applicationSteps('Q'),
             ['在闭式前补上三个量词','对 i、j、k 作全称概括时，所用的运算律也要放在 Vi:Vj:Vk: 下。liftIJK 用 a6 从最里面的 k 开始补。'],
             ['拆开起点，合并位移','前九条假设会在末表用有理数包中的定理逐条证实。先分配 k*(i+(j-i))，得到 k*j=k*i+k*(j-i)。再分配 i*(k+(1q-k))，得到 i=(1q-k)*i+k*i。用一次结合律就能把 k*i 和位移放到同一对括号里。'],
-            ['用有理数包的定理解除假设','>>> 把三个所属条件改写成蕴含式，vvv 引入三个全称量词。把前九行按第 4 表开头九个假设的顺序交给这条规则。']
+            ['用有理数包的定理解除假设','>>> 把三个所属条件改写成蕴含式，vvv 引入三个全称量词。用 liftIJK 给有理数包中的九条运算律补上相同的量词，按上一表开头九条假设的顺序代入。']
         ],
         blocks: [
             ...apply('Q'),

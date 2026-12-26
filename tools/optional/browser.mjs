@@ -7,6 +7,7 @@ import {RuleTree} from '../../guided/engine/library/rule-tree.mjs';
 import {kitRules} from '../../guided/engine/algebra/kit.js';
 import {allTolls,hintStepsFor} from '../../guided/course/economy.mjs';
 import {measure,measureGamePage} from './game-render.mjs';
+import {toggleExtras} from './settings-ui.mjs';
 import {buildLibrary,newBook} from '../../guided/course/library.mjs';
 import {groupSpecs} from '../../guided/content/curriculum.mjs';
 import {sections as logicSections,lessonFor as logicLesson} from '../../guided/content/logic/fs.mjs';
@@ -110,14 +111,6 @@ async function reloadSaved(p){
     await p.waitForFunction(()=>document.getElementById('sync').textContent==='已保存到本机');
     await p.reload();await p.locator('#target .target-heading').waitFor();await idle(p);
 }
-async function toggleExtras(p,enabled){
-    await p.locator('#open-save').click();
-    await p.locator('#optional-switch').click();
-    if(enabled)await p.locator('#optional-confirm').click();
-    await p.locator('#optional-switch[aria-checked='+enabled+']').waitFor();
-    await idle(p);
-    await p.locator('#save-dialog .close').click();
-}
 async function fresh(p,lines,tools,amount=100000){
     const s=await rpc(p,'snapshot');
     const {global}=s.current;
@@ -137,12 +130,17 @@ async function readerNavigation(){
         await idle(p);
         const [guide]=await Promise.all([p.waitForEvent('popup'),p.locator('#guide-link').click()]);
         guide.on('pageerror',e=>errors.push(e.message));
-        await guide.locator('article h1').waitFor();
-        const prior=guide.locator('article > p a[href$="#q-775"]');
-        assert.equal(await prior.innerText(),questionTitle(775));
+        await guide.locator('#index a[href="#opt.gap"][aria-current=true]').waitFor();
+        assert.equal(guide.url(),'http://localhost/guided/guide.html?creative#opt.gap');
+        assert.equal(await guide.locator('article h1').textContent(),gap.title);
+        const prior=guide.locator('.notebook a[href="#q-775"]').filter({hasText:questionTitle(775)}).first();
         await prior.click();
+        await guide.locator('#index a[href="#q-775"][aria-current=true]').waitFor();
+        await guide.locator('.return').click();
         await p.waitForFunction(title=>document.querySelector('#target .target-heading').innerText.includes(title),questionTitle(775));
         await idle(p);
+        await guide.goBack();
+        await guide.locator('#index a[href="#opt.gap"][aria-current=true]').waitFor();
         await guide.locator('.return').click();
         await p.waitForFunction(title=>document.querySelector('#target .target-heading').innerText.includes(title),gap.title);
         await idle(p);
@@ -150,7 +148,7 @@ async function readerNavigation(){
         for(const item of electives){
             await guide.evaluate(id=>location.hash=id,item.id);
             await guide.waitForFunction(title=>document.querySelector('article h1').textContent===title,item.title);
-            const anchors=await guide.locator('article a').evaluateAll(list=>list.map(a=>[a.hash,a.textContent]));
+            const anchors=await guide.locator('.notebook a').evaluateAll(list=>list.map(a=>[a.hash,a.textContent]));
             assert.ok(anchors.some(([hash,text])=>hash==='#q-'+item.anchor&&text.includes(questionTitle(item.anchor))),item.id);
             for(const id of item.requires){
                 const native=typeof id==='number';
@@ -524,9 +522,12 @@ async function integratedRows(){
         assert.equal(await menu.locator('.question-row [data-badge=optional]').filter({hasText:'资格练习'}).count(),2);
         assert.equal(await menu.locator('.question-row .reward-summary').count(),electives.filter(q=>q.reward).length);
         await p.locator('#optional-sheet .close').click();
-        const guide=await open();
+        // Reuse this book's saved settings, as a second tab in the same browser does.
+        const [guide]=await Promise.all([p.waitForEvent('popup'),p.locator('#guide-link').click()]);
+        guide.on('pageerror',e=>errors.push(e.message));
         try{
-            await guide.goto('http://localhost/guided/optional-guide.html?creative');
+            await guide.waitForURL('http://localhost/guided/guide.html?creative*');
+            await guide.locator('#coverage').selectOption('optional');
             assert.deepEqual(await guide.locator('#index details > summary').allTextContents(),menuTitles);
             assert.deepEqual(await guide.locator('#index a').evaluateAll(rows=>rows.map(a=>a.hash.slice(1))),expected);
         }finally{await guide.close()}

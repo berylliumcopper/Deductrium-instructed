@@ -14,7 +14,8 @@ export function proofPlans(guide){
     const rules=new Map(),definitions=new Map(),plans=new Map();
     let index=0;
     for(const line of guide.order){
-        const recipe=guide.records[line],q=guide.stepByLine.get(line)?.question;
+        const recipe=guide.records[line],q=guide.library.byLine.get(line);
+        if(!guide.stepByLine.has(line)&&!q?.option)continue;
         if(!q||!recipe.complete)continue;
         const formal=!q.kind.startsWith('t'),privateLab=experiment(q);
         const available=privateLab?new Map():formal?rules:definitions;

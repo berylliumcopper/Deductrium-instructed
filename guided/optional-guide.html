@@ -2,43 +2,9 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <script src="app/theme.js"></script>
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#153f37">
-  <title>选修攻略 · Deductrium</title>
-  <link rel="stylesheet" href="styles/guide.css">
-  <link rel="stylesheet" href="styles/optional.css">
-  <link rel="stylesheet" href="styles/theme.css">
+  <title>逐题攻略 · Deductrium</title>
+  <script>location.replace('guide.html' + location.search + location.hash)</script>
 </head>
-<body>
-  <header class="mast">
-    <a class="brand" href="index.html">∴　Deductrium</a>
-    <span>选修攻略</span>
-    <a class="return" href="index.html">回到教材做这题</a>
-  </header>
-  <main>
-    <aside aria-label="选修攻略目录">
-      <h2>做题目录</h2>
-      <input id="find" type="search" placeholder="搜索题名、公式或记号" aria-label="搜索攻略">
-      <select id="chapter" aria-label="选择章节"><option value="">全书</option></select>
-      <p id="count" role="status"></p>
-      <label class="theme-control">外观
-        <select data-theme-select aria-label="显示主题">
-          <option value="auto">跟随系统</option>
-          <option value="light">浅色</option>
-          <option value="dark">深色</option>
-        </select>
-      </label>
-      <nav id="index" aria-label="题目"></nav>
-    </aside>
-    <div class="reader">
-      <nav id="citation-bar" aria-label="引用导航" hidden>
-        <button type="button" id="citation-back">返回引用处</button>
-        <span id="citation-location"></span>
-      </nav>
-      <article tabindex="-1" id="solution"><p>正在打开选修目录…</p></article>
-    </div>
-  </main>
-  <script type="module" src="optional/guide.mjs"></script>
-</body>
+<body><a href="guide.html">打开逐题攻略</a></body>
 </html>

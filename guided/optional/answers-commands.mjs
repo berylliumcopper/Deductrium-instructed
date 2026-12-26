@@ -972,10 +972,14 @@ export const commands = {
             'goalB := Lx:Board.Ld:GameD.Li:szD d.lastB (sumB (goD d i) x)',
             'canHit := Lx:Board.Ld:GameD.Si:szD d,goalB x d i',
             'matchB := Ld:GameD.pair (goalB (asD d) (pileMore d)) (inr true) (mirrorB (asD d))',
+        ],
+        [
             'keepB := Lx:Board.Ld:GameD.Lu:canHit x d.pair (goalB x (pileMore d)) (inl (pr0 u)) (prd1 u)',
             'aboveB := Ln:nat.Lk:nat.pileDeck (succ (add n k))',
             'gapB := Ln:nat.Lk:nat.canHit (heapB n) (aboveB n k)',
             'gapWin := Ln:nat.ind_nat (gapB n) (matchB (pileDeck n)) (Lk:nat.Lh:gapB n k.keepB (heapB n) (aboveB n k) h)',
+        ],
+        [
             'chooseB := Lx:Board.Ld:GameD.Lu:canHit x d.takeL d x (pr0 u) (prd1 u)',
             'pileWin := Ln:nat.Lk:nat.chooseB (heapB n) (aboveB n k) (gapWin n k)',
         ]
@@ -993,6 +997,8 @@ export const commands = {
             'addD := Lx:GameD.plusD x oneD',
             'withCoin := Lx:Board.sumB x (heapB 1)',
             'paid := Lx:Board.sumB x endB',
+        ],
+        [
             'wi := Lx:Board.Ly:Board.pairWin x (withCoin y)',
             'lo := Lx:Board.Ly:Board.pairLose x (withCoin y)',
             'shotL := Lx:GameD.Ly:Board.takeL x (withCoin y)',
@@ -1004,6 +1010,8 @@ export const commands = {
             'replyR := Lx:GameD.Lh:Pi:szD x,shield (goD x i).Li:szD x.takeL x (paid (goD x i)) i (h i)',
             'shrug := Lx:GameD.Lh:Pi:szD x,shield (goD x i).ind_Sum (Lz:(szD x)+False.pairWin (asD x) (gameMove x pileZero z)) (replyR x h) (ind_False (Lu:False.pairWin (asD x) (sumB (asD x) (goD pileZero u))))',
             'mirror0 := recD shield (Lx:GameD.Lh:Pi:szD x,shield (goD x i).waitD x (plusD x pileZero) (replyL x h) (shrug x h))',
+        ],
+        [
             'useCoin := Lx:GameD.takeR (asD x) (addD x) (inr (inr true)) (mirror0 (asD x))',
             'coinTurn := Lx:GameD.Ly:GameD.Li:szD oneD.pairWin (asD x) (sumB (asD y) (goD oneD i))',
             'onCoin := Lx:GameD.Ly:GameD.Lq:pairWin (asD x) (paid (asD y)).ind_Sum (coinTurn x y) (ind_False (Li:False.coinTurn x y (inl i))) (Lu:True.q)',
@@ -1026,6 +1034,8 @@ export const commands = {
             'splitLong := Lx:GameD.Lh:paired x.extend (szD x) (Li:szD (pileMore x).wi (asD x) (goD (pileMore x) i)) (onLong x h) (useCoin x)',
             'buyPair := Lx:GameD.takeR (asD x) (plusD (pileMore x) pileZero) (inl (inr true)) (mirror0 (asD x))',
             'forwardPair := Lx:GameD.Lh:paired x.wait3 x (pileMore x) (buyPair x) (onShort x h) (splitLong x h)',
+        ],
+        [
             'onShortR := Lx:GameD.Lh:paired x.Li:szD x.shotL (pileMore x) (goD x i) (inl (who x h i)) (backward x h i)',
             'onLongL := Lx:GameD.Lh:paired x.Li:szD x.shotR (goD x i) x (who x h i) (forward x h i)',
             'splitLongL := Lx:GameD.Lh:paired x.extend (szD x) (Li:szD (pileMore x).wi (goD (pileMore x) i) (asD x)) (onLongL x h) (useCoin x)',
@@ -1039,6 +1049,8 @@ export const commands = {
             'oddLink := Lx:GameD.Lh:paired x.pair (mates (grow x) (inr true)) (inl (inr true)) ((backwardPair x h),(forwardPair x h))',
             'exceptLast := Lx:GameD.Lh:paired x.extend (szD x) (Li:szD (pileMore x).partner (grow x) (inl i)) (kept x h) (evenLink x h)',
             'newLinks := Lx:GameD.Lh:paired x.extend (szD (pileMore x)) (partner (grow x)) (exceptLast x h) (oddLink x h)',
+        ],
+        [
             'evenPile := Ln:nat.pileDeck (double n)',
             'noMoves := ind_False (partner pileZero)',
             'links := ind_nat (Ln:nat.paired (evenPile n)) noMoves (Ln:nat.Lh:paired (evenPile n).newLinks (evenPile n) h)',
@@ -1066,6 +1078,8 @@ export const commands = {
             'newWon := La:U.Lf:(a+True)->Board.Lp:lastB (extra a f).give (wider a f) (playB (a+True) f (inr true) p)',
             'allFail := La:U.Lf:(a+True)->Board.Lq:lastB (narrow a f).Lp:firstB (extra a f).wait (wider a f) (ind_Sum (Li:a+True.firstB (f i)) q (ind_True (Lu:True.firstB (f (inr u))) p))',
             'testNew := La:U.Lf:(a+True)->Board.Lq:lastB (narrow a f).ind_Sum (Lz:verdict (extra a f).verdict (wider a f)) (allFail a f q) (newWon a f)',
+        ],
+        [
             'combine := La:U.Lf:(a+True)->Board.Lp:verdict (extra a f).ind_Sum (Lz:verdict (narrow a f).verdict (wider a f)) (oldWon a f) (Lq:lastB (narrow a f).testNew a f q p)',
             'scanMore := La:U.Ls:judge a.Lf:(a+True)->Board.Lh:Pi:a+True,verdict (f i).combine a f (h (inr true)) (s (old a f) (Li:a.h (inl i)))',
             'scanFin := ind_nat (Ln:nat.judge (Fin n)) scanNone (Ln:nat.Ls:judge (Fin n).scanMore (Fin n) s)',
@@ -1086,6 +1100,8 @@ export const commands = {
             'lock := La:U.stepB (panel a)',
             'locked := La:U.Lk:not (not a).Lp:firstB (lock a).k (Li:a.pr0 (prd1 p i))',
             'takeKey := La:U.Lq:lastB (lock a).pr0 (q true)',
+        ],
+        [
             'reviveB := Lx:Board.not (firstB x)->lastB x',
             'thinDNE := Lr:Pa:U,reviveB (lock a).La:U.Lk:not (not a).takeKey a (r a (locked a k))',
             'overreach := Lr:Px:Board,reviveB x.thinDNE (La:U.r (lock a))',
@@ -1104,10 +1120,16 @@ export const commands = {
             'symD := Lx:Board.Ly:Board.(pairLose x y->pairLose y x)X(pairWin x y->pairWin y x)',
             'sLeft := Lx:GameD.Ly:GameD.Pi:szD x,symD (goD x i) (asD y)',
             'sRight := Lx:GameD.Ly:GameD.Pj:szD y,symD (asD x) (goD y j)',
+        ],
+        [
             'sWait := Lx:GameD.Ly:GameD.Lu:sLeft x y.Lv:sRight x y.Lp:ld x y.waitD y x (Lj:szD y.pr1 (v j) (p (inr j))) (Li:szD x.pr1 (u i) (p (inl i)))',
+        ],
+        [
             'sTakeL := Lx:GameD.Ly:GameD.Lu:sLeft x y.Li:szD x.Lp:pairLose (goD x i) (asD y).takeR (asD y) x i (pr0 (u i) p)',
             'sTakeR := Lx:GameD.Ly:GameD.Lv:sRight x y.Lj:szD y.Lp:pairLose (asD x) (goD y j).takeL y (asD x) j (pr0 (v j) p)',
             'sPick := Lx:GameD.Ly:GameD.Lu:sLeft x y.Lv:sRight x y.pickD x y (wd y x) (sTakeL x y u) (sTakeR x y v)',
+        ],
+        [
             'symAt := Lx:Board.Py:Board,symD x y',
             'sPair := Lx:GameD.Ly:GameD.Lu:sLeft x y.Lv:sRight x y.(sWait x y u v,sPick x y u v)',
             'sStep := Lx:GameD.Lh:Pi:szD x,symAt (goD x i).recD (symD (asD x)) (Ly:GameD.sPair x y (Li:szD x.h i (asD y)))',
@@ -1128,10 +1150,14 @@ export const commands = {
             'yT := Lp:propT.Lx:GameD.Ly:GameD.Lz:GameD.Pj:szD y,p (asD x) (goD y j) (asD z)',
             'zT := Lp:propT.Lx:GameD.Ly:GameD.Lz:GameD.Pk:szD z,p (asD x) (asD y) (goD z k)',
             'stepT := Lp:propT.Px:GameD,Py:GameD,Pz:GameD,xT p x y z->yT p x y z->zT p x y z->atT p x y z',
+        ],
+        [
             'argT := Lp:propT.Lx:Board.Py:Board,Pz:Board,p x y z',
             'argU := Lp:propT.Lx:Board.Ly:Board.Pz:Board,p x y z',
             'ihT := Lp:propT.Lx:GameD.Pi:szD x,argT p (goD x i)',
             'ihU := Lp:propT.Lx:GameD.Ly:GameD.Pj:szD y,argU p (asD x) (goD y j)',
+        ],
+        [
             'runT := Lp:propT.Lq:stepT p.Lx:GameD.Lu:ihT p x.Ly:GameD.Lv:ihU p x y.Lz:GameD.q x y z (Li:szD x.u i (asD y) (asD z)) (Lj:szD y.v j (asD z))',
             'runU := Lp:propT.Lq:stepT p.Lx:GameD.Lu:ihT p x.Ly:GameD.Lv:ihU p x y.recD (p (asD x) (asD y)) (runT p q x u y v)',
             'runV := Lp:propT.Lq:stepT p.Lx:GameD.Lu:ihT p x.recHighD (argU p (asD x)) (runU p q x u)',
@@ -1145,6 +1171,8 @@ export const commands = {
             'hxD := xT relayD',
             'hyD := yT relayD',
             'hzD := zT relayD',
+        ],
+        [
             'llLeft := Lx:GameD.Ly:GameD.Lz:GameD.Lu:hxD x y z.Lp:ld x y.Lq:ld y z.Li:szD x.pr0 (pr1 (u i)) (p (inl i)) q',
             'llRight := Lx:GameD.Ly:GameD.Lz:GameD.Lw:hzD x y z.Lp:ld x y.Lq:ld y z.Lk:szD z.pr1 (pr1 (w k)) p (q (inr k))',
             'replyBoth := Lx:GameD.Ly:GameD.Lz:GameD.Lu:hxD x y z.Lw:hzD x y z.Lp:ld x y.Lq:ld y z.waitD x z (llLeft x y z u p q) (llRight x y z w p q)',
@@ -1177,6 +1205,8 @@ export const commands = {
             'meetA := Lx:GameD.Ly:GameD.Lz:GameD.Li:szD x.duelD (brL x y z) (brR x y z) (inl (inl i)) (inl i)',
             'meetB := Lx:GameD.Ly:GameD.Lz:GameD.Lj:szD y.duelD (brL x y z) (brR x y z) (inl (inr j)) (inr (inl j))',
             'meetC := Lx:GameD.Ly:GameD.Lz:GameD.Lk:szD z.duelD (brL x y z) (brR x y z) (inr k) (inr (inr k))',
+        ],
+        [
             'axD := xT assocD',
             'ayD := yT assocD',
             'azD := zT assocD',
@@ -1191,6 +1221,8 @@ export const commands = {
             'groupR := Lx:GameD.Ly:GameD.Lz:GameD.ind_Sum (Lt:(szD y)+(szD z).pairWin (asD (brL x y z)) (sumB (asD x) (gameMove y z t)))',
             'headL := Lx:GameD.Ly:GameD.Lz:GameD.Lu:axD x y z.Lv:ayD x y z.groupL x y z (Li:szD x.pr0 (ansA x y z u i)) (Lj:szD y.pr0 (ansB x y z v j))',
             'tailR := Lx:GameD.Ly:GameD.Lz:GameD.Lv:ayD x y z.Lw:azD x y z.groupR x y z (Lj:szD y.pr1 (ansB x y z v j)) (Lk:szD z.pr1 (ansC x y z w k))',
+        ],
+        [
             'openL := Lx:GameD.Ly:GameD.Lz:GameD.fromL (plusD x y) z (asD (brR x y z))',
             'openR := Lx:GameD.Ly:GameD.Lz:GameD.fromR (asD (brL x y z)) x (plusD y z)',
             'allL := Lx:GameD.Ly:GameD.Lz:GameD.Lu:axD x y z.Lv:ayD x y z.Lw:azD x y z.openL x y z (headL x y z u v) (Lk:szD z.pr0 (ansC x y z w k))',
@@ -1214,6 +1246,8 @@ export const commands = {
             'unitVoid := Lx:GameD.ind_False (Li:False.pairWin (gameMove x emptyD (inr i)) (asD x))',
             'unitStep := Lx:GameD.Lu:unitIH x.waitD (plusD x emptyD) x (fromL x emptyD (asD x) (unitFirst x u) (unitVoid x)) (unitLast x u)',
             'unitGame := recD unitAt unitStep',
+        ],
+        [
             'twiceAt := Lx:Board.(lastB x->pairLose x endB)X(firstB x->pairWin x endB)',
             'twiceIH := Lx:GameD.Pi:szD x,twiceAt (goD x i)',
             'twiceWait := Lx:GameD.Lu:twiceIH x.Lp:lastB (asD x).Li:szD x.pr1 (u i) (p i)',
@@ -1234,6 +1268,8 @@ export const commands = {
             'takeA := Lx:GameD.Ly:GameD.Lz:GameD.Lu:ixD x y z.Li:szD x.Lp:pairLose (goD x i) (asD y).takeL (plusD x z) (asD (plusD z y)) (inl i) (pr0 (u i) p)',
             'takeBbis := Lx:GameD.Ly:GameD.Lz:GameD.Lv:iyD x y z.Lj:szD y.Lp:pairLose (asD x) (goD y j).takeR (asD (plusD x z)) (plusD z y) (inr j) (pr0 (v j) p)',
             'pickAB := Lx:GameD.Ly:GameD.Lz:GameD.Lu:ixD x y z.Lv:iyD x y z.pickD x y (wd (plusD x z) (plusD z y)) (takeA x y z u) (takeBbis x y z v)',
+        ],
+        [
             'copyL := Lx:GameD.Ly:GameD.Lz:GameD.Lw:izD x y z.Lp:ld x y.Lk:szD z.takeR (sumB (asD x) (goD z k)) (plusD z y) (inl k) (pr0 (w k) p)',
             'copyR := Lx:GameD.Ly:GameD.Lz:GameD.Lw:izD x y z.Lp:ld x y.Lk:szD z.takeL (plusD x z) (sumB (goD z k) (asD y)) (inr k) (pr0 (w k) p)',
             'extA := Lx:GameD.Ly:GameD.Lz:GameD.Lu:ixD x y z.Lw:izD x y z.Lp:ld x y.fromL x z (asD (plusD z y)) (Li:szD x.pr1 (u i) (p (inl i))) (copyL x y z w p)',
@@ -1260,11 +1296,15 @@ export const commands = {
             'backG := Px:Board,Pz:Board,pairLose (sumB (sumB x z) z) x',
             'upG := Lc:joinG.Ll:addL.Ls:selfG.Lu:unitG.Lx:Board.Lz:Board.c (sumB x (sumB z z)) (sumB x endB) x (l (sumB z z) endB x (s z)) (u x)',
             'dnG := Lc:joinG.La:linkG.Ll:addL.Ls:selfG.Lu:unitG.Lx:Board.Lz:Board.c (sumB (sumB x z) z) (sumB x (sumB z z)) x (a x z z) (upG c l s u x z)',
+        ],
+        [
             'preG := Lc:joinG.Lx:Board.Ly:Board.Lz:Board.c (sumB (sumB x z) z) (sumB (sumB y z) z) y',
             'movG := Lc:joinG.Lr:addR.Lb:backG.Lx:Board.Ly:Board.Lz:Board.Lp:pairLose (sumB x z) (sumB y z).preG c x y z (r (sumB x z) (sumB y z) z p) (b y z)',
             'revG := Ls:flipG.Lb:backG.Lx:Board.Lz:Board.s (sumB (sumB x z) z) x (b x z)',
             'midG := Lc:joinG.Ls:flipG.Lb:backG.Lx:Board.Ly:Board.Lz:Board.c x (sumB (sumB x z) z) y (revG s b x z)',
             'canG := Lc:joinG.Lr:addR.Ls:flipG.Lb:backG.Lx:Board.Ly:Board.Lz:Board.Lp:pairLose (sumB x z) (sumB y z).midG c s b x y z (movG c r b x y z p)',
+        ],
+        [
             'cancelAt := Lc:joinG.Lr:addR.Lt:flipG.La:linkG.Ll:addL.Ls:selfG.Lu:unitG.canG c r t (dnG c a l s u)',
             'solveG := Lc:joinG.Le:extG.Lm:copyG.Lt:flipG.La:linkG.cancelAt c (sameG c e m) t a (bothG c e m)',
             'cancelG := solveG bridgeGame extGame mirrorB symGame assocGame twiceGame unitGame',
@@ -1351,6 +1391,8 @@ export const commands = {
             'pointPick := La:U.Lx:a.Lp:[[tryPoint a x]].pr0 (takeCentre (others a x) p)',
             'pickFn := La:U.Lx:a.guideCases [[tryPoint a x]] (not [[tryPoint a x]]) a (Lt:[[tryPoint a x]].pr0 (pointPick a x t)) (Lu:not [[tryPoint a x]].x)',
             'freshFn := Lm:smallLEM.La:U.Lx:a.pickFn a x (m (tryPoint a x))',
+        ],
+        [
             'goodPick := Lt:[[tryPoint Bool 0b]].Lp:pr0 (pointPick Bool 0b t)=0b.prd1 (pointPick Bool 0b t) (inveq p)',
             'goodTest := Lr:[[tryPoint Bool 0b]]+(not [[tryPoint Bool 0b]]).not(pickFn Bool 0b r=0b)',
             'noTest := Lu:not [[tryPoint Bool 0b]].Lv:0b=0b.u [oneUnique]',

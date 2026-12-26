@@ -16,12 +16,21 @@ export function buildContinuousGuide(library,rewards,solutions){
     const formal=ordered.filter(({q})=>q.kind==='p'||q.kind==='d');
     const types=ordered.filter(({q})=>q.kind.startsWith('t'));
     const plans=new Map([...continuousClassic(formal),...continuousTypes(types)]);
-    const records={},positions=new Map(),consumers=new Map();
-    for(const [i,{line,recipe}] of ordered.entries()){
-        const plan=plans.get(line);
-        records[line]={...recipe,...plan,complete:Boolean(recipe.sections?.length)};
+    const records={},order=ordered.map(entry=>entry.line);
+    for(const {line,recipe} of ordered){
+        records[line]={...recipe,...plans.get(line),complete:Boolean(recipe.sections?.length)};
+    }
+    return {library,rewards,chapters,records,route,stepByLine,...guideReferences(order,records),
+        order,appendix:appendix.map(q=>q.sourceLine)};
+}
+
+// Rebuild both directions in reading order, including after a reader
+// changes the set of exercises displayed between two existing proofs.
+export function guideReferences(order,records){
+    const positions=new Map(),consumers=new Map();
+    for(const [i,line] of order.entries()){
         positions.set(line,i);
-        for(const source of plan?.imports||[]){
+        for(const source of records[line].imports||[]){
             if(source.line===line)continue;
             if(!positions.has(source.line))throw Error('攻略引用了后面才会定义的 '+source.name+'（题目 '+line+'）');
             if(!consumers.has(source.line))consumers.set(source.line,new Map());
@@ -30,6 +39,5 @@ export function buildContinuousGuide(library,rewards,solutions){
             names.get(source.name).push(line);
         }
     }
-    return {library,rewards,chapters,records,route,stepByLine,positions,consumers,
-        order:ordered.map(item=>item.line),appendix:appendix.map(q=>q.sourceLine)};
+    return {positions,consumers};
 }

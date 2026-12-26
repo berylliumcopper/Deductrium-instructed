@@ -3,6 +3,7 @@ import {account,allTolls,buyToll,canEnter} from '../course/economy.mjs';
 import {recordCurrencyAchievements} from '../course/achievements.mjs';
 import {electiveById,electives,offers,naturalGate,missing} from './model.mjs';
 import {stages} from './budget.mjs';
+export {readOptions} from './options.mjs';
 
 const prefix='[set]learning-opt:1:';
 // An old proof (or hint level) covered both implications. Keep those
@@ -15,13 +16,6 @@ function recorded(records,id,suffix=''){
 }
 const coins=new Map([...[...nativeRewards].flatMap(([,coins])=>coins),...nativeRewardGroups].map(c=>[c.sourceLine,c]));
 const route=stages.map(([id,lines])=>[allTolls.find(g=>g.id===id),lines.map(n=>coins.get(n))]);
-
-// Older local workspaces had independent course and algebra switches.
-// Only read those keys during migration. Entitlements live in the ledger.
-export function readOptions(saved){
-    return {enabled:typeof saved?.enabled==='boolean'?saved.enabled:
-        saved?.courses===true||saved?.algebra===true};
-}
 
 // In tenths of a microgram. Work backwards from the last necessary payment.
 // Each coin is counted once at its first possible collection on this route.

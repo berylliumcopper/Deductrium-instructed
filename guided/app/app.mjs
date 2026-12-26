@@ -39,6 +39,7 @@ import {constructions,constructionKinds,constructionsByLine,namesAfterProof,sour
 import {questionStatement} from '../content/statements/statements.mjs';
 
 const $=id=>document.getElementById(id), sections=[...fsSections,...ttSections];
+$('guide-link').href='guide.html'+suffix;
 const proofTarget=q=>q&&(q.kind==='p'||q.kind==='d')?q.target:'';
 let baseLibrary, expandedLibrary, library, requiredSources, book=newBook(), workState=null, timer, toastTimer, currentFilter='toc', searchLimit=40;
 let engineStatus={tools:[]},examples,examplesRequest,recentTools=[];
@@ -1699,7 +1700,7 @@ function favoriteButton(q){
 }
 function renderTarget(){
   const root=clear('target'),q=current();if(!q)return;
-  $('guide-link').href=q.option?'optional-guide.html'+suffix+'#'+q.id:'guide.html'+suffix+'#q-'+q.sourceLine;
+  $('guide-link').href='guide.html'+suffix+'#'+(q.option?q.id:'q-'+q.sourceLine);
   updateWallet();
   const translated=proofTarget(q);
   const top=make('div',null,'target-top');

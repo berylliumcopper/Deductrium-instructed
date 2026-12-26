@@ -1,6 +1,7 @@
 import {indexSection,indexQuestion,locateQuestion,adjacentQuestions,rememberCitation,restoreBookmark,citationBar} from './guide-navigation.mjs';
 import {suffix} from '../mode.mjs';
-import {recordedRule} from '../solutions/classic-commands.mjs';
+import {recordedRule,calledRules,ruleNames} from '../solutions/classic-commands.mjs';
+import {watchGuideOptions} from './guide-options.mjs';
 import {packTerms} from '../course/pack-access.mjs';
 import {individualTitle} from '../course/unlock-cards.mjs';
 import {guideAccess} from '../solutions/guide-access.mjs';
@@ -31,11 +32,10 @@ const byId=id=>document.getElementById(id);
 const timeoutHelp='默认时限是每行 10 秒。整份笔记用时更久也没关系。若某行超时，点报错旁的「修改超时」，在「存档与设置」里调高「类型层单行验算时限」，再点「重试未通过的行」。';
 const el=(tag,text,cl)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cl)n.className=cl;return n};
 function link(text,url){const a=el('a',text);a.href=url;return a}
-const to=line=>'#q-'+line;
-let guide,active,questions;
+const to=line=>questions.get(line)?.option?'#'+questions.get(line).id:'#q-'+line;
+let baseGuide,guide,active,questions,extras,illustrations;
 const searchTerms=new Map();
 const ruleParser=new RuleParser();
-const ruleNames=([name,...children])=>children.length?children.flatMap(ruleNames):[name];
 const title=q=>q.title||q.target;
 const questionLink=q=>link(title(q),to(q.sourceLine));
 const byTitle=new Map();
@@ -76,8 +76,8 @@ function partsFor(line){
                 const name=definedName(cmd);
                 if(!name||map.has(name))continue;
                 const reading=!formal&&typeReadings.get(name);
-                const signature=formal?part.results?.[j]?.replace(/^录得\s+/,''):reading?.signature??localTypes.get(name);
-                const label=formal?(numberMeaning(name)||sharedRuleLabel(name,signature)):reading?.meaning;
+                const signature=formal?part.results?.[j]?.replace(/^录得\s+/,''):reading?.signature??localTypes.get(name)??guide.localTypes?.get(name);
+                const label=guide.records[line].readings?.[name]??(formal?(numberMeaning(name)||sharedRuleLabel(name,signature)):reading?.meaning);
                 const topic=label||passages(line,i,part).findLast(group=>group.start<=j)?.title||part.title;
                 const meaning=questionReferences(/[\u3400-\u9fff]/.test(topic)&&!/^引理 \d+$/.test(topic)?topic:title(questions.get(line)));
                 map.set(name,{name,line,formal,i,j,meaning,signature,cmd});
@@ -93,7 +93,6 @@ function originOf(name,line=active.sourceLine){
     const origin=guide.records[line].imports?.find(ref=>ref.name===name);
     return origin&&partsFor(origin.line).get(name);
 }
-const calledRules=cmd=>cmd.startsWith('d ')?new Set(ruleNames(ruleParser.parse(cmd.split(' ',2)[1]))):[];
 function firstUses(q,recipe){
     const uses=new Map(),formal=isFormal(q);
     for(const [i,part] of sectionsOf(recipe).entries()){
@@ -114,6 +113,7 @@ function firstUses(q,recipe){
 function searchable(q,s){
     if(!searchTerms.has(q.id)){
         const r=guide.records[q.sourceLine]||{},words=[s.title,title(q),q.statement,q.target,r.insight,...(access.events.get(q.sourceLine)||[]).flatMap(e=>[e.title,e.gate?.title,...e.ids.map(individualTitle),...e.items,...(e.pack?packTerms(e.pack):[])])];
+        if(r.terms)words.push(...r.terms,...Object.values(r.readings??{}),r.kit?.title);
         const tactic=tacticFor(q,r);
         if(q.sourceLine===657)words.push('全局选择函数','mf','pick','dfpick');
         if(tactic)words.push('证明助手',tactic.title,...tactic.steps.flat());
@@ -137,6 +137,7 @@ function searchable(q,s){
     return searchTerms.get(q.id);
 }
 function index(){
+    if(!guide)return;
     const chapter=byId('chapter').value,term=byId('find').value.trim().toLowerCase();
     const filter=byId('coverage').value;
     const nav=byId('index');nav.replaceChildren();
@@ -144,15 +145,17 @@ function index(){
     for(const line of guide.order){
         const q=questions.get(line),s=guide.library.sectionMap.get(q.section);
         const step=guide.stepByLine.get(line),status=coverageOf(q);
-        const matches=filter==='tactics'?tacticFor(q,guide.records[line]):!filter||filter===status;
+        const matches=filter==='tactics'?tacticFor(q,guide.records[line]):filter==='optional'?q.option:!filter||filter===status;
         if(chapter&&chapter!==s.chapter||!matches||term&&!searchable(q,s).includes(term))continue;
-        const appendix=step?'':status==='explore'?'探索题':'仍缺完整证明的题目';
+        const appendix=step||q.option?'':status==='explore'?'探索题':'仍缺完整证明的题目';
         if(appendix&&appendix!==lastAppendix)nav.append(el('h3','附录 · '+appendix));
         const key=appendix+'/'+s.id;
         if(key!==lastKey){
             group=indexSection(nav,s.title,Boolean(term)||filter==='tactics');lastKey=key;
         }
-        indexQuestion(group,questionLink(q),q===active);n++;lastAppendix=appendix;
+        const item=questionLink(q);
+        if(q.option&&s.chapter!=='game-theory')item.prepend(el('small',q.option==='algebra'?'资格练习　':'选修　'));
+        indexQuestion(group,item,q===active);n++;lastAppendix=appendix;
         if(status==='steps')complete++;else if(status==='explore')explorations++;else unfinished++;
     }
     byId('count').textContent=n?'找到 '+n+' 题 · '+[complete&&('完整证明 '+complete),unfinished&&('待补 '+unfinished),explorations&&('探索题 '+explorations)].filter(Boolean).join(' · '):'没有找到题目，可以试试公式里的一个符号。';
@@ -264,7 +267,7 @@ function routeEvents(line,before){
     const box=el('section',null,'route-events');
     box.append(el('h3',before?'做题前支付':'按攻略顺序，通过本题后解锁'));
     for(const entry of entries)box.append(accessEntry(entry));
-    if(before)box.append(el('small','按攻略从新档开始且未买提示，付款前余额为 '+mass(guide.stepByLine.get(line).balanceBefore,3)+'。'));
+    if(before)box.append(el('small','按攻略从新档开始且未买提示'+(extras?'，不计选修收支':'')+'，付款前余额为 '+mass(guide.stepByLine.get(line).balanceBefore,3)+'。'));
     return box;
 }
 function requirementSection(q,recipe){
@@ -273,9 +276,9 @@ function requirementSection(q,recipe){
     const definitions=guide.library.namedInputs.get(q.id)||[];
     const deps=new Set([...entrance.map(id=>guide.library.byId.get(id)?.sourceLine),...definitions.map(q=>q.sourceLine),...(recipe.requires||[])]);
     const lines=(guide.stepByLine.get(q.sourceLine)?.prerequisites||[...deps]).filter(n=>n!==q.sourceLine&&questions.has(n));
-    if(!lines.length&&!links.length)return;
+    if(!lines.length&&!links.length&&!recipe.kit)return;
     const box=el('details',null,'course-gates');
-    box.append(el('summary',links.length?(lines.length?'前置练习和工具来源':'工具来源'):'前置练习'));
+    box.append(el('summary',links.length||recipe.kit?(lines.length?'前置练习和工具来源':'工具来源'):'前置练习'));
     if(lines.length){
         const p=el('p','前置练习　');
         lines.forEach((n,i)=>p.append(i?'、':'',questionLink(questions.get(n))));
@@ -285,6 +288,12 @@ function requirementSection(q,recipe){
         const p=el('p','工具来源　');
         links.forEach((entry,i)=>p.append(i?'、':'',accessLink(entry)));
         box.append(p);
+    }
+    if(recipe.kit)box.append(el('p','通过上面的练习后，在教材中购买「'+recipe.kit.title+'」（'+mass(recipe.kit.price)+'）。'));
+    if(q.option&&!lines.includes(q.anchor)&&!recipe.imports.some(ref=>ref.line===q.anchor)){
+        const related=el('p','回看　');
+        related.append(questionLink(questions.get(q.anchor)));
+        box.append(related);
     }
     return box;
 }
@@ -522,9 +531,15 @@ function notebookSection(q,recipe){
         if(!bySource.has(item.line))bySource.set(item.line,new Set());
         bySource.get(item.line).add(item.name);
     }
+    if(q.setup?.length){
+        const notes=el('details',null,'setup-notes');
+        notes.append(el('summary','本题定义（'+q.setup.length+' 行）'));
+        copyBlock(notes,q.setup,'复制本题定义');
+        box.append(el('p','在类型工作区左侧的公理表中点「加入本题定义」。已有的同名定义只需保留一份。'),notes);
+    }
     if(bySource.size){
         box.append(sourceGroups(q,recipe,bySource),upstreamSection(line,bySource));
-    }else box.append(el('p',recipe.complete||recipe.partialSections?'本题需要写的命令都在本页。':'这道题的分析可以独立阅读。'));
+    }else if(!q.setup?.length)box.append(el('p',recipe.complete||recipe.partialSections?'本题需要写的命令都在本页。':'这道题的分析可以独立阅读。'));
     const paid=routeEvents(line,true);if(paid)box.append(paid);
     const gates=requirementSection(q,recipe);if(gates)box.append(gates);
     return box;
@@ -541,9 +556,69 @@ function keepSection(line){
     }
     box.append(list);return box;
 }
-async function copy(text,code,status){
-    try{await navigator.clipboard.writeText(text);status.textContent='已复制';}
-    catch{const r=document.createRange();r.selectNodeContents(code);const sel=getSelection();sel.removeAllRanges();sel.addRange(r);status.textContent='已选中，可按 Ctrl+C 复制。';}
+async function copy(text,code,status,separate=false){
+    try{
+        await navigator.clipboard.writeText(text);
+        status.textContent='已复制';
+        if(separate)code.hidden=true;
+    }
+    catch{
+        if(separate){code.textContent=text;code.hidden=false;}
+        const range=document.createRange();range.selectNodeContents(code);
+        const selection=getSelection();selection.removeAllRanges();selection.addRange(range);
+        status.textContent='已选中，可按 Ctrl+C 复制。';
+    }
+}
+// A single-line target or a whole table needs its own selection if the
+// clipboard is blocked. Never replace the original layout or inline links.
+function copyGroup(host,label,text){
+    const button=el('button',label,'copy'),status=el('span',null,'copy-result');
+    const fallback=el('pre',null,'step-code');fallback.hidden=true;
+    status.setAttribute('role','status');
+    button.onclick=()=>copy(text(),fallback,status,true);
+    host.append(button,status,fallback);
+}
+function copyBlock(host,lines,label,formula){
+    const code=el('pre',lines.join('\n'),formula?'target':'step-code');
+    host.append(code);
+    if(formula)return copyGroup(host,label,()=>formula);
+    const button=el('button',label,'copy'),status=el('span',null,'copy-result');
+    status.setAttribute('role','status');
+    button.onclick=()=>copy(code.textContent,code,status);
+    host.append(button,status);
+}
+function paragraphs(host,text,cls){
+    for(const line of text.split('\n')){
+        const p=el('p',null,cls);
+        questionReferences(line,p);
+        host.append(p);
+    }
+}
+function extraPanel(title,text){
+    const box=el('details',null,'proof-extra');
+    box.append(el('summary',title));
+    paragraphs(box,text);
+    return box;
+}
+function appendExamples(article,{application,demo}){
+    if(application){
+        const {title,text,source,goal,rows}=application;
+        const box=extraPanel('把前题证明代回红蓝树 · '+title,'上面的证明把用到的规则当作前提。下面用前题已经写好的证明补齐这些前提。');
+        const previous=el('p','演示需要的笔记　');
+        source.filter(id=>id!==active.id).forEach((id,i)=>previous.append(i?'、':'',questionLink(guide.library.byId.get(id))));
+        box.append(previous);
+        paragraphs(box,text);
+        copyBlock(box,rows,'复制演示');
+        box.append(el('p','用下面的类型断言核对结论。'));
+        copyBlock(box,[rows.at(-1).split(' := ')[0]+' : '+goal],'复制核对式');
+        box.append(el('p','原版同时展开这些定义时可能超时。需要往返原版时，建议只保留各题的分段证明。','note'));
+        article.append(box);
+    }
+    if(demo){
+        const box=extraPanel(demo.title,demo.text);
+        copyBlock(box,demo.lines,'复制演示');
+        article.append(box);
+    }
 }
 const commandPageSize=50;
 function proofPart(part,i,total,formal,longProof){
@@ -564,7 +639,7 @@ function proofPart(part,i,total,formal,longProof){
         box.append(el('p',part.results.at(-2),'target'),full);
     }else if(goal)box.append(el('p',goal,'target'));
     const why=notes.length===1?notes[0].why:part.why||reading?.[1];
-    if(why)box.append(el('p',questionReferences(why),'table-why'));
+    if(why)paragraphs(box,why,'table-why');
     onExpand(box,()=>appendCommands(box,part,formal,notes));
     return box;
 }
@@ -641,6 +716,9 @@ function typeCode(pre,cmd,context){
 }
 function appendCommandRows(box,part,formal,start,end,tableRow,context){
     let steps=el('ol');steps.start=start+1;
+    const record=!context&&!formal&&guide.records[active.sourceLine];
+    const tactic=record&&tacticFor(active,record);
+    const position=tactic?.start;
     for(let j=start;j<end;j++){
         const cmd=part.commands[j];
         const row=el('li'),pre=el('pre',cmd,'step-code'),button=el('button','复制','copy'),status=el('span',null,'copy-result');
@@ -668,9 +746,8 @@ function appendCommandRows(box,part,formal,start,end,tableRow,context){
         }
         row.append(pre,button,status);
         if(part.results?.[j]&&!(note&&cmd==='hyp '+part.results[j]))row.append(el('div',part.results[j],'line-result'));
-        if(!context&&!formal&&j===part.commands.length-1){
-            const record=guide.records[active.sourceLine],tactic=tacticFor(active,record);
-            if(tactic&&part===record.sections.at(-1))row.append(tacticPanel(tactic,copy,tacticOrigins,active.sourceLine));
+        if(tactic&&part===record.sections.at(position?.i??-1)&&j===(position?.j??part.commands.length-1)){
+            row.append(tacticPanel(tactic,copy,tacticOrigins,active.sourceLine));
         }
         steps.append(row);
     }
@@ -678,21 +755,7 @@ function appendCommandRows(box,part,formal,start,end,tableRow,context){
 }
 function appendCommands(box,part,formal,notes,context){
     const count=part.commands.length;
-    if((formal&&count>1)||count>commandPageSize){
-        const b=el('button',formal?'复制本表命令':'复制本段代码','copy'),status=el('span',null,'copy-result');
-        const all=el('pre',null,'step-code');all.hidden=true;
-        b.onclick=async()=>{
-            const text=part.commands.join('\n');
-            try{await navigator.clipboard.writeText(text);status.textContent='已复制';all.hidden=true;}
-            catch{
-                all.textContent=text;all.hidden=false;
-                const range=document.createRange();range.selectNodeContents(all);
-                const selection=getSelection();selection.removeAllRanges();selection.addRange(range);
-                status.textContent='已选中整表，可按 Ctrl+C 复制。';
-            }
-        };
-        box.append(b,status,all);
-    }
+    if(count>1)copyGroup(box,formal?'复制本表命令':'复制本段代码',()=>part.commands.join('\n'));
     // Passage offsets are editorial data. Never lose a definition link or
     // render a command twice if a shortened proof has stale offsets.
     if(notes.length&&(notes[0].start!==0||notes.some(({start},i)=>
@@ -798,7 +861,7 @@ function appendProof(proof,parts,formal,showConclusion=false){
                 el('p','看到 hyp，先看行旁的说明。标有「已证引理」的前提会在后面的表里补齐。点规则名可以另开一页看它的证明，当前页仍停在读到的位置。'));
             proof.append(help);
         }
-    }
+    }else if(formal&&active.option&&parts.length)proof.append(downloadSheets(active,guide.records[active.sourceLine]));
     const count=parts.reduce((sum,part)=>sum+part.commands.length,0);
     if(!formal&&(count>3||guide.records[active.sourceLine].imports?.length)){
         proof.append(el('p','粗体是这一行定义的名字。点代码里带下划线的名字可另开一页，回看它第一次出现的定义。','code-key'));
@@ -810,8 +873,10 @@ function appendProof(proof,parts,formal,showConclusion=false){
     const boxes=parts.map((part,i)=>proofPart(part,i,parts.length,formal,longProof));
     const tactic=tacticFor(active,guide.records[active.sourceLine]);
     if(tactic){
-        const jump=el('button','用证明助手推导最后一行 · '+tactic.trace.length+' 步','tactic-jump');
-        jump.onclick=()=>revealCommand(boxes.at(-1),parts.at(-1).commands.length-1,false,true);
+        const label=!tactic.start?'用证明助手推导最后一行':
+            tactic.replaced===count?'用证明助手完成整题':'用证明助手代替最后 '+tactic.replaced+' 行';
+        const jump=el('button',label+' · '+tactic.trace.length+' 步','tactic-jump');
+        jump.onclick=()=>revealCommand(boxes.at(tactic.start?.i??-1),tactic.start?.j??parts.at(-1).commands.length-1,false,true);
         proof.append(jump);
     }
     if(longProof){
@@ -824,7 +889,7 @@ function appendProof(proof,parts,formal,showConclusion=false){
             }
             const numbers=parts.some(part=>/^m (?:b[A-Z]|book28)/.test(part.commands.at(-1)));
             if(formal&&!stages.length){
-                const outline=numbers?numberStages(parts):classicStages(active.sourceLine,parts);
+                const outline=guide.records[active.sourceLine].outline??(numbers?numberStages(parts):classicStages(active.sourceLine,parts));
                 stages=outline.map(stage=>({...stage,start:0,table:boxes[stage.index]}));
             }
             if(stages.length){
@@ -846,6 +911,13 @@ function appendProof(proof,parts,formal,showConclusion=false){
         proof.append(tables);
     }
     tables.append(...boxes);
+    const alt=guide.records[active.sourceLine].alternative;
+    if(alt){
+        const panel=extraPanel(alt.title,alt.text);
+        copyBlock(panel,[alt.equation],'复制等式');
+        copyBlock(panel,alt.block,'复制替代表');
+        boxes[alt.replace[0]-1].before(panel);
+    }
     if(!formal||parts.length<2)return;
     const recorded=new Map();
     parts.forEach((part,i)=>{
@@ -886,17 +958,45 @@ function citationDestination(match,recipe,formal){
 }
 function display(focus=false){
     const targetAccess=location.hash.match(/^#q-(\d+)\/(?:access\/(\d+)|tactic)$/);
-    const match=/^#q-(\d+)(?:\/def\/([^/]+)|\/use\/(\d+)\/(\d+))?$/.exec(location.hash);
-    active=questions.get(Number(targetAccess?.[1]??match?.[1]))||questions.get(guide.order[0]);
+    const match=/^#(q-\d+|opt\.[\w.]+)(?:\/def\/([^/]+)|\/use\/(\d+)\/(\d+)|\/tactic)?$/.exec(location.hash);
+    const id=match?.[1],back=document.querySelector('.return');
+    if(id?.startsWith('opt.')&&!extras){
+        active=null;
+        document.title='逐题攻略 · Deductrium';
+        back.href='index.html'+suffix;
+        back.textContent='回到教材';
+        const article=byId('solution');
+        article.replaceChildren(el('h1',loadFailed?'选修内容加载失败':'选修内容未开启'),
+            el('p',loadFailed?'请刷新页面重试。其余题目仍可从目录打开。':'在教材的「存档与设置」中开启「选修课与数系工具」，这里就会显示这道题的攻略。'),
+            link('从第一题开始读',to(guide.order[0])));
+        citationBar(null,'');
+        index();
+        if(focus)article.scrollIntoView({block:'start'});
+        return;
+    }
+    active=(id?.startsWith('opt.')?guide.library.byId.get(id):questions.get(Number(targetAccess?.[1]??id?.slice(2))))??questions.get(guide.order[0]);
     const q=active,line=q.sourceLine,s=guide.library.sectionMap.get(q.section),ch=guide.chapters.find(c=>c.id===s.chapter);
     const recipe=guide.records[line]||{},challenge=explorationFor(q),formal=isFormal(q);
     const article=byId('solution');article.replaceChildren();
-    document.querySelector('.return').href='index.html'+suffix+to(line);
+    back.href='index.html'+suffix+to(line);
+    back.textContent='回到教材做这题';
     document.title=title(q)+' · 逐题攻略';
     const step=guide.stepByLine.get(line);
-    const position=step?'连续攻略':
+    const position=q.option?(q.option==='algebra'?'资格练习':'选修'):step?'连续攻略':
         challenge?'附录 · 探索题':'附录 · 尚缺完整证明';
-    article.append(el('p',position+'　/　'+ch.label+' · '+ch.title+'　/　'+s.title,'location'),el('h1',title(q)),el('pre',questionStatement(q),'target'));
+    const reward=q.option&&q.reward?'　·　奖励 '+mass(q.reward):'';
+    article.append(el('p',position+'　/　'+ch.label+' · '+ch.title+'　/　'+s.title+reward,'location'),el('h1',title(q)));
+    if(q.option){
+        paragraphs(article,q.intro);
+        extras.appendNotation(article,q);
+        if(q.claim)paragraphs(article,q.claim);
+    }
+    if(q.option&&q.targetLines)copyBlock(article,q.targetLines,'复制单行目标',q.target);
+    else article.append(el('pre',questionStatement(q),'target'));
+    if(q.option){
+        extras.appendHelpers(article,q);
+        illustrations.append(article,q.id,'guide');
+    }
     if(step?.number===1)article.append(el('p','按目录顺序做题，保留工作台里定义过的函数和录下的规则。遇到不熟悉的引理时，可以在本题上方点引理名，展开它的证明。'));
     if(experiment(q))article.append(el('p',experiment(q)==='extensionality'?
         '这道题有单独的类型笔记。进入题卡后选择「'+(recipe.route==='ua'?'从泛等 ua 构造':'从区间 I 构造')+'」，再输入下面的代码。离开实验会回到平时的笔记。':
@@ -906,7 +1006,7 @@ function display(focus=false){
         const box=el('section');box.append(el('h2','探索题的条件'),el('p',challenge.assessment),el('p',challenge.reason));article.append(box);
     }else{
         const idea=el('section');idea.append(el('h2','思路'));
-        if(recipe.insight)idea.append(el('p',questionReferences(recipe.insight)));
+        if(recipe.insight)paragraphs(idea,recipe.insight);
         if(recipe.hints?.length)for(const h of new Set(recipe.hints))if(h!==recipe.insight)idea.append(el('p',questionReferences(h)));
         if(!recipe.insight&&!recipe.hints?.length)for(const step of q.steps)idea.append(el('p',questionReferences(step.detail||step.hint)));
         article.append(idea);
@@ -939,6 +1039,7 @@ function display(focus=false){
         if(recipe.budget>10000)proof.append(el('p',timeoutHelp,'note'));
         appendProof(proof,recipe.sections,formal,true);
         article.append(proof);
+        appendExamples(article,recipe);
     }else if(recipe.partialSections?.length){
         const proof=el('section');
         proof.append(el('h2','离题目要求还差什么'));
@@ -966,7 +1067,7 @@ function display(focus=false){
     const from=questions.get(history.state?.from);
     citationBar(from&&title(from),[title(active),destination&&place(destination),destination?.meaning].filter(Boolean).join(' · '),destination);
     const tool=targetAccess&&article.querySelector('[data-access="'+targetAccess[2]+'"]');
-    if(targetAccess&&!targetAccess[2]){
+    if(match&&location.hash.endsWith('/tactic')){
         article.querySelector('.tactic-jump')?.click();
     }else if(tool){
         tool.classList.add('cited-tool');
@@ -977,37 +1078,68 @@ function display(focus=false){
     }else if(focus){article.focus({preventScroll:true});article.scrollIntoView({block:'start'});}
     if(history.state?.bookmark)restoreBookmark(article,history.state.bookmark,openPanel);
 }
-try{
-    document.querySelector('.brand').href='index.html'+suffix;
-    guide=await loadGuide();questions=new Map([...guide.library.byId.values()].map(q=>[q.sourceLine,q]));
+let revision=0,loadFailed=false;
+async function setContents(enabled){
+    const request=++revision;
+    let optional,expanded;
+    if(enabled){
+        try{
+            optional=await import('../optional/guide.mjs');
+            if(request!==revision)return;
+            expanded=optional.extendGuide(baseGuide);
+        }catch(error){
+            if(request!==revision)return;
+            console.error(error);
+        }
+    }
+    guide=expanded??baseGuide;
+    extras=expanded?optional:null;
+    loadFailed=enabled&&!extras;
+    illustrations=extras?.illustrationShelf();
+    questions=guide.library.byLine;
+    byTitle.clear();searchTerms.clear();definingParts.clear();noteCache.clear();plans=null;
     // A quoted exercise title in prose still points to the original exercise.
     // Don't guess a destination when two exercises have the same title.
     for(const q of questions.values())byTitle.set(title(q),byTitle.has(title(q))?null:q);
+    access=guideAccess(guide);
+    const chapters=byId('chapter'),selected=chapters.value;
+    chapters.replaceChildren(new Option('全书',''));
+    for(const ch of guide.chapters)chapters.add(new Option(ch.label+' · '+ch.title,ch.id));
+    if(guide.library.byChapter.has(selected))chapters.value=selected;
+    const coverage=byId('coverage');
+    if(extras)coverage.add(new Option('选修与资格练习','optional'));
+    else coverage.querySelector('[value=optional]')?.remove();
+    display();
+    if(loadFailed&&active)byId('solution').prepend(el('p','选修内容加载失败，请刷新重试。','note'));
+}
+try{
+    document.querySelector('.brand').href='index.html'+suffix;
+    baseGuide=await loadGuide();
+    tacticOrigins=tacticSources(baseGuide);
     document.querySelector('.return').onclick=event=>{
         if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
         try{
             const book=window.opener;
             if(!book||book.closed||book.location.origin!==location.origin||book.location.search!==suffix||!book.document.getElementById('guide-link'))return;
             event.preventDefault();
-            book.postMessage({source:'deductrium-guide',line:active.sourceLine},location.origin);
+            if(active)book.postMessage({source:'deductrium-guide',...(active.option?{id:active.id}:{line:active.sourceLine})},location.origin);
             book.focus();
         }catch(error){if(error.name!=='SecurityError')throw error;}
     };
-    access=guideAccess(guide);
-    tacticOrigins=tacticSources(guide);
-    for(const ch of guide.chapters)byId('chapter').add(new Option(ch.label+' · '+ch.title,ch.id));
+    const enabled=await watchGuideOptions(setContents);
     byId('find').oninput=index;byId('chapter').onchange=index;byId('coverage').onchange=index;
     history.scrollRestoration='manual';
     byId('solution').addEventListener('click',event=>{
         if(event.defaultPrevented||event.button||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
         const a=event.target.closest('a');
-        if(!a||a.target||!a.getAttribute('href')?.startsWith('#q-'))return;
-        if(!a.hash.includes('/')&&!a.closest('.notebook,.keep-notes'))return;
+        if(!active||!a||a.target||!/^#(?:q-|opt\.)/.test(a.getAttribute('href')))return;
+        if(a.closest('.navlinks'))return;
         event.preventDefault();
         if(a.hash===location.hash)display(true);
         else followCitation(a,a.hash);
     });
-    window.addEventListener('hashchange',()=>display(true));display();
+    window.addEventListener('hashchange',()=>{if(guide)display(true)});
+    await setContents(enabled);
 }catch(error){
     console.error(error);
     byId('solution').textContent='攻略没有打开。请刷新页面重试。';

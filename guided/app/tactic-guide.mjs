@@ -6,8 +6,15 @@ import {unlockItems} from '../content/unlock-items.mjs';
 import {mass} from './mass.mjs';
 
 export function tacticFor(q,record){
-    const line=q.sourceLine,recipe=recipes[line],result=traces[line];
-    if(!recipe||result?.cmd!==record?.sections?.at(-1)?.commands.at(-1))return;
+    const line=q.sourceLine,recipe=record?.assistant??recipes[line],result=record?.traceData??traces[line];
+    if(!recipe||!result||result.cmd!==record?.sections?.at(-1)?.commands.at(-1))return;
+    if(result.replaced>1){
+        const sections=record.sections;
+        let i=sections.length-1,j=sections[i].commands.length-result.replaced;
+        while(j<0&&i>0)j+=sections[--i].commands.length;
+        if(!sections[i].commands[j]?.startsWith(recipe.replaceFrom+' := '))return;
+        return {...recipe,...result,target:q.target,start:{i,j}};
+    }
     return {...recipe,...result,target:q.target};
 }
 
@@ -53,7 +60,14 @@ function fill(box,recipe,copy,sources,line){
         wrap.append(code,button,status);
         return wrap;
     }
-    top.append(node('div',null,'可以用下面的步骤代替上一行代码。保留前面的笔记，把目标写入新行，点该行的「证明」。'),
+    const start=recipe.start;
+    let instruction='可以用下面的步骤代替上一行代码。保留前面的笔记，';
+    if(start){
+        const prefix=start.j?'先写到第 '+(start.i+1)+' 段第 '+start.j+' 行。':
+            start.i?'先写完前 '+start.i+' 段。':'本题的证明可以全部用助手完成。';
+        instruction=prefix+'从 '+recipe.replaceFrom+' 到 '+name+' 的 '+recipe.replaced+' 行都可以省去。';
+    }
+    top.append(node('div',null,instruction+'把目标写入新行，点该行的「证明」。'),
         snippet(target,'复制目标'));
     const extras=optionalTolls(recipe).map(id=>tolls.find(t=>t.sourceLine===id));
     if(extras.length){
@@ -71,7 +85,7 @@ function fill(box,recipe,copy,sources,line){
     }
     if(name){
         const save=node('div','tactic-save','完成后，在助手生成的证明行首加上 ');
-        save.append(node('code',null,name+' := '),'，保留这个名字供后题引用。');
+        save.append(node('code',null,name+' := '),'，再验算一次，名字就和逐行解法一致了。');
         top.append(save);
     }
     top.append(node('div','tactic-instruction','选一步查看输入前的状态。每次在助手中输入一条命令，按回车后看下一步。'));
@@ -86,7 +100,7 @@ function fill(box,recipe,copy,sources,line){
     detail.append(bar,view);
     body.append(rail,detail);
     box.append(top,body);
-    const finish=name?'助手会把证明写进笔记。在生成的行首加上 '+name+' := 并重新验算，后题才能按这个名字调用它。':
+    const finish=name?'助手会把证明写进笔记。在生成的行首加上 '+name+' := 并重新验算，就可以按这个名字引用证明。':
         '助手会生成完整的证明行。回到题卡，点「验证证明」。';
     const sequence=[...steps,['qed','全部分支已完成',finish]];
     let current=0;

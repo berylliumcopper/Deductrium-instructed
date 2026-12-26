@@ -2,9 +2,13 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {answers} from '../../guided/optional/answers.mjs';
+import {trials} from '../../guided/optional/trials.mjs';
 import {electives} from '../../guided/optional/model.mjs';
-import {readingOrder} from '../../guided/optional/reading-order.mjs';
+import {additions,readingOrder} from '../../guided/optional/reading-order.mjs';
+import {gameQuestions} from '../../guided/optional/game-chapter.mjs';
 import {guide} from '../fixtures/continuous-guide.mjs';
+import {toggleExtras} from './settings-ui.mjs';
+import {traces} from '../../guided/optional/tactic-traces.mjs';
 
 const {chromium} = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PACKAGE || 'playwright');
 const base = new URL('../../guided/',import.meta.url);
@@ -13,40 +17,163 @@ for (const a of Object.values(answers)) for (const {sourceLine, blocks} of a.pri
     const rows = guide.records[sourceLine].sections.flatMap(s => s.commands);
     for (const row of blocks.flat()) assert(rows.includes(row), sourceLine+' '+row);
 }
+const url='http://electives.test/';
+const main=guide.order.map(line=>'q-'+line);
+const optional=readingOrder.map(q=>q.id);
+const games=gameQuestions.map(q=>q.id);
+const index=p=>p.locator('#index a').evaluateAll(links=>links.map(a=>a.hash.slice(1)));
+const selected=(p,id)=>p.locator('#index a[href="#'+id+'"][aria-current=true]');
+async function checkDisabled(p){
+    await p.locator('#solution').filter({hasText:'选修'}).waitFor();
+    await p.locator('#coverage option[value="optional"]').waitFor({state:'detached'});
+    assert.deepEqual(await index(p),main);
+    assert.equal(await p.locator('#chapter option[value="game-theory"],#coverage option[value="optional"]').count(),0);
+    assert.equal(await p.locator('#solution .notebook,#solution .step-code,#solution .proof-part,#solution .target,a[href^="#opt."]').count(),0);
+    assert.equal(await p.locator('#citation-bar').isVisible(),false);
+    await p.locator('#find').fill(readingOrder[0].title);
+    assert.deepEqual(await index(p),[]);
+    await p.locator('#find').fill('');
+}
+function checkOrder(ids){
+    assert.deepEqual(ids.filter(id=>id.startsWith('q-')),main);
+    assert.deepEqual(ids.filter(id=>id.startsWith('opt.')),optional);
+    const start=guide.stepByLine.size+optional.length-games.length;
+    assert.deepEqual(ids.slice(start,start+games.length),games,'chapter 10 belongs before the appendices');
+    for(const unit of additions){
+        const first=ids.indexOf('q-'+unit.after)+1;
+        assert.deepEqual(ids.slice(first,first+unit.questions.length),unit.questions.map(q=>q.id),unit.title);
+    }
+    for(const q of readingOrder){
+        const a=answers[q.id]||trials[q.id];
+        for(const from of [q.anchor,...q.requires,...(a.uses||[]),...(a.prior||[]).map(p=>p.sourceLine)]){
+            const id=typeof from==='number'?'q-'+from:from;
+            if(!/^(q-|opt\.)/.test(id))continue;
+            assert(ids.includes(id)&&ids.indexOf(id)<ids.indexOf(q.id),q.id+' needs '+id);
+        }
+    }
+}
+async function openProof(article){
+    return article.evaluate(async el=>{
+        const open=selector=>Promise.all([...el.querySelectorAll(selector)].filter(d=>!d.open).map(d=>new Promise(resolve=>{
+            d.addEventListener('toggle',resolve,{once:true});
+            d.open=true;
+        })));
+        await open('details.proof-tables,details.proof-part,details.setup-notes,details.proof-extra,.lesson-notation details');
+        await open('details.command-page');
+        return [...el.querySelectorAll('.proof-part')].map(part=>[...part.querySelectorAll('li[data-command]')].map((row,i)=>{
+            if(+row.dataset.command!==i||!row.querySelector('button.copy'))throw Error('missing command '+i);
+            return row.querySelector('pre.step-code').textContent;
+        }));
+    });
+}
+async function visitSource(page,id,source,name){
+    await page.evaluate(id=>location.hash=id,id);
+    await selected(page,id).waitFor();
+    const origin=page.locator('.notebook .reference-origin[href="#'+source+'/def/'+name+'"]');
+    await origin.evaluate(a=>{for(let e=a;e;e=e.parentElement)if(e.tagName==='DETAILS')e.open=true});
+    await origin.click();
+    await selected(page,source).waitFor();
+    const definition=await page.locator('.cited-definition .step-code').textContent();
+    assert.equal(definition.split(' := ')[0],name);
+    await page.locator('#citation-back').click();
+    await selected(page,id).waitFor();
+    assert(await origin.evaluate(a=>document.activeElement===a));
+    assert.equal(await page.locator('#citation-bar').isVisible(),false);
+    assert(await origin.evaluate(a=>a.getBoundingClientRect().top>=0&&a.getBoundingClientRect().bottom<=innerHeight));
+    return origin;
+}
 const browser = await chromium.launch();
 try {
-    const page = await browser.newPage({viewport:{width:380,height:780}});
+    const context = await browser.newContext({viewport:{width:380,height:780}});
     const errors = [], loaded = [];
-    page.on('pageerror', e => errors.push(e.message));
-    page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()); });
-    await page.route('http://electives.test/**', route => {
+    context.on('page',p=>p.on('pageerror',e=>errors.push(e.stack)));
+    await context.route(url+'**', route => {
         const path = new URL(route.request().url()).pathname.slice(1);
-        if (/answers|trials/.test(path)) loaded.push(path);
-        const contentType = path.endsWith('html') ? 'text/html' : path.endsWith('css') ? 'text/css' : 'text/javascript';
-        return route.fulfill({path:fileURLToPath(new URL(path,base)), contentType:contentType+';charset=utf-8'});
+        const mime={mjs:'text/javascript',js:'text/javascript',html:'text/html',css:'text/css',json:'application/json',ttf:'font/ttf'}[path.split('.').at(-1)];
+        if(!mime)return route.abort();
+        return route.fulfill({path:fileURLToPath(new URL(path,base)), contentType:mime});
     });
-    await page.goto('http://electives.test/optional-guide.html?creative#opt.pell');
-    await page.waitForSelector('article h1');
+    const page=await context.newPage();
+    page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()); });
+    page.on('request',r=>{if(/\/optional\/(answers|trials|guide-results|tactic[^/]*)\.mjs/.test(r.url()))loaded.push(r.url())});
+    const old=url+'optional-guide.html?creative#opt.pell';
+    await page.goto(old);
+    await checkDisabled(page);
+    assert.equal(page.url(),url+'guide.html?creative#opt.pell');
     assert.deepEqual(loaded, []);
-    assert.equal(await page.locator('#index a').count(), electives.length);
-    assert.deepEqual(await page.locator('#index a').evaluateAll(a=>a.map(el=>el.hash.slice(1))),readingOrder.map(q=>q.id));
+    const book=await context.newPage();
+    await book.setViewportSize({width:1280,height:880});
+    await book.goto(url+'index.html?creative');
+    await toggleExtras(book,true);
+    await selected(page,'opt.pell').waitFor();
+    await page.goto(old);
+    await selected(page,'opt.pell').waitFor();
+    assert.equal(page.url(),url+'guide.html?creative#opt.pell');
+    const survival=await context.newPage();
+    await survival.goto(url+'guide.html#opt.pell');
+    await checkDisabled(survival);
+    const all=await index(page);
+    checkOrder(all);
+    await page.locator('[data-theme-select]').selectOption('dark');
+    await book.locator('html[data-theme=dark]').waitFor();
+    await page.locator('#coverage').selectOption('steps');
+    assert.deepEqual((await index(page)).filter(id=>id.startsWith('opt.')),optional);
+    await page.locator('#coverage').selectOption('tactics');
+    const assisted=optional.filter(id=>traces[id]);
+    assert.deepEqual((await index(page)).filter(id=>id.startsWith('opt.')),assisted);
+    for(const id of assisted){
+        await page.locator('#index a[href="#'+id+'"]').click();
+        await selected(page,id).waitFor();
+        await page.locator('.tactic-jump').click();
+        const panel=page.locator('.tactic-recipe[open]');
+        await panel.locator('.tactic-goal').waitFor();
+        const result=await panel.evaluate(el=>{
+            const states=[];
+            for(const step of el.querySelectorAll('.tactic-step')){
+                step.click();
+                states.push([...el.querySelectorAll('.tactic-goal code,.tactic-pending code')].map(c=>c.textContent));
+                if(document.documentElement.scrollWidth>innerWidth)throw Error('assistant overflow');
+            }
+            return {states,cell:el.closest('[data-command]').querySelector('.step-code').textContent,
+                source:el.querySelector('.tactic-start .tactic-snippet code').textContent,
+                fees:[...el.querySelectorAll('a.tactic-source')].map(a=>a.hash)};
+        });
+        const expected=traces[id],rows=answers[id].blocks.flat();
+        assert.deepEqual(result.states,expected.trace.map(t=>t.goals),id);
+        assert.equal(result.cell,rows.at(-expected.replaced),id);
+        assert.equal(result.source,electives.find(q=>q.id===id).target,id);
+        for(const hash of result.fees)assert.match(hash,/^#q-\d+\/tactic$/);
+    }
+    await page.evaluate(()=>location.hash='opt.pell');
+    await page.locator('#solution h1').filter({hasText:readingOrder[0].title}).waitFor();
+    await page.locator('#coverage').selectOption('optional');
+    assert.deepEqual(await index(page),optional);
     await page.locator('#chapter').selectOption('numbers');
-    assert.deepEqual(await page.locator('#index a').evaluateAll(a=>a.map(el=>el.hash)),['#opt.test.z','#opt.test.q']);
+    assert.deepEqual(await index(page),['opt.test.z','opt.test.q']);
     await page.locator('#chapter').selectOption('game-theory');
-    assert.equal(await page.locator('#index a').count(),33);
+    assert.deepEqual(await index(page),games);
+    await page.locator('#find').fill(gameQuestions.at(-1).title);
+    assert.deepEqual(await index(page),[games.at(-1)]);
+    await page.locator('#find').fill('');
     await page.locator('#chapter').selectOption('');
-    await page.locator('#solution .navlinks a').click();
-    await page.locator('#index a[href="#opt.gap"][aria-current=true]').waitFor();
-    await page.locator('#solution .navlinks a').first().click();
-    await page.locator('#index a[href="#opt.pell"][aria-current=true]').waitFor();
+    await page.locator('#coverage').selectOption('');
+    const position=all.indexOf('opt.pell'),previous=all[position-1];
+    assert(previous.startsWith('q-'));
+    const nav=page.locator('#solution .navlinks a');
+    assert.deepEqual(await nav.evaluateAll(links=>links.map(a=>a.hash.slice(1))),[previous,all[position+1]]);
+    await nav.first().click();
+    await selected(page,previous).waitFor();
+    await nav.last().click();
+    await selected(page,'opt.pell').waitFor();
+    assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
     await page.evaluate(()=>location.hash='opt.rb.chainBack');
-    const selected=page.locator('#index a[href="#opt.rb.chainBack"][aria-current=true]');
-    await selected.waitFor();
-    assert(await selected.evaluate(a=>{
+    const current=selected(page,'opt.rb.chainBack');
+    await current.waitFor();
+    assert(await current.evaluate(a=>{
         const bounds=a.closest('nav').getBoundingClientRect(),r=a.getBoundingClientRect();
         return r.top>=bounds.top-1&&r.bottom<=bounds.bottom+1&&a.closest('details').open;
     }),'the current exercise must be visible when entering by a deep link');
-    assert.deepEqual(loaded,[],'directory and cross-chapter navigation must not load solutions');
+    const article=page.locator('#solution');
     for (const q of questions) {
         if (q.id === 'opt.game.sym') await page.setViewportSize({width:1240,height:800});
         const entry=page.locator('#index [href="#'+q.id+'"]');
@@ -54,11 +181,16 @@ try {
         await entry.click();
         await page.waitForFunction(title => document.querySelector('article h1')?.textContent === title, q.title);
         assert.equal(await page.locator('.return').getAttribute('href'),'index.html?creative#'+q.id);
+        const notation=article.locator('details.lesson-notation');
+        if(await notation.count()){
+            assert.equal(await notation.evaluate(el=>el.open),false,q.id);
+            await notation.locator(':scope > summary').click();
+        }
         const entries=page.locator('article .lesson-notation [data-symbol]');
         const direct=new Map((q.setup??[]).map(row=>[row.split(' := ')[0],row]));
         const required=new Set(q.target.match(/[A-Za-z_][A-Za-z0-9_']*/g).filter(k=>direct.has(k)));
         const observed=await entries.evaluateAll(items=>items.map(el=>[
-            el.dataset.symbol,el.innerText,el.querySelector('details pre').textContent,
+            el.dataset.symbol,el.innerText,el.querySelector(':scope > details > pre').textContent,
             !!(el.compareDocumentPosition(document.querySelector('article .target'))&Node.DOCUMENT_POSITION_FOLLOWING)
         ]));
         for(const name of required)assert(observed.some(([key])=>key===name),q.id+' missing '+name);
@@ -78,23 +210,26 @@ try {
             assert(await help.locator('p').first().isVisible(),q.id);
             assert(!/undefined/.test(await help.innerText()),q.id);
         }
-        const target=await page.locator('article .target').innerText();
+        const target=await page.locator('article pre.target').first().innerText();
         assert.equal(target,q.targetLines?.join('\n')??q.target);
         assert.equal(target.replaceAll('\n',' '),q.target);
         if(q.targetLines){
             await page.getByRole('button',{name:'复制单行目标'}).click();
-            await page.waitForFunction(()=>document.querySelector('article .copy-result')?.textContent);
+            await page.waitForFunction(()=>getSelection().toString().length>0);
             assert.equal(await page.evaluate(()=>getSelection().toString()),q.target);
+            assert.equal(await page.locator('article pre.target').first().innerText(),target,'copy must preserve multiline layout');
         }
         if(q.id==='opt.stairs'){
             const demo=page.locator('article figure.stair-example');
             await demo.locator('select').selectOption('6');
             assert.match(await demo.locator('output').textContent(),/= 13 种走法/);
         }
-        await page.getByRole('button',{name:'查看本题完整解法'}).click();
-        await page.locator('article section h2').first().waitFor({timeout:4000});
-        const content = await page.locator('article > section').innerText();
-        if(q.id==='opt.stairs')assert.equal(await page.locator('.stair-example select').inputValue(),'6');
+        assert.equal(await page.getByRole('button',{name:'查看本题完整解法'}).count(),0);
+        assert.equal(await article.locator('.notebook').count(),1);
+        const place=await article.locator('p.location').innerText();
+        assert.equal(place.includes('奖励'),!!q.reward,q.id);
+        assert.equal(place.includes('第十章'),games.includes(q.id),q.id);
+        for(const name of ['思路','完整证明'])assert.equal(await article.getByRole('heading',{name,exact:true}).count(),1,q.id+' '+name);
         if (['opt.rb.lower','opt.rb.upper','opt.rb.gain'].includes(q.id)) {
             const diagram=page.locator('.red-blue-board');
             const [mode,other]=q.id==='opt.rb.gain'?['gain','gainBack']:q.id==='opt.rb.upper'?['back','forward']:['forward','back'];
@@ -102,25 +237,51 @@ try {
             await diagram.locator('[data-mode="'+other+'"]').click();
             assert.equal(await diagram.locator('[data-mode="'+other+'"]').getAttribute('aria-pressed'),'true');
         }
-        assert(content.includes('证明思路'),q.id);
-        await page.evaluate(() => { for (const detail of document.querySelectorAll('article details')) detail.open = true; });
+        const lines=await openProof(article);
+        const setup=await article.locator('.notebook .setup-notes pre.step-code').allTextContents();
+        assert.deepEqual(setup,q.setup?.length?[q.setup.join('\n')]:[],q.id);
+        if(q.id==='opt.stairs')assert.equal(await page.locator('.stair-example select').inputValue(),'6');
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),q.id+' overflow');
-        const lines = await page.locator('article section pre').allTextContents();
-        const a = answers[q.id] || (await import('../../guided/optional/trials.mjs')).trials[q.id];
+        const a=answers[q.id]||trials[q.id];
         assert(a.text && a.steps.length === a.blocks.length, q.id);
-        for (const block of a.blocks) assert(lines.includes(block.join('\n')),q.id);
+        assert.deepEqual(lines,a.blocks,q.id);
+        const extra=await article.locator('.proof-extra').allTextContents();
+        for(const panel of [a.alternative,a.demo,a.application].filter(Boolean)){
+            const rows=panel.lines??panel.block??panel.rows;
+            assert(extra.some(text=>text.includes(panel.title)&&text.includes(rows.join('\n'))),q.id+' '+panel.title);
+        }
     }
-    await page.evaluate(()=>location.hash='opt.rb.half');
-    const borrowed=page.locator('article section details').filter({hasText:'这份解法沿用的选修笔记'});
-    await borrowed.locator('summary').click();
-    const origin=borrowed.locator('a[href="#opt.rb.trans"]');
+    await visitSource(page,'opt.stairs','q-1678','Combin');
+    const origin=await visitSource(page,'opt.rb.half','opt.rb.trans','holdTrans');
+    // A live change must also clear a filtered directory and a deep citation.
+    await page.locator('#chapter').selectOption('game-theory');
+    await page.locator('#coverage').selectOption('optional');
     await origin.click();
-    await page.locator('#citation-back').click();
-    await page.locator('article section details[open] a[href="#opt.rb.trans"]:focus').waitFor();
-    assert.equal(await page.locator('#citation-bar').isVisible(),false);
-    assert(await origin.evaluate(a=>a.getBoundingClientRect().top>=0&&a.getBoundingClientRect().bottom<=innerHeight));
+    await selected(page,'opt.rb.trans').waitFor();
+    await toggleExtras(book,false);
+    await checkDisabled(page);
+    await page.goBack();
+    await checkDisabled(page);
+    await page.reload();
+    await checkDisabled(page);
+    await book.goto(url+'index.html');
+    await toggleExtras(book,true);
+    await selected(survival,'opt.pell').waitFor();
+    assert.deepEqual(await index(survival),all);
+    assert.equal(await survival.locator('.return').getAttribute('href'),'index.html#opt.pell');
+    await checkDisabled(page);
+    // Also drop elective "used later" links on an open main-course solution.
+    await survival.evaluate(()=>location.hash='q-1678');
+    await selected(survival,'q-1678').waitFor();
+    const nextUse=survival.locator('.keep-notes a[href="#opt.stairs"]');
+    await nextUse.waitFor({state:'attached'});
+    await toggleExtras(book,false);
+    await nextUse.waitFor({state:'detached'});
+    assert.deepEqual(await index(survival),main);
+    assert.equal(await survival.locator('#solution a[href^="#opt."]').count(),0);
+    assert.equal(await survival.locator('.return').getAttribute('href'),'index.html#q-1678');
     assert.deepEqual(errors,[]);
-    console.log('Guide OK:',questions.length,'answers opened only on request, no overflow, original notes match');
+    console.log('Guide OK:',questions.length,'integrated solutions, original order, citations, live per-mode settings and redirects');
 } finally {
     await browser.close();
 }

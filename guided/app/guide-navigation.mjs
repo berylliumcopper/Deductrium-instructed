@@ -1,5 +1,4 @@
-// Both guides use the same directory and history. Each page supplies its
-// own sequence of exercises and decides when a solution may be displayed.
+// Directory and history follow the current guide's reading order.
 export function indexSection(nav,title,expanded){
     const group=document.createElement('details');
     group.open=expanded;
@@ -79,11 +78,15 @@ export function citationBar(fromTitle,text,destination=false){
     // returns to the intact proof, even if the source and use are in one table.
     const newTab=!fromTitle&&history.length===1&&document.referrer.split(/[?#]/)[0]===location.origin+location.pathname;
     bar.hidden=!destination&&!fromTitle;
-    if(bar.hidden)return;
+    const label=document.getElementById('citation-location');
+    if(bar.hidden){
+        label.textContent=label.title=button.title='';
+        button.onclick=null;
+        return;
+    }
     button.hidden=!fromTitle&&!newTab;
     button.textContent=newTab?'关闭此页，回到引用处':'返回引用处';
     button.title=fromTitle?'返回「'+fromTitle+'」':button.textContent;
     button.onclick=()=>newTab?window.close():history.back();
-    const label=document.getElementById('citation-location');
     label.textContent=text;label.title=text;
 }
