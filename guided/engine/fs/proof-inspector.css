@@ -1,4 +1,5 @@
 #prop-list .idx[role=button]{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+#prop-list .idx .proof-name{display:block;width:max-content;max-width:12ch;white-space:normal;overflow-wrap:anywhere;line-height:1.3;font-weight:600}
 #prop-list [data-proof-link=premise]{background:#d7ebe0;color:#174e33}
 #prop-list [data-proof-link=use]{background:#dceafc;color:#224a77}
 #prop-list [data-proof-link=current]{background:#f5e6c8;color:#644515}

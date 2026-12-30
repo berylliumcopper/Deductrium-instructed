@@ -3,11 +3,14 @@ import assert from 'node:assert/strict';
 import {buildReadingLibrary} from '../../guided/course/reading-library.mjs';
 import {trials} from '../../guided/optional/trials.mjs';
 import {guide,questions,library} from '../fixtures/continuous-guide.mjs';
-import {electives,electiveById,offers,missing} from '../../guided/optional/model.mjs';
+import {electives,electiveById,offers,missing,lessonShortcuts} from '../../guided/optional/model.mjs';
 import {answers} from '../../guided/optional/answers.mjs';
 import {reserve,ledger,buyExtra,transact,credit,readOptions} from '../../guided/optional/ledger.mjs';
 import {initialTools,unlocksAfter,hasProofTool} from '../../guided/course/proof-unlocks.mjs';
-import {allTolls,buyToll,canEnter,buyHintStep,hintStepsFor,collectReward} from '../../guided/course/economy.mjs';
+import {account,allTolls,buyToll,canEnter,buyHintStep,hintStepsFor,collectReward} from '../../guided/course/economy.mjs';
+import {stages} from '../../guided/optional/budget.mjs';
+import {nativeRewards,nativeRewardGroups} from '../../guided/data/economy-map.mjs';
+import {paymentGap} from '../../guided/app/mass.mjs';
 import {mathematicalRewardsAfter,recordAchievement,recordZFC,recoverAchievements} from '../../guided/course/achievements.mjs';
 
 const nativeRows=JSON.parse(readFileSync(new URL('../../guided/data/rewards.json',import.meta.url)));
@@ -26,7 +29,99 @@ const price=w=>reserve(w,native,tasks);
 const view=w=>ledger(w,enabled,false,native,tasks);
 const pay=(w,action,option=false)=>transact(w,false,native,tasks,action,option);
 const extra=(w,id)=>pay(w,x=>buyExtra(x,view(x),native,tasks,id),true);
+assert.equal(paymentGap({amount:100.96,optional:{reserve:0,reserveAfter:{}}},101),0.1);
+// Independent backwards calculation. Do not let a changed display of
+// reserved funds relax the original cash floor, even for out-of-order claims.
+const coins=new Map([...[...nativeRewards.values()].flat(),...nativeRewardGroups].map(c=>[c.sourceLine,c]));
+function backwards(w){
+    const prices=account(w,native,tasks).shortcutPrices;
+    const owned=new Set(w[0]);
+    let need=0;
+    for(let i=stages.length-1;i>=0;i--){
+        const [id,lines]=stages[i],gate=gates.get(id);
+        if(!canEnter(w,'survival',gate,tasks))need+=Math.round(10*(gate.shortcut?prices[id]:gate.cost));
+        for(const n of lines){
+            const coin=coins.get(n);
+            if(!owned.has(coin.id)&&!owned.has(coin.hash))need=Math.max(0,need-Math.round(coin.amount*10));
+        }
+    }
+    return need/10;
+}
+{
+    const w=started();
+    w[0].push('dE!','iff',questions.find(q=>q.sourceLine===494).hash);
+    const paidHint=allTolls.find(t=>t.sourceLine===495&&t.hint);
+    const shortcut=allTolls.find(t=>t.sourceLine===495&&t.shortcut);
+    for(const [,lines] of stages){
+        w[0].push(...lines.map(n=>coins.get(n).id));
+        assert.equal(price(w),backwards(w));
+        const state=view(w);
+        // The hint price counts towards the shortcut. A later purchase
+        // cannot consume cash needed at an earlier stage.
+        for(const gate of [paidHint,shortcut,allTolls.find(t=>t.sourceLine===308)]){
+            const branch=structuredClone(w);
+            branch[1]=1e6;
+            const buy=x=>buyToll(x,'survival',gate.id,native,tasks);
+            buy(branch);
+            const actual=backwards(branch);
+            assert.equal(state.reserveAfter[gate.id]??state.reserve,actual,gate.title);
+            const min=actual+gate.cost;
+            for(const delta of [0,-0.1]){
+                const copy=structuredClone(w);copy[1]=min+delta;
+                assert.equal(paymentGap({amount:copy[1],optional:state},gate.cost,gate),-delta||0);
+                if(delta<0)assert.throws(()=>pay(copy,buy,true),/还差/);
+                else assert(pay(copy,buy,true));
+            }
+        }
+    }
+}
 const hints=new Set([715,735,578,2785,2787,2794]);
+// Enter chapter 10 immediately after 559, without any other elective income.
+// Only the optional comparison of entire graphs needs both projections.
+// Replay the full chapter separately once those proofs are available.
+// The full cost bounds every order, even if the reader buys hints before
+// opting for a shortcut. Exercise the four choices with real transactions.
+function checkSymmetry(wallet,completed,owns,line){
+    const ext=electiveById.get('opt.symmetry.ext');
+    const chapter=electives.filter(q=>q.id.startsWith('opt.symmetry.')&&(line===565||q!==ext));
+    if(line===559)assert.deepEqual(missing(ext,view(wallet)),[564,565]);
+    const start=wallet[1]-price(wallet);
+    const income=chapter.reduce((sum,q)=>sum+q.reward,0);
+    const hints=chapter.flatMap(q=>q.hints).reduce((sum,h)=>sum+h.price,0);
+    assert.deepEqual([chapter.length,income,hints],line===559?[25,12200,3140]:[26,12700,3270]);
+    const worst=hints+lessonShortcuts.reduce((sum,o)=>sum+o.price,0);
+    assert(start>=worst,'full chapter cost exceeds unreserved funds');
+    assert.equal(lessonShortcuts.length,2);
+    const margins=[];
+    for(const skips of [[],[lessonShortcuts[0]],[lessonShortcuts[1]],lessonShortcuts]){
+        const branch=structuredClone(wallet);
+        const book=buildReadingLibrary(library,()=>view(branch).passed);
+        let low=start;
+        for(const q of chapter){
+            const state=view(branch);
+            assert(book.isOpen(book.sectionMap.get(q.section),{passed:[...completed],historical:[],opened:[]},state.tools),q.id);
+            assert.deepEqual(missing(q,state),[],q.id+' after '+line);
+            assert.deepEqual(answers[q.id].tools.filter(tool=>!hasProofTool(tool,owns)),[],q.id+' after '+line);
+            for(const i of q.hints.keys())
+                assert(pay(branch,w=>buyExtra(w,view(w),native,tasks,q.id,i),true),q.id);
+            const shortcut=skips.find(o=>o.lesson===q.id);
+            if(shortcut)assert(extra(branch,shortcut.id));
+            low=Math.min(low,branch[1]-price(branch));
+            if(!shortcut)credit(branch,q,false);
+        }
+        assert(low>=start-worst);
+        margins.push(low);
+        const cost=hints+skips.reduce((sum,o)=>sum+o.price,0);
+        assert.equal(branch[2]-wallet[2],cost);
+        const unpaid=chapter.filter(q=>!view(branch).passed.includes(q.id));
+        assert.deepEqual(unpaid.map(q=>q.id),skips.map(o=>o.lesson));
+        assert.equal(branch[1]-wallet[1],income-cost-unpaid.reduce((sum,q)=>sum+q.reward,0));
+        for(const q of unpaid)credit(branch,q,false);
+        assert.equal(branch[1]-wallet[1],income-cost,'a later proof still earns its reward');
+    }
+    console.log('chapter 10 after '+line+':',chapter.length,'exercises, rewards',income,'hints',hints,
+        'entry margin',start,'minus all costs',start-worst,'min margins (none, unit, existence, both)',margins);
+}
 function run(order,checkBoundary){
     const wallet=started(),done=new Set(),completed=new Set();
     recoverAchievements(wallet,tasks,native);
@@ -107,6 +202,7 @@ function run(order,checkBoundary){
         recordAchievement(wallet[0],q.id,n);
         collectReward(wallet,q);
         grant([...unlocksAfter(q,done),...mathematicalRewardsAfter(q,completed)]);
+        if(n===559||n===565)checkSymmetry(wallet,completed,owns,n);
         checkCourses(n);
         if(!stairsChecked&&stairs.requires.every(k=>done.has(k))){
             assert.deepEqual(missing(stairs,view(wallet)),[]);
@@ -137,6 +233,7 @@ function run(order,checkBoundary){
         }
         if(checkBoundary){
             const floor=price(wallet),copy=structuredClone(wallet);
+            assert.equal(floor,backwards(wallet),n);
             const delta=x=>{x[1]-=10;x[2]+=10;x[0].push('[set]test')};
             copy[1]=floor+9.9;
             const baseline=structuredClone(copy);
@@ -151,7 +248,7 @@ function run(order,checkBoundary){
     }
     assert(stairsChecked);
     assert.deepEqual([...pending].map(q=>q.id),[]);
-    console.log(courses.length,'electives earned',extraIncome,'hints',hintCost,'min pre-credit margin',minMargin);
+    console.log(courses.length,'electives earned',extraIncome,courses.flatMap(q=>q.hints).length,'hints cost',hintCost,'min pre-credit margin',minMargin);
     assert.equal(view(wallet).owned.length,8);
     assert.equal(price(wallet),0);
     assert.equal(wallet[2],145370);

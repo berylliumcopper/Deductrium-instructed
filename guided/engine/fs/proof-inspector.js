@@ -58,6 +58,8 @@ export class ProofInspector {
                 if(!['Enter',' '].includes(e.key))return;
                 e.preventDefault();e.stopPropagation();
             }
+            const cmd=gui.cmd;
+            if(gui.optionalEnabled&&cmd.cmdBuffer[0]==='name'&&cmd.cmdBuffer.length===1)return cmd.submit('p'+cell.dataset.proofRow);
             this.open(Number(cell.dataset.proofRow));
         };
         this.list.addEventListener('click',inspect);
@@ -93,9 +95,19 @@ export class ProofInspector {
             const index=proofCell(this.list,i);
             index.tabIndex=0;
             index.setAttribute('role','button');
-            index.setAttribute('aria-label','查看 p'+i+' 的证明步骤');
+            this.setName(i,rows[i].proofName);
             index.title='查看前提、后续引用与本次推理';
         }
+    }
+    setName(i,name){
+        if(!this.gui.optionalEnabled)name=undefined;
+        const index=proofCell(this.list,i);
+        const alias=index.firstElementChild;
+        if(name){
+            if(alias)alias.textContent=name;
+            else index.append(node('span',name,'proof-name'));
+        }else alias?.remove();
+        index.setAttribute('aria-label','查看 p'+i+(name?' '+name:'')+' 的证明步骤');
     }
     highlight(index) {
         if(this.hover===index)return;
@@ -143,7 +155,7 @@ export class ProofInspector {
         const state=this.stack.at(-1),{rows,index,uses,prefix}=state;
         const prop=rows[index],from=prop.from;
         const fmt=ast=>this.gui.cmd.astparser.stringifyTight(ast);
-        const label=i=>prefix+i;
+        const label=i=>prefix+i+(this.gui.optionalEnabled&&rows[i]?.proofName?' '+rows[i].proofName:'');
         const formula=ast=>node('code',fmt(ast));
         const bar=node('div',undefined,'inspection-nav');
         bar.append(button('返回证明表',()=>this.close(true)));

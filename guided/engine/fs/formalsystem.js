@@ -591,14 +591,8 @@ export class FormalSystem {
     getDeductionTokens(name) {
         return ruleparser.parse(name);
     }
-    getAtomDeductionTokens(name, res = [], token = ruleparser.parse(name)) {
-        if (token.length === 1) {
-            res.push(token[0]);
-        }
-        else {
-            for (let i = 1; i < token.length; i++)
-                this.getAtomDeductionTokens("", res, token[i]);
-        }
+    getAtomDeductionTokens(name, res, token) {
+        ruleparser.atoms(name, res, token);
     }
     parsedRules = new Set();
     generateDeduction(name) {

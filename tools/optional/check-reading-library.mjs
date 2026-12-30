@@ -14,6 +14,10 @@ import {groupSpecs} from '../../guided/content/curriculum.mjs';
 import {additions,readingOrder} from '../../guided/optional/reading-order.mjs';
 import {electives,offers} from '../../guided/optional/model.mjs';
 import {gameSections,gameQuestions} from '../../guided/optional/game-chapter.mjs';
+import {symmetryCards} from '../../guided/optional/symmetry-reference.mjs';
+import {grantedSetup} from '../../guided/optional/symmetry-grants.mjs';
+import {groupRecords} from '../../guided/engine/group-records.js';
+import {symmetrySections} from '../../guided/optional/symmetry-chapter.mjs';
 
 const catalog=JSON.parse(await readFile(new URL('../../guided/data/catalog.json',import.meta.url),'utf8'));
 const base=buildLibrary(catalog,[...fs,...tt],fsLesson,ttLesson);
@@ -21,16 +25,20 @@ const originalGroups=structuredClone(groupSpecs);
 let passed=[];
 const full=buildReadingLibrary(base,()=>passed);
 const stairs=full.byId.get('opt.stairs');
+assert.equal(stairs.sourceLine,-1001,'keep the existing stair-counting save key');
 const stairGroup=full.sectionMap.get(stairs.section).groups.find(g=>g.lines.includes(stairs.sourceLine));
 assert.equal(stairGroup.intro,stairs.intro);
 assert.deepEqual(stairs.methods.map(m=>m[0]),['按最后一步分','按跨两级的次数分']);
 assert.equal(stairs.target,'Pn:nat, diagSum Combin n = fib (succ n)');
 assert.equal(stairs.setup.length,4);
 assert(!lessonFlow(base.sectionMap.get(stairs.section),[]).has(stairs.sourceLine));
-assert.equal(full.byId.size,637);
-assert.equal(full.byLine.size,637);
-assert.equal(full.routeSections.length,base.routeSections.length+gameSections.length);
-assert.equal(full.chapters.length,base.chapters.length+1);
+assert.equal(full.byId.size,663);
+assert.equal(full.byLine.size,663);
+assert.equal(full.routeSections.length,base.routeSections.length+symmetrySections.length+gameSections.length);
+assert.equal(full.chapters.length,base.chapters.length+2);
+assert.deepEqual(full.chapters.slice(-2).map(c=>[c.id,c.label,c.title]),[
+  ['symmetry','第十章','对称性和群论'],['game-theory','第十一章','组合游戏理论']
+]);
 assert.deepEqual(full.chapters.flatMap(c=>full.byChapter.get(c.id)),full.routeSections);
 assert.deepEqual(gameSections.flatMap(s=>full.bySection.get(s.id)),gameQuestions);
 // The reader may also refer to an earlier example in plain prose (such
@@ -129,6 +137,82 @@ for(const [id,line] of [['opt.game.solve',1569],['opt.stairs',1678]]){
 const reader=newBook();
 const open=()=>gameSections.filter(s=>full.isOpen(s,reader)).map(s=>s.id);
 const first=base.byLine.get(1083);
+const foundation=base.byLine.get(559).id;
+const groupLayout=[
+  [foundation,['graph','ext']],
+  [foundation,['right','unit','unique','existence','interchange']],
+  ['opt.symmetry.unique',['equation','reverse','commute','conjugate','translation']],
+  ['opt.symmetry.unique',['coset','subgroup']],
+  ['opt.symmetry.unique',['need','enough','indexTwo','cross']],
+  ['opt.symmetry.unique',['homUnit','homInv','fiber','injective','kernel']],
+  ['opt.symmetry.unique',['samePoint','predict','changePoint']]
+];
+// A rule can be real and searchable but still unavailable at the point
+// where a lesson asks the reader to use it. Check against each batch,
+// not the fully unlocked creative library.
+function checkCitations(label,batches,items){
+  const visible=new Set(batches.flatMap(key=>groupRecords[key].map(([name])=>name)));
+  for(const text of items.flat(Infinity)){
+    if(typeof text!=='string')continue;
+    for(const [name] of text.matchAll(/\bm\.[a-zA-Z]\w*/g))assert(visible.has(name),label+' uses '+name);
+  }
+}
+for(const card of symmetryCards){
+  checkCitations(card.title,grantedSetup(card.grant),[card.description,card.example,card.pitfall,card.rules.map(r=>r.meaning)]);
+}
+for(const section of symmetrySections){
+  for(const q of section.questions){
+    const blocks=section.blocks.filter(b=>b.before===q.sourceLine);
+    checkCitations(q.title,q.fsSetup,[q.intro,q.ask,q.hints,blocks.map(b=>[b.title,b.text,b.example])]);
+  }
+}
+const groupIds=symmetrySections.map(s=>s.id);
+assert.deepEqual(symmetrySections.map(s=>s.title),[
+  '映射与函数值','群的公理与逆元','群中的方程与变换','子群与陪集','正规子群与陪集乘法','同态与核','群作用与稳定子'
+]);
+// Check exercise identifiers independently of their section order.
+const groupKeys=['right','unique','reverse','conjugate','coset','subgroup','need','enough','indexTwo',
+  'unit','existence','equation','commute','homUnit','homInv','fiber','injective','kernel','graph','ext',
+  'interchange','translation','samePoint','predict','changePoint','cross'];
+for(const [i,name] of groupKeys.entries()){
+  const q=full.byId.get('opt.symmetry.'+name);
+  assert.equal(q.sourceLine,-1199-i,name);
+  assert.equal(q.kind,'d',name);
+  assert.match(q.target,/⊢/,name);
+  assert(q.fsSetup.length,name);
+}
+const openGroups=()=>symmetrySections.filter(s=>full.isOpen(s,reader)).map(s=>s.id);
+assert.equal(groupIds.length,groupLayout.length);
+for(const [i,[key,list]] of groupLayout.entries()){
+  const id=groupIds[i];
+  assert.deepEqual(full.bySection.get(id).map(q=>q.id),list.map(name=>'opt.symmetry.'+name));
+  assert.deepEqual(full.prerequisites.get(id),[key]);
+  assert(full.routeKeys.has(key),key);
+}
+assert.deepEqual(openGroups(),[]);
+reader.passed=[foundation];
+const introductory=['symmetry-maps','symmetry-actions'];
+assert.deepEqual(openGroups(),introductory);
+passed=['opt.symmetry.graph','opt.symmetry.ext'];
+assert.deepEqual(openGroups(),introductory);
+passed.push('opt.symmetry.right','opt.symmetry.unit');
+assert.deepEqual(openGroups(),introductory);
+passed.push('opt.symmetry.unique');
+assert.deepEqual(openGroups(),groupIds);
+// The two-subgroup problem is a terminal exercise, even outside its section.
+// These are endpoints. They can never be required to open another lesson or section.
+for(const name of ['graph','ext','interchange','equation','commute','conjugate','translation',
+  'need','enough','indexTwo','cross','injective','kernel','predict','changePoint']){
+  const id='opt.symmetry.'+name;
+  assert(!full.routeKeys.has(id),id);
+  assert(!electives.some(q=>q.requires.includes(id)),id);
+}
+assert.deepEqual(open(),[]);
+// The game entrance and the symmetry entrance are independent.
+reader.passed=[first.id];
+passed=[];
+assert.deepEqual(openGroups(),[]);
+reader.passed=[];
 // These are independent expectations, not a second reading of game-chapter.
 const layout=[
   ['games-play',first.id,'game','clash mirror book piles ticket solve limit'],
@@ -190,4 +274,4 @@ assert.equal(base.routeSections.length,48);
 assert(!base.routeKeys.has(first.id));
 assert.deepEqual(groupSpecs,originalGroups);
 assert.deepEqual(buildReadingLibrary(base).routeKeys,full.routeKeys);
-console.log('Reading library: 594 original + 43 optional, all placements, named inputs, section gates and old records OK');
+console.log('Reading library: 594 original + 69 optional, all placements, named inputs, section gates and old records OK');

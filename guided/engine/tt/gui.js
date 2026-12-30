@@ -47,7 +47,6 @@ export class TTGui {
     disableSimpleEq = false;
     displayPi = true;
     enablecopygate = false;
-    lastGateTarget = "";
     // gamecore = new HoTTGame;
     typeList = document.getElementById("type-list");
     floatType = document.querySelector(".float-type");
@@ -191,7 +190,6 @@ export class TTGui {
         });
     }
     setLastGateTarget(target, goal = target) {
-        this.lastGateTarget = goal;
         document.getElementById("copygate").innerText = "";
         const btn = document.createElement("button");
         document.getElementById("copygate").appendChild(document.createTextNode(TR("当前待证类型：")));
@@ -800,6 +798,9 @@ export class TTGui {
         };
         const editor = byId("type-editor"), buffer = byId("type-editor-text");
         this.expandedHighlight=attachTypeInputHighlight(buffer);
+        // The 1.0 lexer takes a literal space between terms. Preview exactly
+        // the single declaration that Apply will send to the notebook.
+        const editorSource=()=>courseSyntax(buffer.value.replace(/[\r\n\t]+/g, " ").trim());
         const normalize=document.createElement("button"), normal=document.createElement("output");
         normalize.type="button";normalize.textContent="查看归约";
         normal.className="tt-normal-form";normal.setAttribute("aria-live","polite");
@@ -809,7 +810,7 @@ export class TTGui {
             if(!this.editingRow)return;
             this.getHottDefCtxt(this.editingRow);
             try{
-                const ast=parser.parse(courseSyntax(buffer.value.trim()));
+                const ast=parser.parse(editorSource());
                 normal.textContent=ast?this.showReduction(ast):"先在上方输入表达式。";
             }catch(error){normal.textContent=String(error)}
         };
@@ -824,7 +825,7 @@ export class TTGui {
         editor.oncancel = event => { event.preventDefault(); closeEditor(); };
         byId("type-editor-apply").onclick = () => {
             const input = this.editingRow;
-            const value = courseSyntax(buffer.value.replace(/[\r\n\t]+/g, " ").trim());
+            const value = editorSource();
             const apply = input?.isConnected && (value !== input.value || !input.classList.contains("hide"));
             // close() restores focus synchronously. The row's Escape snapshot
             // and syntax overlay must both see the just-applied text.
@@ -833,6 +834,9 @@ export class TTGui {
             if (apply) input.onblur({});
         };
         buffer.onkeydown = event => {
+            // Ctrl+Enter can confirm an IME candidate before the text is
+            // committed. Match the inline editor and proof assistant.
+            if (event.isComposing) return;
             if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
                 event.preventDefault();
                 byId("type-editor-apply").click();

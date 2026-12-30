@@ -11,9 +11,8 @@ import {typeTactics} from './tactics-types.mjs';
 import {gameTactics} from './tactics-game.mjs';
 import {treeTactics} from './tactics-tree.mjs';
 import {traces} from './tactic-traces.mjs';
-import {offers} from './model.mjs';
-import {readingGroups,unitFor} from './reading-order.mjs';
-import {gameGroupFor} from './game-chapter.mjs';
+import {lessonShortcuts,offers} from './model.mjs';
+import {readingGroups,unitFor,chapterGroupFor} from './reading-order.mjs';
 import {notation} from './notation.mjs';
 export {appendNotation,appendHelpers} from './notation.mjs';
 export {illustrationShelf} from './illustrations.mjs';
@@ -23,7 +22,7 @@ const assistants={...typeTactics,...gameTactics,...treeTactics};
 // lists only direct uses here. Each linked proof supplies its own earlier rows.
 function references(q,answer,library){
     const available=new Map(),used=new Set();
-    const formal=q.kind==='p';
+    const formal=!q.kind.startsWith('t');
     for(const {sourceLine,blocks} of answer.prior??[]){
         for(const cmd of blocks.flat()){
             const name=formal?recordedRule(cmd):cmd.split(' := ')[0];
@@ -48,22 +47,22 @@ function solution(q,library){
         return {title,why,commands,groups:guidePassages(q.id,i),
             results:rows,statement:rows?.at(-1).replace(/^录得 /,'')};
     });
-    const group=gameGroupFor.get(q.id)??unitFor.get(q.id);
     const kit=offers.find(item=>q.requires.includes(item.id));
+    const shortcut=lessonShortcuts.find(item=>q.requires.includes(item.lesson));
     const required=[...q.requires,...kit?.requires??[]].map(key=>
         typeof key==='number'?key:library.byId.get(key)?.sourceLine).filter(n=>n!=null);
     return {
-        complete:true,sections,insight:a.text,outline:guideOutline(q.id),tools:a.tools,kit,requires:required,
+        complete:true,sections,insight:a.text,outline:guideOutline(q.id),tools:a.tools,kit,shortcut,requires:required,
         imports:references(q,a,library),exports:[],readings:a.readings,
         assistant:assistants[q.id],traceData:traces[q.id],
-        terms:[group.title,q.intro,q.claim,...notation(q)?.rows.keys()??[]],
+        terms:[unitFor.get(q.id).title,chapterGroupFor.get(q.id)?.title,q.intro,q.claim,...notation(q)?.rows.keys()??[]],
         alternative:a.alternative,application:a.application,demo:a.demo,
         note:q.id==='opt.poly.give'?'本题不能使用排中律。检查证明时也会检查引用的定义是否用到了 LEM。':undefined
     };
 }
 
 // Keep the original route (including every purchase and balance) intact.
-// Insert each unit after its last textbook exercise, then chapter ten before
+// Insert each unit after its last textbook exercise, then the new chapters before
 // the appendix. No mandatory proof can acquire a dependency on an elective.
 export function extendGuide(base){
     const library=buildReadingLibrary(base.library);

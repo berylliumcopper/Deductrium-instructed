@@ -14,7 +14,7 @@ export async function optionalPlan(line,permissions){
     const q=electives.find(item=>item.sourceLine===line);
     const answer=q&&(answers[q.id]??trials[q.id]);
     if(!answer)throw Error('找不到所选题目的攻略。');
-    const plan={q,formal:q.kind==='p',tools:answer.tools};
+    const plan={q,formal:!q.kind.startsWith('t'),tools:answer.tools};
     const prefix=(answer.prior??[]).flatMap(part=>part.blocks);
     if(!plan.formal){
         const rows=[...prefix,q.setup,...borrowedNotes(answer).map(part=>part.rows),...answer.blocks].flat();

@@ -73,7 +73,7 @@ try{
         addEventListener('message',receive);
         document.querySelector('iframe').contentWindow.postMessage({source:'guided-book',requestId,...message},location.origin);
     }),{action,...data});
-    const select=line=>rpc('select',{id:line==='aa'?line:catalog.find(q=>q.sourceLine===line).id});
+    const select=(line,preview=false)=>rpc('select',{id:line==='aa'?line:catalog.find(q=>q.sourceLine===line).id,preview});
     const snapshot=()=>rpc('snapshot'),save=()=>rpc('export'),load=code=>rpc('import',{code});
     const current=async()=>(await snapshot()).current;
     const system=async()=>JSON.parse((await current()).fs);
@@ -176,6 +176,34 @@ try{
     await picker.selectOption('ua');await checkUa();
     console.log('PASS  两个公理实验室、两条外延路线、原版继续编辑及普通区隔离');
 
+    // An ordinary preview used to hide the lab warning while retaining its
+    // isolated shelf and axioms, even after the next visit to the book.
+    await select('aa');await enter(frame,'mkdir 普通推导');
+    const ordinary=await system();
+    assert(ordinary[5].some(row=>row.startsWith('< f >普通推导::')));
+    await select(790);await enter(frame,'mkdir 实验推导');
+    const experiment=await system();
+    assert(experiment[5].some(row=>row.startsWith('< f >实验推导::')));
+    await restore(await snapshot());await select(790,true);
+    assert.equal((await snapshot()).zone,'apn5');
+    assert.match(await frame.locator('#workspace-context').textContent(),/错误公理/);
+    await select(45,true);
+    await restore(await snapshot());await select(45,true);
+    assert.equal((await snapshot()).zone,'');
+    assert.deepEqual(await system(),ordinary);
+    assert.deepEqual(await notebook(),['myNat := 0']);
+    await select(790,true);
+    assert.equal((await snapshot()).zone,'','预读不应开启实验');
+    await select(790);assert.deepEqual(await system(),experiment);
+    await select(794,true);
+    assert.equal((await snapshot()).zone,'','预读另一实验时应先离开当前实验');
+    assert.deepEqual(await system(),ordinary);
+    await select(1410);await checkUa();
+    await select(45,true);assert.deepEqual(await system(),ordinary);
+    await select(1410);await checkUa();
+    await picker.selectOption('I');await checkInterval();
+    console.log('PASS  预读与重载时正确切换普通目录与隔离实验，并保留各区推导和笔记。');
+
     await load(outside);await select('aa');
     const before=await snapshot();
     for(const corrupt of [
@@ -193,6 +221,29 @@ try{
     });
     await load(old);await select(790);
     assert.deepEqual((await system())[6].map(row=>row[1][0]),['apn5x','a1']);
+    // Earlier native saves could put the lab rows directly in the only
+    // notebook. The ordinary copy loses p0 but keeps the expansion of
+    // Kept, with both the call site and its premise shifted back one row.
+    await load(clean);await select(790);
+    await enter(frame,'d apn5x a x\nm LocalOnly\nd cLocalOnly u\nm Indirect');
+    await enter(frame,'hyp $p $\nd <a1 0 $q\nm Kept\nd apn5x a x\nd a1 a b\nd Kept 1 t\ninln 2');
+    const firstSheet=async()=>(await current()).hsTable.classic.sheets[0];
+    const experimental=await firstSheet();
+    assert.deepEqual(experimental.inline,[[2,['t>(a>(b>a))',['Kept',[1],['t']]]]]);
+    await load(withTable(await save(),t=>{delete t.workspaces}));
+    await select('aa');
+    const ordinarySheet=await firstSheet();
+    assert.deepEqual(ordinarySheet.rows.map(r=>r[1][0]),['a1','<a1']);
+    assert.deepEqual(ordinarySheet.inline,[[1,['t>(a>(b>a))',['Kept',[0],['t']]]]]);
+    const savedNames=['apn5x','LocalOnly','Indirect','Kept'];
+    const available=async()=>{const rules=(await system())[4];return savedNames.filter(n=>Object.hasOwn(rules,n))};
+    assert.deepEqual(await available(),['Kept']);
+    await select(790);
+    assert.deepEqual(await available(),savedNames);
+    assert.deepEqual((await firstSheet()).rows,experimental.rows);
+    assert.deepEqual((await firstSheet()).inline,experimental.inline);
+    console.log('PASS  分离旧档的实验公理后，普通证明的展开位置和前提行号同步调整');
+    await load(outside);
     await select('aa');
     await layer('tt');
     const special="x-(=)-(=)-y m` U`abc. 1`";

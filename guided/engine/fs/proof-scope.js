@@ -16,10 +16,22 @@ export function requireExpandable(system,id){
     if(packaged(system,id))throw Error('数系工具只展示公式、参数和引用。');
 }
 const origins = new WeakMap();
+// Commands can be staged on a shallow copy of the table. Replace only the
+// labelled wrapper so a rejected command never renames the live row.
+export function nameProofRow(rows,index,name){
+    const old=rows[index],next={...old};
+    if(name)next.proofName=name;
+    else delete next.proofName;
+    if(origins.has(old))origins.set(next,origins.get(old));
+    rows[index]=next;
+}
 export function inlineProof(trial,index) {
     const invocation=trial.propositions[index];
+    const length=trial.propositions.length;
     trial.inlineMacroInProp(index);
     origins.set(trial.propositions[index],invocation);
+    // An expanded call's conclusion is its final step, not its first.
+    if(invocation.proofName)trial.propositions[index+trial.propositions.length-length].proofName=invocation.proofName;
 }
 export function saveOrigins(rows,codec) {
     const records=[];

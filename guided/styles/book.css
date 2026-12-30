@@ -122,6 +122,7 @@ h1{font-size:clamp(1.65rem,2.2vw,2.5rem);line-height:1.32}
 .target-actions button,.recent-link{font-size:.78rem;padding:2px 7px}
 .recent-link{margin-top:4px;color:var(--green)}
 #engine-host{margin-top:6px;min-height:0}
+#engine-host:has(#engine.organizing){position:fixed;inset:0;z-index:20;border:0;border-radius:0;margin:0}
 .focus-desk main{grid-template-columns:minmax(0,1fr)}
 .focus-desk .reader-shell{display:none}
 #mobile-pane{display:none}
@@ -320,6 +321,23 @@ html[data-theme=dark] #search::placeholder{color:var(--soft)}
   .mast{grid-template-areas:"brand balance" "query actions"}
   .mast .header-actions button{padding-inline:5px}
 }
+/* A phone in landscape can fit the header on one line. A long question,
+   reward list or feedback must still leave room for the workbench. */
+@media(min-width:460px) and (max-width:740px) and (max-height:420px){
+  :root{--mast:36px}
+  .mast{display:flex}
+  .mast #search{flex:1;min-width:0}
+}
+@media(max-height:540px){
+  #target{max-height:max(64px,calc(100dvh - var(--mast) - 224px));overflow-y:auto}
+  .desk{overflow-y:auto}
+  #engine-host{min-height:166px}
+}
+@media(max-height:380px){
+  #target{padding:1px 7px}
+  #target .formula{line-height:1.25;font-size:.95rem}
+  #target .target-actions button{padding-block:1px}
+}
 
 #chapter-link{flex:none;white-space:nowrap}
 .tree-branch>summary{display:flex;align-items:center;gap:5px;flex-wrap:wrap;list-style:none;padding:3px 0}
@@ -412,6 +430,10 @@ html[data-theme=dark] .question-row .qname{color:var(--ink)}
   text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;
 }
 .unlock-card .pack-status{color:var(--soft);font-size:.8rem;white-space:nowrap}
+.rule-statements{font-size:.86rem;overflow-wrap:anywhere;margin-block:6px}
+.rule-statements summary{cursor:pointer;color:var(--pack-ink,#2b537d)}
+.rule-statements .example,.ref-card[data-course] .example{white-space:pre-wrap;overflow-wrap:anywhere}
+.unlock-card [data-claim-rules],.ref-card [data-claim-rules]{margin:4px 10px 4px 0}
 .unlock-heading .status-divider{color:var(--soft)}
 .unlock-contents,.unlock-condition,.unlock-condition.pack-condition{
   display:grid;grid-template-columns:4em minmax(0,1fr);align-items:baseline;gap:.8em;

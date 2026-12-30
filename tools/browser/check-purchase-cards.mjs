@@ -5,6 +5,9 @@ import {fileURLToPath} from 'node:url';
 import {sectionForLine} from '../../guided/content/curriculum.mjs';
 import {allTolls} from '../../guided/course/economy.mjs';
 import {gateTitle} from '../../guided/course/unlock-cards.mjs';
+import {toggleExtras} from '../optional/settings-ui.mjs';
+import {nativeRewards,nativeRewardGroups} from '../../guided/data/economy-map.mjs';
+import {stages} from '../../guided/optional/budget.mjs';
 
 const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_PACKAGE||'playwright');
 const root=new URL('../../guided/',import.meta.url);
@@ -173,6 +176,33 @@ try{
   await load(210);
   const lesson=await loc('#page').innerText();
   for(const word of ['给蕴含找反例','逆演绎与规则组合','midt','mcmt'])assert.ok(lesson.includes(word),'第一章第 4 节缺少 '+word);
+
+  // Remaining funds cover the first gate, but not an unrelated hint
+  // or an early purchase of the gate beyond it.
+  await toggleExtras(page,true);
+  const coins=new Map([...[...nativeRewards.values()].flat(),...nativeRewardGroups].map(c=>[c.sourceLine,c.id]));
+  const claimed=stages[0][1].map(n=>coins.get(n));
+  const floor=gate(272).cost;
+  await load(38,claimed,floor);
+  const hint=loc('#hint-pane [data-hint-level="1"]');
+  await loc('#target button').filter({hasText:'分步提示'}).click();
+  await hint.locator('summary').click();
+  assert.match(await loc('#hint-pane').innerText(),/预留 101 µg/);
+  assert.match(await hint.innerText(),/还差 1 µg/);
+  assert(await hint.locator('button.primary').isDisabled());
+  await load(117,[...claimed,'iff'],floor+gate(308).cost-1,[117]);
+  assert.equal(await status(308),'还差 1 µg');
+  await openOffer(308,false);
+  await closeRoutes();
+  await load(117,[...claimed,'iff'],floor+gate(308).cost,[117]);
+  await (await openOffer(308,true)).click();
+  await ready();
+  assert.equal((await snapshot()).engine.current.global[1],floor);
+  // Paying the first gate itself uses the reserve. Do not count it twice.
+  await load(117,[...claimed,...stages[1][1].map(n=>coins.get(n)),'iff'],floor+gate(308).cost,[117]);
+  await (await openOffer(308,true)).click();
+  await ready();
+  assert.equal((await snapshot()).engine.current.global[1],floor);
   assert.deepEqual(errors,[]);
   console.log('正文付费解锁卡通过。已验证互推前置、支付、重载后规则组合与另九处入口。');
 }finally{await browser.close()}

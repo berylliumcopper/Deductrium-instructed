@@ -67,10 +67,10 @@ export const metatheorems = [
   },
   {
     id:'ifft', unlock:'mifft', name:'互推替换元定理',
-    aliases:['mifft','等价替换','等价置换','局部改写','出现位置','ifft-EU','唯一存在'],
+    aliases:['mifft','等价替换','等价置换','局部改写','出现位置','ifft-EU','唯一存在','唯一存在量词内的替换','在唯一存在量词内作互推替换'],
     when:'你已有一条无前提的 A↔B，想在一个较大公式中把 A 换成 B，同时保留整个公式改写前后的等价。',
     example:'规则 d& 给出 A∧B↔¬(A→¬B)。输入 mifft d& ((p&q)>r) 1 rewritten，规则库会新增 (p∧q)→r 与 ¬(p→¬q)→r 的互推定理。数字 1 选中第一处匹配。末尾的 rewritten 是示例名，可换成任意未占用的宏名。',
-    pitfall:'mifft 要用规则库里无前提的互推规则，从左式向右式替换。序号 1 选第一处，0 表示全部。在量词内替换时，要检查变量会不会被捕获。要在 ∃! 内替换，还须取得 ifft-EU。'
+    pitfall:'mifft 要用规则库里无前提的互推规则，从左式向右式替换。序号 1 选第一处，0 表示全部。在量词内替换时，要检查变量会不会被捕获。要在 ∃! 内替换，还须取得「唯一存在量词内的替换」。'
   },
   {
     id:'c', unlock:'mc', name:'常数定义公理模式',
@@ -83,7 +83,7 @@ export const metatheorems = [
     id:'f', unlock:'mf', name:'函数定义公理模式',
     aliases:['mf','函数定义','选择见证','全称存在','函数值','df'],
     when:'对象随输入而变。你想把“对每个 x 选一个满足 P(x,y) 的 y”写成一个可反复使用的函数（function）。',
-    example:'输入 mf sameval x y y=x，生成 dfsameval。它的蕴含式以前件 ∀x:∃y:y=x 起步。任取 x，用 x 自己作见证，剩下 x=x。证出这个前件，再用 mp 就可推出 ∀x:sameval(x)=x。',
+    example:'输入 mf sameval x y y=x，生成 dfsameval。自定义常量、函数和谓词的名字里都不能有大写英文字母，所以这里写 sameval，不能写 sameVal。规则的前件是 ∀x:∃y:y=x。任取 x，用 x 自己作见证，剩下 x=x。证出前件，再用 mp 就可推出 ∀x:sameval(x)=x。',
     pitfall:'这个模式给出带存在性前件的公理。若某个输入没有解，就不能据此断言函数处处满足性质。若有多个解，不能断言每个解都等于 f(x)。描述里的独立参数都要列在输入中。'
   },
   {

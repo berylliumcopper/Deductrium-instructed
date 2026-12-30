@@ -6,6 +6,7 @@ import {trials} from '../../guided/optional/trials.mjs';
 import {electives} from '../../guided/optional/model.mjs';
 import {additions,readingOrder} from '../../guided/optional/reading-order.mjs';
 import {gameQuestions} from '../../guided/optional/game-chapter.mjs';
+import {symmetrySections} from '../../guided/optional/symmetry-chapter.mjs';
 import {guide} from '../fixtures/continuous-guide.mjs';
 import {toggleExtras} from './settings-ui.mjs';
 import {traces} from '../../guided/optional/tactic-traces.mjs';
@@ -21,13 +22,42 @@ const url='http://electives.test/';
 const main=guide.order.map(line=>'q-'+line);
 const optional=readingOrder.map(q=>q.id);
 const games=gameQuestions.map(q=>q.id);
+const symmetry=symmetrySections.flatMap(s=>s.questions.map(q=>q.id));
 const index=p=>p.locator('#index a').evaluateAll(links=>links.map(a=>a.hash.slice(1)));
 const selected=(p,id)=>p.locator('#index a[href="#'+id+'"][aria-current=true]');
+async function checkAlternateEntrances(page){
+    // The chapter can already be open via a tool or a different exercise.
+    // Keep actual proof dependencies separate from those alternatives.
+    const cases=[
+        ['opt.pell',[[707]],[739,743,745]],
+        ['opt.probe',[[1072,1075]],[]],
+        ['opt.circle',[[1154],[1134]],[]]
+    ];
+    const hashes=links=>links.evaluateAll(nodes=>nodes.map(a=>a.hash));
+    for(const [id,paths,required] of cases){
+        await page.evaluate(id=>location.hash=id,id);
+        await selected(page,id).waitFor();
+        const section=page.locator('#solution .course-gates');
+        const rows=section.locator('.requirements > li');
+        assert.equal(await rows.count(),paths.length,id);
+        if(paths.length>1)assert.match(await section.textContent(),/同时满足/);
+        for(const [i,lines] of paths.entries()){
+            const row=rows.nth(i);
+            assert.deepEqual(await hashes(row.locator('a:not(.tool-source)')),lines.map(n=>'#q-'+n),id);
+            assert.match(await row.textContent(),/或已取得/);
+            const link=await row.locator('.tool-source').getAttribute('href');
+            assert.match(link,/^#q-\d+\/access\/\d+$/);
+            assert((await hashes(section.locator('p .tool-source'))).includes(link),id+' still lists the proof tool');
+        }
+        const direct=section.locator('p').filter({hasText:/^前置练习/});
+        assert.deepEqual(await hashes(direct.locator('a')),required.map(n=>'#q-'+n),id);
+    }
+}
 async function checkDisabled(p){
     await p.locator('#solution').filter({hasText:'选修'}).waitFor();
     await p.locator('#coverage option[value="optional"]').waitFor({state:'detached'});
     assert.deepEqual(await index(p),main);
-    assert.equal(await p.locator('#chapter option[value="game-theory"],#coverage option[value="optional"]').count(),0);
+    assert.equal(await p.locator('#chapter option[value="game-theory"],#chapter option[value="symmetry"],#coverage option[value="optional"]').count(),0);
     assert.equal(await p.locator('#solution .notebook,#solution .step-code,#solution .proof-part,#solution .target,a[href^="#opt."]').count(),0);
     assert.equal(await p.locator('#citation-bar').isVisible(),false);
     await p.locator('#find').fill(readingOrder[0].title);
@@ -37,8 +67,8 @@ async function checkDisabled(p){
 function checkOrder(ids){
     assert.deepEqual(ids.filter(id=>id.startsWith('q-')),main);
     assert.deepEqual(ids.filter(id=>id.startsWith('opt.')),optional);
-    const start=guide.stepByLine.size+optional.length-games.length;
-    assert.deepEqual(ids.slice(start,start+games.length),games,'chapter 10 belongs before the appendices');
+    const end=guide.stepByLine.size+optional.length;
+    assert.deepEqual(ids.slice(end-symmetry.length-games.length,end),[...symmetry,...games],'chapters 10 and 11 belong before the appendices');
     for(const unit of additions){
         const first=ids.indexOf('q-'+unit.after)+1;
         assert.deepEqual(ids.slice(first,first+unit.questions.length),unit.questions.map(q=>q.id),unit.title);
@@ -115,6 +145,27 @@ try {
     await checkDisabled(survival);
     const all=await index(page);
     checkOrder(all);
+    await checkAlternateEntrances(page);
+    for(const [id,previous,law] of [['unique','unit','右单位律'],['reverse','existence','左逆的唯一存在性']]){
+        await page.evaluate(id=>location.hash='opt.symmetry.'+id,id);
+        await selected(page,'opt.symmetry.'+id).waitFor();
+        const gates=page.locator('#solution .course-gates');
+        const note=gates.locator('p').filter({hasText:'购买后'});
+        assert.match(await note.textContent(),new RegExp(law+'.*500.*未通过'));
+        assert.equal(await note.locator('a').getAttribute('href'),'index.html?creative#opt.symmetry.'+previous);
+    }
+    await book.evaluate(()=>location.hash='opt.symmetry.unique');
+    await book.waitForFunction(()=>document.querySelector('#guide-link').hash==='#opt.symmetry.unique'&&!document.body.hasAttribute('aria-busy'));
+    const [fromBook]=await Promise.all([book.waitForEvent('popup'),book.locator('#guide-link').click()]);
+    await book.locator('#open-index').click();
+    await book.locator('#library-dialog').waitFor();
+    const gates=fromBook.locator('#solution .course-gates');
+    await gates.evaluate(node=>node.open=true);
+    await gates.locator('a[href="index.html?creative#opt.symmetry.unit"]').click();
+    await book.waitForFunction(()=>document.querySelector('#guide-link').hash==='#opt.symmetry.unit'&&!document.body.hasAttribute('aria-busy'));
+    assert(await book.locator('#library-dialog').isHidden());
+    await book.locator('#page .question-row.selected[data-question-id="opt.symmetry.unit"]').waitFor();
+    await fromBook.close();
     await page.locator('[data-theme-select]').selectOption('dark');
     await book.locator('html[data-theme=dark]').waitFor();
     await page.locator('#coverage').selectOption('steps');
@@ -163,6 +214,13 @@ try {
     assert.deepEqual(await index(page),optional);
     await page.locator('#chapter').selectOption('numbers');
     assert.deepEqual(await index(page),['opt.test.z','opt.test.q']);
+    await page.locator('#chapter').selectOption('symmetry');
+    assert.deepEqual(await index(page),symmetry);
+    await page.locator('#find').fill('对称性和群论');
+    assert.deepEqual(await index(page),symmetry);
+    await page.locator('#find').fill('左逆和右逆一定相同吗？');
+    assert.deepEqual(await index(page),['opt.symmetry.unique']);
+    await page.locator('#find').fill('');
     await page.locator('#chapter').selectOption('game-theory');
     assert.deepEqual(await index(page),games);
     await page.locator('#find').fill(gameQuestions.at(-1).title);
@@ -241,7 +299,8 @@ try {
         assert.equal(await article.locator('.notebook').count(),1);
         const place=await article.locator('p.location').innerText();
         assert.equal(place.includes('奖励'),!!q.reward,q.id);
-        assert.equal(place.includes('第十章'),games.includes(q.id),q.id);
+        assert.equal(place.includes('第十章'),symmetry.includes(q.id),q.id);
+        assert.equal(place.includes('第十一章'),games.includes(q.id),q.id);
         for(const name of ['思路','完整证明'])assert.equal(await article.getByRole('heading',{name,exact:true}).count(),1,q.id+' '+name);
         if (['opt.rb.lower','opt.rb.upper','opt.rb.gain'].includes(q.id)) {
             const diagram=page.locator('.red-blue-board');

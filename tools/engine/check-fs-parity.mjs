@@ -6,6 +6,7 @@ import {Unlocks} from '../../guided/engine/unlocks.js';
 import {supportRules,toolsFor} from '../fixtures/proof-fixture-tools.mjs';
 import {walkthroughPacksFor} from '../../guided/content/logic/theorem-packs.mjs';
 import {LegacyCodec} from '../../guided/engine/legacy-codec.js';
+import {courseSymbols} from '../../guided/engine/fs/course-symbols.js';
 
 const root=new URL('../../',import.meta.url);
 const original=new URL('original/deductrium-20261212/deductrium-main/js/fs/',root);
@@ -50,6 +51,7 @@ const edits={
     ],
     // Check roles, borrow internal matches and detect system functions.
     assertion:[
+        [3,0,1,'558206ce0162707ef9531114a9a23da08d0b3be4a4583c86bf5283ab0987e7bc'],
         [9,0,2,'08822668a68997777c9a23a5b8d53f3a95a4c29bae557571374503119abae491'],
         [45,0,20,'2e5c209848dd6d8c11c5e73863baa536b8cdf82086d4d5373f75745ea791b202'],
         [98,14,1,'f6f2b941dd2987780c651c2a426f0e1c95a0bece584ef377d873c4044aabac2b'],
@@ -85,11 +87,11 @@ const edits={
         [1183,1,1,'aa04a749b49a6b1ded4116bdfa95c1739064161ea86f53072f2acf5bf3cf4e6f'],
         [1217,0,7,'730e319525cf97e35369098b963e5020d93f57e518674a98e10af8ff210404d6'],
         [1224,1,1,'d21b2bf1ffea590227efae8fab0a8d458e491e5d110f4fa157bf74e6515fd5df'],
-        [1277,8,9,'b9f3c98fbaf4ea1736bb8a3f0785ed4a5521450045a996175386f9268396335e'],
+        [1277,8,10,'8a97a385730d457fa88c7faf25ed798d3bdd8c0c105ab35eed1f2dc54726e0d1'],
     ],
-    // The library renames exact rule leaves, reporting which references moved.
+    // Shared traversal of rule names. Parsing and stringification are unchanged.
     metarule:[
-        [138,8,23,'2ffe8e1942ea8c83c78c85a4bd7fe4ee4dd9a3f50f92441e47bbd38485beeafb'],
+        [138,8,36,'e16d366ea53b83cbf0d9113698eb06a6d3eeb0ee2e76fb99ba7f29b7aef406e6'],
     ],
     // Literal and arithmetic proofs, rule lookup, copy-on-write matches and macro expansion.
     formalsystem:[
@@ -109,6 +111,8 @@ const edits={
         [449,24,5,'e60c8fca1e7e989b80c62f54a2c7d6926e146b13d0d2a2cb7fcfbac6f905e158'],
         [478,0,1,'20d25c04e2357196fb0683d2af3b6e17bf2fe7245fccd2ecfae0498fdb9bc0a1'],
         [482,0,9,'9bd0b16b55def4f71eff0f3a440b65ece5b64fe415919c78eea58723c592bc20'],
+        // getAtomDeductionTokens delegates the same walk to RuleParser.
+        [549,8,2,'1d833ecd617704d79a39785a95037794fdee9e332451ed57bf8106c4ee45d03e'],
         [558,0,1,'9020c9d45916d3ebdaf891dedb7e12b120eac28399b6f84317199e227b2ef89a'],
         [562,0,3,'4db84a8fc5cbb0f76da356219ae7802ec06b758049c44201883734679be65950'],
         [563,1,4,'790715e0ff612bb4e09fdcc125bcb52bb567d96ec7f7583241bc19d00a91f507'],
@@ -169,6 +173,57 @@ async function runtime(base){
     return {parser:new ASTParser(),ast:new ASTMgr(),writer:new SavesParser(),FSGui,initFormalSystem};
 }
 const [upstream,edition]=await Promise.all([runtime(original),runtime(guided)]);
+
+// Rule references must mean the same thing in the live system, the original
+// rename command and a save with simultaneous moves. A composition keeps
+// the original order and multiplicity of its arguments.
+{
+    const [oldParser,parser]=await Promise.all([original,guided].map(async base=>
+        new (await import(new URL('metarule.js',base))).RuleParser()));
+    const old=upstream.initFormalSystem(true).fs,live=edition.initFormalSystem(true).fs;
+    const names=new Set(['First','First2','First;cond','>>>First','v>Second',':First,First',
+        ':cFirst:>Second,$$First',':>First,:Second,First','v:First,>Second']);
+    for(const rule of Object.values(old.deductions))
+        for(const step of rule.steps??[])names.add(step.deductionIdx);
+    const rename=parser.renameReferences('First','Second');
+    for(const name of names){
+        const expected=[],actual=[];
+        old.getAtomDeductionTokens(name,expected);
+        live.getAtomDeductionTokens(name,actual);
+        assert.deepEqual(actual,expected,name);
+        assert.deepEqual(parser.atoms(name),expected,name);
+        const tree=oldParser.parse(name);
+        oldParser.replaceNameByName(tree,'First','Second');
+        assert.equal(rename(name),oldParser.stringify(tree),name);
+    }
+    const swap=new Map([['First','Second'],['Second','First'],['$$First','illegal']]);
+    assert.equal(parser.rename(':cFirst:>Second,$$First',swap),':cSecond:>First,$$First');
+    assert.equal(parser.rename(':>First,:Second,First',swap),':>Second,:First,Second');
+}
+
+// The new grammar is a textbook extension, not an upstream correction.
+// Pin its entire vocabulary independently of the generated course records.
+// 1.0 permits opaque applications of all these names. Only their reserved
+// uppercase forms acquire fixed sorts and arities in the guided edition.
+{
+    const names={Fn:3,At:-2,Group:3,Ginv:-4,Classes:3,Subgroup:4,Normal:4,RightStable:3,Hom:5,OneToOne:3,Action:5};
+    assert.deepEqual(Object.fromEntries([...courseSymbols].map(([name,v])=>[name,v.predicate?v.arity:-v.arity])),names);
+    const systems=[upstream,edition].map(api=>({api,fs:api.initFormalSystem(false).fs}));
+    for(const [name,n] of Object.entries(names)){
+        const args=['a','b','c','d','f'].slice(0,Math.abs(n)).join(',');
+        for(const {api,fs} of systems){
+            const input=(id,x,term)=>()=>fs.assert.checkGrammer(api.parser.parse(id+'('+x+')'+(term?'=z':'')),'p');
+            assert(!fs.fns.has(name)&&!fs.verbs.has(name));
+            assert(!fs.deductions[(n<0?'df':'dv')+name]);
+            assert.doesNotThrow(input(name,args,n<0));
+            for(const [x,term] of [['a',n<0],[args,n>0]]){
+                assert.doesNotThrow(input(name.toLowerCase(),x,term));
+                if(api===edition)assert.throws(input(name,x,term));
+                else assert.doesNotThrow(input(name,x,term));
+            }
+        }
+    }
+}
 
 // Do not substitute again inside newly inserted values. Check simultaneous
 // swaps, shared occurrences, unknown names, constructor keys and constants.

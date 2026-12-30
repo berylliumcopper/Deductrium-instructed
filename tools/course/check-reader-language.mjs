@@ -13,6 +13,9 @@ import {cardsByLine} from '../../guided/course/unlock-cards.mjs';
 import {typeUnlockCards} from '../../guided/content/type-unlock-cards.mjs';
 import {mulZMilestones} from '../../guided/content/types/mulz-assistance.mjs';
 import {courseReadings} from '../../guided/course/readings.mjs';
+import {reasoningNotes,reasoningSetupHelp,reasoningLimit} from '../../guided/content/logic/reasoning-notes.mjs';
+import {groupBatches} from '../../guided/optional/symmetry-problems.mjs';
+import {groupCards} from '../../guided/optional/symmetry-cards.mjs';
 import {metatheorems} from '../../guided/content/logic/metatheorems.mjs';
 import {mathReference} from '../../guided/content/reference/math-reference.mjs';
 import {extraReference} from '../../guided/content/reference/reference-extra.mjs';
@@ -25,8 +28,7 @@ import {treeHelpers,weightHelpers} from '../../guided/optional/red-blue-lessons.
 import {answers} from '../../guided/optional/answers.mjs';
 import {symbolReadings} from '../../guided/optional/symbol-readings.mjs';
 import {stairNotes} from '../../guided/optional/stair-counting.mjs';
-import {gamePurposes,gameSections} from '../../guided/optional/game-chapter.mjs';
-import {purposes as insertPurposes} from '../../guided/optional/reading-order.mjs';
+import {extraSections,purposes as optionalPurposes} from '../../guided/optional/reading-order.mjs';
 import {lessonDefinitions} from '../../guided/optional/type-families.mjs';
 
 const library=buildReadingLibrary(base,()=>[]);
@@ -38,6 +40,9 @@ function names(commands){
         if(name)privateNames.add(name);
     }
 }
+// The scripts used to record course lemmas have their own intermediate
+// names. Those do not appear in the published walkthrough or rule list.
+for(const tables of Object.values(groupBatches))names(tables.flat());
 for(const record of Object.values(guide.records)){
     for(const part of record.sections??[])names(part.commands??[]);
 }
@@ -74,7 +79,7 @@ function review(label,entry){
     const flag=word=>{
         if(!odd.has(word))odd.set(word,[label,entry.slice(Math.max(0,entry.indexOf(word)-22),entry.indexOf(word)+40)]);
     };
-    for(const m of entry.matchAll(/第\s*\d{2,4}\s*题|\d{3,4} ?(?:题|的(?:引理|证明))|\bopt\.|#q-\d+|\b(?:book|guide)[A-Z0-9]\w*|^[ABC]\s*·|选修章/g))flag(m[0]);
+    for(const m of entry.matchAll(/第\s*\d{2,4}\s*题|\d{3,4} ?(?:题|的(?:引理|证明))|\bopt\.|#q-\d+|\b(?:book|guide)[A-Z0-9]\w*|^[ABC]\s*·|选修章|\bifft-EU\b/g))flag(m[0]);
     for(const word of entry.replace('叶子（leaf）','叶子').match(/[A-Za-z_][A-Za-z0-9_']*/g)??[])if(privateNames.has(word))flag(word);
 }
 for(const q of questions){
@@ -90,24 +95,27 @@ for(const q of questions){
     }
     for(const name of notation(q)?.direct??[])assert(symbols.get(name)?.entry,title+' '+name);
     review(title,[title,reading,steps,ask,intro,hints,legend,methods,claim,purposes[n],reflectionQuestions[n],
-        gamePurposes.get(q.id),insertPurposes.get(q.id),explorationFor(q),questionStatement(q),example]);
+        optionalPurposes.get(q.id),explorationFor(q),questionStatement(q),example]);
 }
 for(const s of library.routeSections){
     review(s.title,[s.title,s.lead,s.blocks,s.readings,s.tools]);
     for(const g of s.groups??groupSpecs[s.id])review(g.title,[g.title,g.intro,g.blocks]);
 }
 for(const entry of [...Object.values(symbolReadings),...Object.values(stairNotes)])assert(entry.title&&entry.signature&&entry.definition);
+review('推理辅助命令',[reasoningSetupHelp,reasoningLimit,reasoningNotes]);
+review('第十章推理规则',groupCards.map(({title,description,example,pitfall,items})=>[title,description,example,pitfall,items]));
 review('章首',[library.chapters,chapterIntros]);
 const unlockCards=new Set([...cardsByLine.values()].flat());
 review('构造与解锁',[constructions,unlockItems,typeUnlockCards,[...unlockCards].map(({title,purpose})=>[title,purpose])]);
 review('整数乘法示范',mulZMilestones.map(({title,text})=>[title,text]));
 review('工作台写法与用例',[playHelpers,treeHelpers,weightHelpers]);
 review('讲义和工具',[courseReadings,metatheorems,mathReference,fsReference,extraReference,strategyReference,symbolReadings,stairNotes]);
-for(const s of gameSections){
+for(const s of extraSections){
     for(const g of s.groups){
-        assert(g.introFirst&&g.title.endsWith('？'),g.title);
+        assert(g.introFirst&&g.title.trim(),s.title);
+        if(s.chapter==='game-theory')assert(g.title.endsWith('？'),g.title);
         assert(g.intro.trim()&&g.questions.length);
-        assert(g.questions.every(q=>gamePurposes.get(q.id)?.trim()));
+        assert(g.questions.every(q=>optionalPurposes.get(q.id)?.trim()),g.title);
     }
 }
 assert.deepEqual([...odd],[],'请检查教材中是否出现攻略专名、原题编号或支线代号');

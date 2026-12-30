@@ -1,6 +1,19 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
+import {filterShelf,restoreShelf} from '../../guided/engine/library/rule-tree.mjs';
+
+// A native edit can dissolve the inner folder, rename the outer one,
+// move an item, and remove a rule while guided-only items are absent.
+{
+    const guided=['< f >Old::7::one::-','A','< f >Inner::4::two::+','B','Help','C','Also','D','E'];
+    const native=filterShelf(guided,n=>n!=='Help'&&n!=='Also');
+    assert.deepEqual(native,['< f >Old::5::one::-','A','< f >Inner::2::two::+','B','C','D','E']);
+    const edited=['E','< f >New::3::one::+','A','Renamed','Extra','D'];
+    assert.deepEqual(restoreShelf(edited,{guided,native},n=>n==='B'?'Renamed':n),
+        ['E','< f >New::5::one::+','A','Renamed','Help','Also','Extra','D']);
+    assert.deepEqual(filterShelf(guided,()=>false),['< f >Old::1::one::-','< f >Inner::0::two::+']);
+}
 
 const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_PACKAGE||'playwright');
 const browser=await chromium.launch();

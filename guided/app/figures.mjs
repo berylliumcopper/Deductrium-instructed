@@ -1,3 +1,5 @@
+import {symmetryBoard,symmetryMarkers} from '../optional/symmetry-board.mjs';
+
 const ink = 'var(--figure-ink,#245447)', amber = 'var(--figure-mark,#bb8239)', muted = 'var(--figure-line,#648371)';
 function label(x,y,s,size=15,fill=ink) {
   return '<text x="'+x+'" y="'+y+'" text-anchor="middle" fill="'+fill+'" font-size="'+size+'" font-family="Georgia, Microsoft YaHei, serif">'+s+'</text>';
@@ -43,6 +45,63 @@ function oneMoveBoard(x,name){
     node(x+25,59,name,17)+box(x+119,42,52,34,'终点');
 }
 const configs = {
+  symmetryMapping:['每人恰好一个班吗？',['两人同班','漏登乙','乙在两个班','两人分班'],[
+    '甲、乙都在一班，每个人各有一个去处。这是映射，即使二班没有学生。',
+    '表里只有 (甲,一班)。乙没有对应的班，不满足存在性。',
+    '表里同时有 (乙,一班) 和 (乙,二班)，不满足唯一性。',
+    '每名学生恰有一个班，这也是映射。这一次每个班也恰有一名学生。'
+  ],i=>{
+    const arrow=(y,z,colour=muted)=>line(107,y,269,z,colour)+
+      '<path d="M-9 -4 L0 0 L-9 4" fill="none" stroke="'+colour+'" stroke-width="2" transform="translate(269 '+z+') rotate('+(Math.atan2(z-y,162)*180/Math.PI)+')"/>';
+    return box(28,13,79,36,'甲')+box(28,70,79,36,'乙',i===1||i===2)+
+      box(273,13,79,36,'一班')+box(273,70,79,36,'二班')+arrow(31,31)+
+      (i===0||i===2?arrow(88,37):'')+(i>=2?arrow(88,88,i===2?amber:muted):'');
+  }],
+  symmetryEquation:['试让 x 保持原位',['从 2 出发','从 0 出发','从 4 出发'],[
+    '从 2 出发，加倍和加 2 都得到 4。只试一个起点，似乎什么也不用做。',
+    '从 0 出发，保持原位再加倍仍是 0。要得到 2，第一步就应该移动。',
+    '从 4 出发，两个终点又不相同。解方程要求找到对每个起点都合用的变换。'
+  ],i=>{
+    const x=[2,0,4][i];
+    return [0,1].map(j=>{
+      const y=28+j*62;
+      return label(22,y+5,j?'b':'ax',18)+node(66,y,x)+line(85,y,278,y)+
+        (j?label(181,y-8,'加 2'):node(181,y,x)+label(122,y-8,'不动')+label(239,y-8,'加倍'))+
+        box(278,y-18,64,36,j?x+2:2*x,i===0);
+    }).join('');
+  }],
+  symmetryKernel:['两条路都只记奇偶',['3 加 5','4 加 5','7 加 5'],[
+    '3 和 5 都余 1。两个余数相加得到 2，再取余就是 0。',
+    '把 3 换成 4，和的奇偶性也随之改变。',
+    '3 和 7 相差 4。把 3 换成 7，右边的两条记录都没变。'
+  ],i=>{
+    const a=[3,4,7][i];
+    return line(103,28,277,28)+line(103,91,277,91)+line(63,44,63,75)+line(317,44,317,75)+
+      label(190,22,'分别取余')+label(190,84,'取余')+label(96,64,'相加')+label(257,64,'相加再取余')+
+      box(23,12,80,32,a+'，5')+box(277,12,80,32,a%2+'，1')+
+      box(23,75,80,32,a+5)+box(277,75,80,32,(a+5)%2,true);
+  }],
+  symmetryProducts:['看 0 被送到哪里',['同时左乘 z','同时右乘 z'],[
+    '先做 f 或 g，再平移。两条路都把 0 送到 1，结果同类。',
+    '先平移，0 就到了 1。此时 f 和 g 的作用不同，结果也不同类。'
+  ],i=>[0,1].map(j=>{
+    const y=28+58*j;
+    const a=j?'g':'f',b=i?'z':a,c=i?a:'z';
+    const arrow=(x,s)=>line(x-28,y,x+28,y)+line(x+20,y-6,x+28,y)+line(x+20,y+6,x+28,y)+label(x,y-7,s,18);
+    return box(12,y-19,62,38,c+b)+node(111,y,0)+arrow(168,b)+node(225,y,i)+
+      arrow(282,c)+ring(339,y,19,i&&j?amber:undefined)+label(339,y+5,1+i*j);
+  }).join('')],
+  symmetryCosets:['H = 3ℤ 的陪集',['取 a = 0','取 a = 1','取 a = 2'],[
+    'H 由 3 的所有整数倍组成。把每个数都加 3，得到的还是 H。',
+    '把 H 整体向右移一格或四格，亮起的点相同。比如，1 + (−3) 和 4 + (−6) 都是 −2。',
+    '2 + H 和 5 + H 也重合。如果换成 −1 + H，亮起的点会变吗？'
+  ],a=>{
+    const values=Array.from({length:12},(_,i)=>i-3);
+    const x=n=>155+n*25;
+    const axis=(k,y)=>label(37,y+5,k+' + H',17)+line(69,y,368,y)+
+      values.map(n=>(n-k)%3===0?ring(x(n),y,7,amber,ink):ring(x(n),y,2,muted)).join('');
+    return axis(a,25)+axis(a+3,94)+values.map(n=>label(x(n),65,String(n).replace('-','−'),17)).join('');
+  }],
   gameDoors:['两扇门通向同一间屋子',['走 0b','走 1b'],[
     '走法用 Bool 编号。选 0b 穿过上门，就到没有出口的终点。',
     '改选 1b，经过另一扇门，去处仍是同一个终点。走法有两种，余局只有一种。'
@@ -170,6 +229,8 @@ const configs = {
   finite:['有限类型与和',['Fin 0','Fin 1','Fin 2'],['Fin 0 是空类型。','加入 True 的唯一元素，有了一个选择。','再加入一个元素，得到两种不同的选择。'],i=>label(191,44,'Fin '+i+'  ≃  '+['False','False + True','(False + True) + True'][i],18)+Array.from({length:i},(_,n)=>node(169+48*n,80,String(n),15)).join('')]
 };
 export function figure(key) {
+  if(key==='symmetryOrder')return symmetryBoard();
+  if(key==='symmetryMarkers')return symmetryMarkers();
   const config=configs[key];
   if(!config)return null;
   const [title,states,notes,draw]=config;

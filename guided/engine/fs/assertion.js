@@ -1,5 +1,6 @@
 import { TR } from "../lang.js";
 import { ASTMgr } from "./astmgr.js";
+import { courseSymbols } from "./course-symbols.js";
 const astmgr = new ASTMgr;
 const logicSyms = ["<>", ">", "~", "&", "|"];
 const quantSyms = ["E", "E!", "V"];
@@ -1165,11 +1166,12 @@ export class AssertionSystem {
             }
             // Both predicates and functions take terms. Only the role of
             // their result differs. Check every argument recursively.
-            const predicate = this.verbs.has(ast.name);
-            if (predicate || this.fns.has(ast.name)) {
+            const symbol = courseSymbols.get(ast.name);
+            const predicate = symbol?.predicate ?? this.verbs.has(ast.name);
+            if (symbol || predicate || this.fns.has(ast.name)) {
                 if (type !== (predicate ? "p" : "i"))
                     throw predicate ? TR("意外出现谓词表达式") : TR("意外出现集合表达式");
-                const arity = this.arity(ast.name, predicate);
+                const arity = symbol?.arity ?? this.arity(ast.name, predicate);
                 if (arity !== undefined && ast.nodes.length !== arity)
                     throw ast.name + TR(" 的参数个数必须为") + arity;
                 for (const n of ast.nodes)

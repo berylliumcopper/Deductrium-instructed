@@ -1,12 +1,84 @@
 import {hasProofWork,sameProof} from './question-drafts.js';
+import {isDecimalName,restoreDecimals} from './number-definitions.js';
 import {ASTMgr} from './fs/astmgr.js';
 import {SavesParser} from './fs/savesparser.js';
+import {saveProofNames,attachProofNames} from './fs/proof-names.js';
+import {nativeSetRows} from './native-set-rows.js';
+import {explicitMacroCalls,hypothesisInput,optionalDraft} from './assist-source.js';
 import {stageRules,publishRules,replayRow,replayInline,saveOrigins,attachOrigins} from './fs/proof-scope.js';
 
 const codec=new SavesParser(),ast=new ASTMgr();
 const promptText=(tokens,text='')=>[...tokens,text].filter(v=>typeof v==='number'||typeof v==='string'&&v&&v!=='## error').join(' ');
 const newId=()=>Array.from(crypto.getRandomValues(new Uint32Array(4)),v=>v.toString(16).padStart(8,'0')).join('');
 const button=(label,click)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=click;return b;};
+
+// Touch events continue to target the original tab as the finger crosses
+// neighbours. Leave quick taps and horizontal swipes to the browser.
+function touchTabs(tabs,drops){
+    let drag;
+    function clear(){
+        if(!drag)return;
+        clearTimeout(drag.timer);
+        cancelAnimationFrame(drag.frame);
+        drag.source.draggable=true;
+        drag.source.classList.remove('sheet-dragging');
+        drag.target?.classList.remove('sheet-drop');
+        drag=null;
+    }
+    function hit(x,y){
+        const button=document.elementFromPoint(x,y)?.closest('button');
+        return drops.has(button)&&button!==drag.source?button:null;
+    }
+    function track(){
+        if(!tabs.isConnected)return clear();
+        const {x,y}=drag,nav=tabs.parentElement;
+        drag.target?.classList.remove('sheet-drop');
+        drag.target=hit(x,y);
+        drag.target?.classList.add('sheet-drop');
+        // A long tab list can put the copy target outside the viewport.
+        const {left,right,top,bottom}=nav.getBoundingClientRect();
+        if(y<top||y>bottom||x<left||x>right)return;
+        const before=nav.scrollLeft;
+        nav.scrollLeft+=x<left+22?-6:x>right-22?6:0;
+        if(nav.scrollLeft!==before)drag.frame=requestAnimationFrame(track);
+    }
+    tabs.addEventListener('touchstart',event=>{
+        if(drag||event.touches.length!==1)return clear();
+        const source=event.target.closest('[role=tab]');
+        if(!source||tabs.querySelector('input'))return;
+        const {clientX:x,clientY:y}=event.touches[0];
+        // A native HTML drag on iOS can consume touchend.
+        source.draggable=false;
+        drag={source,index:[...tabs.children].indexOf(source),x,y,timer:setTimeout(()=>{
+            if(!source.isConnected)return clear();
+            drag.active=true;
+            source.classList.add('sheet-dragging');
+        },500)};
+    },{passive:true});
+    tabs.addEventListener('contextmenu',event=>{if(drag)event.preventDefault()});
+    tabs.addEventListener('touchmove',event=>{
+        if(!drag)return;
+        if(!event.cancelable||event.touches.length!==1)return clear();
+        const {clientX:x,clientY:y}=event.touches[0];
+        if(!drag.active){
+            if(Math.hypot(x-drag.x,y-drag.y)>7)clear();
+            return;
+        }
+        event.preventDefault();
+        Object.assign(drag,{x,y,moved:true});
+        cancelAnimationFrame(drag.frame);
+        track();
+    },{passive:false});
+    tabs.addEventListener('touchend',event=>{
+        if(!drag?.active||event.touches.length||!tabs.isConnected)return clear();
+        event.preventDefault();
+        const {clientX,clientY}=event.changedTouches[0],{index,moved}=drag;
+        const target=moved&&hit(clientX,clientY);
+        clear();
+        if(target)drops.get(target)(index);
+    },{passive:false});
+    tabs.addEventListener('touchcancel',clear);
+}
 
 // The active sheet lives in FormalSystem.propositions. All other sheets are
 // ordinary save records. Switching sheets does not replay a macro or add a rule.
@@ -19,14 +91,31 @@ export class ClassicSheets {
         this.current=book?.index??0;
         gui.validateDefinition=(trial,symbol)=>this.validateDefinition(trial,symbol);
         gui.preparePrefixRename=rename=>this.preparePrefixRename(rename);
-        const rows=this.rows();
+        let rows=this.rows();
+        // Undo an export-only rewrite only if the whole native proof still
+        // matches. A native edit belongs in its own sheet as usual.
+        const original=this.sheets[this.current].rows;
+        if(book?.setSubstitution===true){
+            try{
+                if(JSON.stringify(nativeSetRows(gui,original))===JSON.stringify(rows)){
+                    this.replayDraft(original,this.sheets[this.current].name,this.sheets[this.current].inline);
+                    rows=original;
+                }
+            }catch{
+                // Preserve both versions if the original cannot be verified.
+            }
+        }
         if(book&&JSON.stringify(rows)!==JSON.stringify(this.sheets[this.current].rows)){
-            this.current=this.sheets.push({id:newId(),name:'导入的推理表',rows,input:''})-1;
+            const used=new Set(this.sheets.map(s=>s.name));
+            let name='导入的推理表';
+            for(let n=2;used.has(name);n++)name='导入的推理表 '+n;
+            this.current=this.sheets.push({id:newId(),name,rows,input:''})-1;
         }
         this.sheets[this.current].rows=rows;
         this.restoreShelf(book?.decimals);
         if(!book?.notebookImported&&saved?.notebook)this.prependNotebook(saved.notebook,sheetReader);
         this.restoreTables();
+        if(book?.setSubstitution===true&&rows===original)gui.updatePropositionList(true);
         this.targets=new Map();
         this.installBatchInput();
         this.render();
@@ -59,26 +148,7 @@ export class ClassicSheets {
     // a formula for search never installs it in the live proof environment.
     restoreShelf(decimals=[]){
         const gui=this.gui,fs=gui.formalSystem;
-        // The native codec omits generated literals. The unqualified decimal
-        // name is ambiguous if the real-number tool was unlocked later.
-        for(const [name,kind] of decimals){
-            if(!/^d[+-]?\d+\.\d*$/.test(name)||!['Q','R'].includes(kind)||!fs.fastmetarules.includes(kind))continue;
-            if(kind==='R')fs.generateRLiteralDef(name);
-            else fs.generateQLiteralDef(name);
-        }
-        // Earlier saves lack that field. Reconstruct literal dependencies
-        // through exactly the same permission checks as a typed command.
-        const used=new Set();
-        for(const d of Object.values(fs.deductions)){
-            if(!d.from.endsWith('*'))continue;
-            for(const step of d.steps??[])used.add(step.deductionIdx);
-        }
-        for(const name of used){
-            if(!name.includes('.'))continue;
-            const atoms=[];
-            try{fs.getAtomDeductionTokens(name,atoms);}catch{continue;}
-            for(const atom of atoms)if(/^d[+-]?\d+\.\d*$/.test(atom)&&!fs.deductions[atom])gui.getDeduction(atom);
-        }
+        restoreDecimals(fs,decimals);
         for(const name of gui.deductions){
             if(fs.deductions[name] || name.startsWith('< f >'))continue;
             const trial=stageRules(fs,[]);
@@ -92,7 +162,7 @@ export class ClassicSheets {
     decimalKinds(){
         const fs=this.gui.formalSystem,entries=[];
         for(const key of Object.keys(fs.deductions)){
-            if(/^d[+-]?\d+\.\d*$/.test(key))
+            if(isDecimalName(key))
                 entries.push([key,fs.deductions[key].conclusion.nodes[0].name.endsWith('r')?'R':'Q']);
         }
         return entries;
@@ -106,6 +176,7 @@ export class ClassicSheets {
             if(!sheet.rows.length)continue;
             try{
                 const trial=this.replayDraft(sheet.rows,sheet.name,sheet.inline);
+                attachProofNames(trial.propositions,sheet.rowNames);
                 publishRules(fs,trial);
                 if(i===this.current)fs.propositions=trial.propositions;
             }catch(error){this.invalid.set(sheet,error.message);}
@@ -115,7 +186,13 @@ export class ClassicSheets {
             this.sheets.push({id:newId(),name:'空白推理表',input:'',rows:[]});
             this.activate(this.sheets.length-1,[]);
             this.gui.hintText.innerText=why+' 原文已保留。';
-        }else this.restoreInput(this.sheets[this.current]);
+        }else{
+            const sheet=this.sheets[this.current];
+            // The native workbench was drawn before sheet-local annotations
+            // were restored. Redraw only if this table has visible names.
+            if(sheet.rowNames?.length)this.gui.updatePropositionList(true);
+            this.restoreInput(sheet);
+        }
     }
     rows(){return this.gui.getProps().map(p=>codec.serializeProposition(p));}
     // Definitions are shared, premises are not. Check each sheet in its own
@@ -150,6 +227,9 @@ export class ClassicSheets {
     capture(){
         const sheet=this.sheets[this.current],cmd=this.gui.cmd;
         sheet.rows=this.rows();
+        const names=saveProofNames(this.gui.getProps());
+        if(names.length)sheet.rowNames=names;
+        else delete sheet.rowNames;
         const origins=saveOrigins(this.gui.getProps(),codec);
         if(origins.length)sheet.inline=origins;
         else delete sheet.inline;
@@ -170,10 +250,23 @@ export class ClassicSheets {
         }else sheet.input=promptText(buffer,text);
         sheet.lastDeduction=cmd.lastDeduction;
         sheet.batchRetry=!!sheet.input&&cmd.batchRemainder===sheet.input;
+        // A pending "pop" closes a block on one keypad and undoes a
+        // permanent proof step on the other. Keep its original context.
+        if(sheet.input&&(this.gui.localInput||this.gui.savedLocalInput))sheet.localInput=true;
+        else delete sheet.localInput;
+        if((this.gui.optionalEnabled||this.gui.parkedAssist)&&optionalDraft(this.gui,sheet))sheet.optionalDraft=true;
+        else delete sheet.optionalDraft;
         return sheet;
+    }
+    explicitInput(sheet){
+        return sheet.optionalDraft?sheet.input:explicitMacroCalls(this.gui,sheet);
     }
     restoreInput(sheet){
         const {cmd,actionInput}=this.gui;
+        this.gui.savedLocalInput=false;
+        this.gui.parkedAssist=!this.gui.optionalEnabled&&sheet.optionalDraft===true;
+        if(this.gui.optionalEnabled)sheet.input=this.explicitInput(sheet);
+        if(sheet.input)this.gui.localInput=sheet.localInput===true;
         cmd.lastDeduction=typeof sheet.lastDeduction==='string' && sheet.lastDeduction!=='.'?sheet.lastDeduction:null;
         cmd.batchRemainder=sheet.batchRetry?sheet.input:null;
         const pending=sheet.pending;
@@ -197,6 +290,7 @@ export class ClassicSheets {
     save(){
         this.capture();
         return {...(this.prior?.notebook?{notebook:this.prior.notebook}:{}),active:true,
+            ...(this.prior?.unmatchedComments?.length?{unmatchedComments:this.prior.unmatchedComments}:{}),
             classic:{index:this.current,sheets:structuredClone(this.sheets),decimals:this.decimalKinds(),
                 ...(this.prior?.notebook?{notebookImported:true}:{})}};
     }
@@ -236,19 +330,24 @@ export class ClassicSheets {
         if(!Array.isArray(draft.rows))throw Error('这份草稿使用旧格式。请在推理表栏前面的表中查找相应命令。');
         if(!hasProofWork(draft))return {skipped:true};
         const trial=this.replayDraft(draft.rows,'草稿',draft.inline);
+        attachProofNames(trial.propositions,draft.rowNames);
         this.capture();
         let i=this.sheets.findIndex(s=>s.id===draft.id);
         const prior=this.sheets[i];
-        const separate=!!(protect&&prior&&hasProofWork(prior)&&!sameProof(prior,draft));
+        // Enabling the assistant may have made an old macro call explicit
+        // in the active tab only. This is not a separate proof attempt.
+        const original={...draft,input:this.explicitInput(draft)};
+        const unchanged=s=>sameProof({...s,input:this.explicitInput(s)},original);
+        const separate=!!(protect&&prior&&hasProofWork(prior)&&!unchanged(prior));
         if(separate){
             // A backup from an earlier version may still point at the
             // original tab after a previous restore created a private copy.
-            i=sameProof(this.sheets[this.current],draft)?this.current:-1;
+            i=unchanged(this.sheets[this.current])?this.current:-1;
         }
         // Older question drafts have no sheet ID. Reuse their existing copy
         // on the first visit and send its stable ID back to the book.
         if(!draft.id){
-            const matches=s=>!this.invalid.has(s)&&!s.originalCommands&&sameProof(s,draft);
+            const matches=s=>!this.invalid.has(s)&&!s.originalCommands&&unchanged(s);
             i=matches(this.sheets[this.current])?this.current:this.sheets.findIndex(matches);
             if(i>=0){
                 this.switchTo(i);
@@ -272,8 +371,8 @@ export class ClassicSheets {
             const rule=this.gui.lookupRule(lastDeduction);
             if(!rule || this.gui.cmd.astparser.stringifyTight(rule.value)!==draft.lastFormula)lastDeduction=null;
         }
-        Object.assign(this.sheets[i],{rows:structuredClone(draft.rows),input:draft.input||'',lastDeduction,
-            pending:structuredClone(draft.pending),selection:structuredClone(draft.selection),batchRetry:!!draft.batchRetry});
+        Object.assign(this.sheets[i],{rows:structuredClone(draft.rows),rowNames:structuredClone(draft.rowNames),input:draft.input||'',lastDeduction,localInput:draft.localInput===true,
+            optionalDraft:draft.optionalDraft===true,pending:structuredClone(draft.pending),selection:structuredClone(draft.selection),batchRetry:!!draft.batchRetry});
         this.sheets[i].inline=saveOrigins(trial.propositions,codec);
         publishRules(this.gui.formalSystem,trial);
         this.activate(i,trial.propositions);this.changed();
@@ -287,12 +386,14 @@ export class ClassicSheets {
             const sheet=this.sheets[i];
             props=sheet.rows.map(r=>codec.deserializeProposition(r));
             attachOrigins(props,sheet.inline,codec);
+            attachProofNames(props,sheet.rowNames);
         }
         const cmd=this.gui.cmd;
         cmd.escClear=true;cmd.clearCmdBuffer();cmd.showhints([]);
         this.current=i;this.gui.formalSystem.propositions=props;
         this.gui.updatePropositionList(true);
         this.restoreInput(this.sheets[i]);
+        this.gui.refreshForwardInput?.();
         this.render();
     }
     switchTo(i){
@@ -324,7 +425,9 @@ export class ClassicSheets {
         const nav=this.nav,active=this.sheets[this.current];
         nav.replaceChildren();
         const tabs=document.createElement('div');tabs.className='classic-tabs';tabs.setAttribute('role','tablist');
+        const drops=new Map();
         const drop=(target,run)=>{
+            drops.set(target,run);
             target.ondragover=e=>{if(e.dataTransfer.types.includes('application/x-deductrium-sheet'))e.preventDefault();};
             target.ondrop=e=>{const id=e.dataTransfer.getData('application/x-deductrium-sheet'),i=this.sheets.findIndex(s=>s.id===id);if(i<0)return;e.preventDefault();run(i);};
         };
@@ -340,11 +443,15 @@ export class ClassicSheets {
             const input=document.createElement('input');input.setAttribute('aria-label','推理表名称');input.value=active.name;
             const target=tabs.querySelector('[aria-selected=true]');target.replaceWith(input);input.focus();input.select();
             let done=false;const finish=commit=>{if(done)return;done=true;if(commit&&input.value.trim()){active.name=input.value.trim();active.userNamed=true;this.changed();}this.render();};
-            input.onkeydown=e=>{if(['Enter','Escape'].includes(e.key)){e.preventDefault();e.stopPropagation();finish(e.key==='Enter');}};
+            input.onkeydown=e=>{
+                if(e.isComposing||!['Enter','Escape'].includes(e.key))return;
+                e.preventDefault();e.stopPropagation();finish(e.key==='Enter');
+            };
             input.onblur=()=>finish(true);
         };
         const add=button('＋',()=>this.add());add.setAttribute('aria-label','新建推理表');add.title='新建推理表；把表签拖到这里可复制';
         drop(add,i=>this.add(true,i));
+        touchTabs(tabs,drops);
         nav.append(tabs,add,button('改名',rename));
         if(this.sheets.length>1)nav.append(button('关闭表',()=>{
             if((hasProofWork(this.capture())||active.originalCommands)&&!confirm('关闭「'+active.name+'」并移除其中的内容？'))return;
@@ -356,18 +463,25 @@ export class ClassicSheets {
         this.copyButton=button('复制表',()=>this.add(true));
         nav.append(this.copyButton);
         this.refreshActions();
-        for(const [sheet,why] of this.invalid){
+        const recovered=(title,text)=>{
             const details=document.createElement('details'),summary=document.createElement('summary'),pre=document.createElement('pre');
-            summary.textContent=why+' 查看原文';
-            pre.textContent=JSON.stringify(sheet.rows,null,2);
+            summary.textContent=title+' 查看原文';
+            pre.textContent=text;
             details.append(summary,pre);nav.append(details);
+        };
+        for(const [sheet,why] of this.invalid)recovered(why,JSON.stringify(sheet.rows,null,2));
+        const notes=this.prior?.unmatchedComments;
+        if(notes?.length){
+            recovered('有 '+notes.length+' 条注释无法确定对应的规则。',notes.map(([name,note])=>'「'+name+'」'+note).join('\n'));
         }
         document.getElementById('sheet-original')?.remove();
         if(active.originalCommands){
             const box=document.createElement('div'),pre=document.createElement('pre');
             box.id='sheet-original';
             box.textContent='这张表的旧命令未能通过当前规则复核。下方保留原文，未计入证明。';
-            pre.textContent=active.originalCommands.split(';').join('\n');
+            // Only the old notebook format separates commands by semicolons.
+            // A 1.0 macro name itself may contain a semicolon.
+            pre.textContent=active.notebookIndex==null?active.originalCommands:active.originalCommands.split(';').join('\n');
             box.append(pre);
             document.getElementById('prop-list').before(box);
         }
@@ -394,7 +508,8 @@ export class ClassicSheets {
             // A full command after a hypothesis starts a new action. A bare
             // formula still uses the original repeated hypothesis entry.
             const entered=input.value;
-            if(cmd.cmdBuffer.length===1&&cmd.cmdBuffer[0]==='hyp'&&/^(?:hyp|d|m)\s+\S/.test(entered.trim())){
+            if(cmd.cmdBuffer.length===1&&cmd.cmdBuffer[0]==='hyp'&&/^(?:hyp|d|m|name)\s+\S/.test(entered.trim())&&
+                !hypothesisInput(cmd.cmdBuffer,entered,gui.formalSystem)){
                 cmd.escClear=true;cmd.clearCmdBuffer();input.value=entered;
             }
             const retry=cmd.batchRemainder===input.value;
@@ -425,13 +540,14 @@ export class ClassicSheets {
             }
         };
     }
-    check(q){
+    check(q,acceptRule){
         if(!this.targets.has(q.id))this.targets.set(q.id,this.gui.cmd.astparser.parse(q.target));
         const target=this.targets.get(q.id),fs=this.gui.formalSystem;
         // Internal helper rules can be derived under stronger permissions
         // than the ones currently available to the player.
         if(q.kind==='d')return Object.entries(fs.deductions).some(([name,d])=>
-            d.from.endsWith('*')&&ast.equal(d.value,target)&&this.gui.lookupRule(name)===d);
+            d.from.endsWith('*')&&ast.equal(d.value,target)&&this.gui.lookupRule(name)===d&&
+            (!acceptRule||acceptRule(name,d)));
         const rows=this.gui.getProps();
         return !!rows[0]?.from&&rows.some(row=>ast.equal(row.value,target));
     }

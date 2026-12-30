@@ -9,6 +9,8 @@ import {allTolls,hintStepsFor} from '../../guided/course/economy.mjs';
 import {measure,measureGamePage} from './game-render.mjs';
 import {toggleExtras} from './settings-ui.mjs';
 import {buildLibrary,newBook} from '../../guided/course/library.mjs';
+import {buildReadingLibrary} from '../../guided/course/reading-library.mjs';
+import {reasoningNotes} from '../../guided/content/logic/reasoning-notes.mjs';
 import {groupSpecs} from '../../guided/content/curriculum.mjs';
 import {mass} from '../../guided/app/mass.mjs';
 import {sections as logicSections,lessonFor as logicLesson} from '../../guided/content/logic/fs.mjs';
@@ -20,12 +22,13 @@ const questionTitle=n=>(logicLesson(q(n))??lessonFor(q(n))).title;
 const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_PACKAGE||'playwright');
 const browser=await chromium.launch();
 let errors=[];
+const unexpectedDialog=d=>{errors.push(d.message());return d.dismiss()};
 
 async function open(){
  const page=await browser.newPage({viewport:{width:1420,height:850}});
  page.setDefaultTimeout(30000);
  page.on('pageerror',e=>{errors.push(e.message);console.log(e.stack)});
- page.on('dialog',d=>{errors.push(d.message());return d.dismiss()});
+ page.on('dialog',unexpectedDialog);
  await page.context().route('**/*',route=>{
   const path=new URL(route.request().url()).pathname;
   if(!/^\/(guided|original)\//.test(path))return route.abort();
@@ -35,11 +38,11 @@ async function open(){
 }
 const codec=new LegacyCodec('survival');
 const fields=code=>codec.deserializeStr(code).split('-(=)-');
-async function native(code,edit,creative=false){
+async function native(code,edit,creative=false,version='deductrium-main'){
  const n=await open();
  try{
   if(code)await n.addInitScript(([key,s])=>localStorage.setItem(key,s),[creative?'deductrium-creative-save':'deductrium-save',code]);
-  await n.goto('http://localhost/original/deductrium-main/index.html'+(creative?'?creative':''));
+  await n.goto('http://localhost/original/'+version+'/index.html'+(creative?'?creative':''));
   await n.waitForSelector('#loading.hide',{state:'attached'});
   if(edit){await n.locator('#deduct-btn').click();const box=n.locator('#action-input');await box.fill('d CarrySwap');await box.press('Enter')}
   await n.locator('#progress-btn').click();
@@ -78,6 +81,8 @@ async function enter(p,text){
 
 import {electives,offers} from '../../guided/optional/model.mjs';
 import {gameSections,gameSectionFor,gameQuestions} from '../../guided/optional/game-chapter.mjs';
+import {symmetrySections} from '../../guided/optional/symmetry-chapter.mjs';
+import {symmetryCards} from '../../guided/optional/symmetry-reference.mjs';
 import {trials} from '../../guided/optional/trials.mjs';
 import {answers,borrowedNotes} from '../../guided/optional/answers.mjs';
 
@@ -86,6 +91,7 @@ const idle=(p)=>p.waitForFunction(()=>!document.body.hasAttribute('aria-busy'));
 const set=(p,enabled)=>rpc(p,'setOption',{enabled});
 const buy=(p,id)=>rpc(p,'buyExtra',{id});
 const gameTitles=gameSections.map(s=>s.title);
+const symmetryQuestions=symmetrySections.flatMap(s=>s.questions);
 const gameIndex=id=>gameSections.indexOf(gameSectionFor.get(id));
 const pageRow=id=>'#page .question-row[data-question-id="'+id+'"]';
 const electiveRow=id=>'#page .question-row[data-elective="'+id+'"]';
@@ -194,7 +200,7 @@ async function readerNavigation(){
         await p.locator('#search').fill('kZAddComm');
         await p.locator('[data-search=tools]').click();
         assert.equal(await p.locator('#tool-results [data-search-offer]').count(),0);
-        console.log('Reader navigation: 43 guide pages, original links, return to the same workspace and all search tabs OK');
+        console.log('Reader navigation: '+electives.length+' guide pages, original links, return to the same workspace and all search tabs OK');
     }finally{await p.close()}
 }
 async function mobile(){
@@ -299,9 +305,13 @@ async function ui(){
     const off=await appearance(button);
     assert.deepEqual(off,await appearance(p.locator('#cheat-switch')));
     assert(parseFloat(off[3])>0,'visible thumb');
-    assert((await p.locator('#optional-help').innerText()).length<70);
+    const help=await p.locator('#optional-help').innerText();
+    assert(help.length<70);
+    assert.match(help,/2\.0.*推理辅助.*高亮.*关闭.*仍可引用/);
     await button.press('Space');
-    assert((await p.locator('#optional-warning').innerText()).length<150);
+    const warning=await p.locator('#optional-warning').innerText();
+    assert(warning.length<150);
+    assert.match(warning,/重算.*展开.*丢失后续行/);
     await p.locator('#optional-cancel').click();
     assert.equal(await button.getAttribute('aria-checked'),'false');
     await button.click();await p.locator('#optional-confirm').click();
@@ -413,18 +423,76 @@ async function checkDefinitionsBeforeQuestions(root){
         for(const token of item.target.match(/[A-Za-z_][A-Za-z0-9_']*/g)??[]){
             if(local.has(token))assert(given.has(token),id+' uses '+token+' before defining it');
         }
-        for(const key of ({'opt.game.piles':['firstB','lastB','sumB'],'opt.rb.mirror':['lead'],'opt.rb.lower':['blank']})[id]??[])
+        for(const key of ({
+            'opt.symmetry.graph':['Fn','At'],'opt.symmetry.right':['Group','At'],
+            'opt.symmetry.equation':['Ginv'],'opt.symmetry.coset':['Classes'],
+            'opt.symmetry.subgroup':['Subgroup'],
+            'opt.symmetry.need':['Subgroup','Normal','RightStable'],
+            'opt.symmetry.cross':['Normal','Subgroup'],
+            'opt.symmetry.homUnit':['Hom'],'opt.symmetry.injective':['OneToOne'],
+            'opt.symmetry.samePoint':['Action'],
+            'opt.game.piles':['firstB','lastB','sumB'],'opt.rb.mirror':['lead'],'opt.rb.lower':['blank']
+        })[id]??[])
             assert(given.has(key),id+' uses '+key+' in the reading');
     }
+}
+// Search uses the catalogue. It can find an exercise or a rule even when
+// the reader accidentally drops the entire block which should contain it.
+async function visibleChapters(){
+    const p=await guided(true);
+    const base=buildLibrary(catalog,[...logicSections,...typeSections],logicLesson,lessonFor);
+    const originalCards=new Map();
+    try{
+        for(const enabled of [true,false]){
+            await toggleExtras(p,enabled);
+            const library=enabled?buildReadingLibrary(base):base;
+            for(const section of library.routeSections){
+                const qs=library.bySection.get(section.id);
+                // The original catalogue follows map order. The textbook
+                // groups, including the prologue, follow teaching order.
+                const byLine=new Map(qs.map(q=>[q.sourceLine,q]));
+                const order=(section.groups??groupSpecs[section.id]).flatMap(g=>g.lines.map(n=>byLine.get(n).id));
+                const first=library.byId.get(order[0]);
+                const hash=first.option?first.id:'q-'+first.sourceLine;
+                await p.evaluate(id=>location.hash=id,hash);
+                await p.locator(pageRow(first.id)+'.selected').waitFor({state:'attached'});
+                await idle(p);
+                const page=await p.locator('#page').evaluate(el=>{
+                    const entries=(selector,key)=>[...el.querySelectorAll(selector)].map(item=>item.dataset[key]);
+                    const original=[...el.querySelectorAll('.unlock-card:not([data-offer],[data-reasoning],[data-course],[data-shortcut])')];
+                    return {title:el.querySelector('h1').innerText,
+                        original:original.map(node=>[node.querySelector('.pack-name').textContent,node.querySelector('.unlock-items').textContent]),
+                        rows:entries('.question-row[data-question-id]','questionId'),
+                        commands:entries('[data-reasoning]','reasoning'),grants:entries('[data-course]','course'),
+                        internal:el.innerText.match(/\b(?:opt\.\w+|undefined|NaN|null|#q-\d+|ifft-EU)\b/g),
+                        overflow:el.scrollWidth-el.clientWidth};
+                });
+                assert.equal(page.title,section.title);
+                assert.deepEqual(page.rows,order,section.title);
+                assert.deepEqual([...page.rows].sort(),qs.map(q=>q.id).sort(),section.title);
+                if(enabled)originalCards.set(section.id,page.original);
+                else assert.deepEqual(page.original,originalCards.get(section.id),'original unlocks in '+section.title);
+                assert.equal(page.internal,null,section.title);
+                assert(page.overflow<5,section.title+' overflow: '+page.overflow);
+                const here=line=>enabled&&qs.some(q=>q.sourceLine===line);
+                assert.deepEqual(page.commands.sort(),reasoningNotes.filter(c=>here(c.line)).map(c=>c.id).sort(),section.title);
+                assert.deepEqual(page.grants.sort(),symmetryCards.filter(c=>here(c.grant.anchor.sourceLine)).map(c=>c.grant.key).sort(),section.title);
+            }
+            console.log('Reader sections, exercises, command and rule locations',enabled,library.routeSections.length,library.byId.size);
+        }
+        assert.equal(new Map([...originalCards.values()].flat()).get('逆演绎与规则组合'),'midt、mcmt');
+    }finally{await p.close()}
 }
 async function integratedRows(){
     const p=await guided(true);
     const base=buildLibrary(catalog,[...logicSections,...typeSections],logicLesson,lessonFor);
     const sections=base.routeSections;
     const courses=Object.values(extraGroups).flatMap(([, ...ids])=>ids);
-    const expected=[...courses,...gameQuestions.map(item=>item.id)];
+    const chapters=[...symmetrySections,...gameSections];
+    const expected=[...courses,...symmetryQuestions.map(item=>item.id),...gameQuestions.map(item=>item.id)];
     assert.equal(sections.length,48);
-    assert.equal(new Set(expected).size,43);
+    assert.equal(new Set(expected).size,expected.length);
+    assert.deepEqual(new Set(expected),new Set(electives.map(q=>q.id)));
     const layout=async enabled=>{
         const extraTitles=[];
         await p.locator('#open-index').click();
@@ -434,7 +502,7 @@ async function integratedRows(){
             counts:[...s.querySelectorAll('.toc-entry .progress-tally')].map(el=>el.title)
         })));
         await p.locator('#library-dialog .close').click();
-        assert.deepEqual(toc.map(s=>s.section),[...sections.map(s=>s.title),...(enabled?gameTitles:[])]);
+        assert.deepEqual(toc.map(s=>s.section),[...sections,...(enabled?chapters:[])].map(s=>s.title));
         for(const [i,s] of sections.entries()){
             const original=s.groups??groupSpecs[s.id];
             const ids=original.map(g=>g.lines.map(n=>q(n).id));
@@ -540,11 +608,11 @@ async function integratedRows(){
         await p.locator('#open-extras').click();
         const menu=p.locator('#optional-content');
         const menuTitles=await menu.locator('.tree-branch .tree-branch > summary .branch-title').allTextContents();
-        assert.equal(menuTitles.length,extraTitles.length+gameSections.length);
+        assert.equal(menuTitles.length,extraTitles.length+chapters.length);
         const descriptions=await menu.locator('.toc-entry > span').allTextContents();
-        assert.deepEqual(descriptions,[...extraTitles,...gameSections.flatMap(s=>s.groups.map(g=>g.title))]);
+        assert.deepEqual(descriptions,[...extraTitles,...chapters.flatMap(s=>s.groups.map(g=>g.title))]);
         assert.equal(await menu.locator('.tree-branch .tree-branch > summary .progress-tally').count(),menuTitles.length);
-        assert.equal(await menu.locator(':scope > .tree-branch > summary').count(),6);
+        assert.equal(await menu.locator(':scope > .tree-branch > summary').count(),7);
         assert.deepEqual(await menu.locator('.question-row[data-elective]').evaluateAll(rows=>rows.map(r=>r.dataset.elective)),expected);
         assert.equal(await menu.locator('.question-row [data-badge=optional]').count(),expected.length);
         assert.equal(await menu.locator('.question-row [data-badge=optional]').filter({hasText:'资格练习'}).count(),2);
@@ -652,7 +720,7 @@ async function lessonInteractions(){
     const p=await guided(true);
     const base=buildLibrary(catalog,[...logicSections,...typeSections],logicLesson,lessonFor);
     const algebra=base.routeSections.findIndex(s=>s.id==='tt-algebra');
-    const gameStart=base.routeSections.length;
+    const gameStart=base.routeSections.length+symmetrySections.length;
     const trees=gameStart+gameIndex('opt.rb.lower'),halves=gameStart+gameIndex('opt.rb.gain');
     const stairs=p.locator('#page .stair-example');
     const board=p.locator('#page .red-blue-board');
@@ -823,10 +891,84 @@ async function lessonInteractions(){
         console.log('interactive pages: stair counts, lesson-specific boards, separate positions, navigation, undo and reset OK');
     }finally{await p.close()}
 }
+async function symmetryChapter(){
+    const p=await guided(true);
+    try{
+        const original=(await rpc(p,'snapshot')).current.id;
+        const start=logicSections.length+typeSections.length;
+        const page=p.locator('#page');
+        await toggleExtras(p,true);
+        assert.deepEqual(symmetrySections.map(s=>[s.id,s.visual,s.entrance]),[
+            ['symmetry-maps','symmetryMapping',[559]],
+            ['symmetry-actions','symmetryOrder',[559]],
+            ['symmetry-equations','symmetryEquation',['opt.symmetry.unique']],
+            ['symmetry-classes','symmetryCosets',['opt.symmetry.unique']],
+            ['symmetry-product','symmetryProducts',['opt.symmetry.unique']],
+            ['symmetry-hom','symmetryKernel',['opt.symmetry.unique']],
+            ['symmetry-orbits','symmetryMarkers',['opt.symmetry.unique']]
+        ]);
+        assert(symmetryQuestions.every(q=>q.kind==='d'&&q.fsSetup.length&&q.anchor===559));
+        for(const [i,s] of symmetrySections.entries()){
+            await readFromContents(p,start+i);
+            assert.match(await p.locator('#crumb').innerText(),/第十章\s*·\s*对称性和群论/);
+            assert.equal(await page.locator('h1').innerText(),s.title);
+            assert.deepEqual(await page.locator('.exercise-group > h3').allTextContents(),s.groups.map(g=>g.title));
+            assert.equal(await page.locator('.question-purpose').count(),s.questions.length);
+            assert.deepEqual(await page.locator('[data-elective]').evaluateAll(rows=>rows.map(r=>r.dataset.elective)),s.questions.map(q=>q.id));
+            await checkDefinitionsBeforeQuestions(page);
+            const figure=page.locator('figure.visual');
+            assert.equal(await figure.count(),1,s.id+' needs its interactive example');
+            const old=await figure.innerText();
+            if(s.visual==='symmetryMarkers'){
+                await figure.locator('select').nth(1).selectOption('C');
+                assert.match(await figure.locator('figcaption').innerText(),/C 在 A 的对角/);
+            }else await figure.locator('button').first().click();
+            assert.notEqual(await figure.innerText(),old,s.title);
+        }
+        assert.equal((await rpc(p,'snapshot')).current.id,original,'reading does not replace a proof');
+        await toggleExtras(p,false);
+        assert.doesNotMatch(await p.locator('#crumb').innerText(),/第十章/);
+        await toggleExtras(p,true);
+        await p.locator('#search').fill('对称性和群论');
+        await p.locator('[data-search=questions]').click();
+        const rows=p.locator('#question-results [data-elective]');
+        assert.deepEqual(await rows.evaluateAll(items=>items.map(x=>x.dataset.elective)),symmetryQuestions.map(q=>q.id));
+        await rows.first().click();await idle(p);
+        await checkTarget(p,symmetryQuestions[0]);
+        await reloadSaved(p);
+        await checkTarget(p,symmetryQuestions[0]);
+        await p.locator('[data-layer=progress]').click();await idle(p);
+        const progress=p.locator('#chapter-progress [data-chapter="symmetry"] progress');
+        assert.deepEqual(await progress.evaluate(el=>[el.value,el.max]),[0,symmetryQuestions.length]);
+        await toggleExtras(p,false);
+        assert.equal(await progress.count(),0);
+        assert.equal((await rpc(p,'snapshot')).current.id,q(559).id);
+        await toggleExtras(p,true);
+        const destinations=page.locator('.entrance-destinations [data-section^="symmetry-"]');
+        assert.deepEqual(await destinations.evaluateAll(rows=>rows.map(n=>n.dataset.section)),['symmetry-maps','symmetry-actions']);
+        await page.locator('.entrance-destinations [data-section="symmetry-maps"]').click();
+        assert.equal(await page.locator('h1').innerText(),'映射与函数值');
+        await page.locator('.related').getByRole('button',{name:'群的公理与逆元',exact:true}).click();
+        assert.equal(await page.locator('h1').innerText(),'群的公理与逆元');
+        assert.equal((await rpc(p,'snapshot')).current.id,q(559).id,'reading the mapping section should not require either exercise');
+        assert.deepEqual(await destinations.evaluateAll(rows=>rows.map(n=>n.dataset.section)),[
+            'symmetry-equations','symmetry-classes','symmetry-product','symmetry-hom','symmetry-orbits'
+        ]);
+        await page.locator('.entrance-destinations [data-section="symmetry-orbits"]').click();
+        assert.equal(await page.locator('h1').innerText(),'群作用与稳定子');
+        await readFromContents(p,start+1);
+        await page.locator('.entrance-destinations [data-section="symmetry-product"]').click();
+        assert.equal(await page.locator('h1').innerText(),symmetrySections.find(s=>s.id==='symmetry-product').title);
+        await page.locator('.related').getByRole('button',{name:'子群与陪集',exact:true}).click();
+        await page.locator('.related').getByRole('button',{name:'正规子群与陪集乘法',exact:true}).click();
+        assert(await p.locator(electiveRow('opt.symmetry.cross')).isVisible());
+        console.log('Symmetry: integrated course, definitions, diagrams, search, reload, progress and section links OK');
+    }finally{await p.close()}
+}
 async function gameChapter(){
     const p=await guided(true);
     const name='组合游戏理论',first=exercise('opt.game.clash');
-    const chapter=p.locator('#index-results > details.tree-branch').filter({hasText:/第十章\s*组合游戏理论/});
+    const chapter=p.locator('#index-results > details.tree-branch').filter({hasText:/第十一章\s*组合游戏理论/});
     const heading=chapter.locator(':scope > summary');
     const sections=chapter.locator(':scope > details > summary .branch-title');
     const progress=p.locator('#chapter-progress .progress-line[data-chapter="game-theory"] progress');
@@ -841,7 +983,7 @@ async function gameChapter(){
     };
     const toggle=async enabled=>{
         await toggleExtras(p,enabled);
-        await checkTotal(enabled?604:594);
+        await checkTotal(enabled?604+symmetryQuestions.length:594);
     };
     const showProgress=async()=>{
         await p.locator('[data-layer=progress]').click();await idle(p);
@@ -849,7 +991,7 @@ async function gameChapter(){
     };
     const read=async(index,viaGroup=false)=>{
         await openIndex();
-        assert.match(await heading.locator('.branch-title').innerText(),/第十章\s*组合游戏理论/);
+        assert.match(await heading.locator('.branch-title').innerText(),/第十一章\s*组合游戏理论/);
         if(!await chapter.evaluate(el=>el.open))await heading.click({position:{x:10,y:10}});
         assert.deepEqual(await sections.allInnerTexts(),gameTitles);
         const branch=chapter.locator(':scope > details').nth(index);
@@ -1002,7 +1144,7 @@ async function gameChapter(){
         assert.equal(await p.locator(electiveRow(first.id)).count(),1);
         assert.equal(await p.locator('#page .practice-head .progress-tally').getAttribute('title'),'已通过 1 / '+firstSize+' 题');
         await showProgress();
-        await checkTotal(604);
+        await checkTotal(604+symmetryQuestions.length);
         assert.deepEqual(await progress.evaluate(el=>[el.value,el.max]),[1,33]);
         await p.locator('[data-chapter="game-theory"] .pending-count').click();
         assert.equal(await p.locator('#index-results [data-elective]').count(),32);
@@ -1083,7 +1225,21 @@ async function gameEntrance(){
         const withTrees=[...fair,'games-trees'];
         const chains=gameSectionFor.get('opt.rb.chain');
         const branch=id=>sections.nth(gameSections.findIndex(s=>s.id===id));
+        const symmetry=p.locator('#index-results > details.tree-branch').filter({hasText:'对称性和群论'});
+        const symmetryOpen=()=>symmetry.locator(':scope > details > summary').evaluateAll(rows=>rows.map(el=>!el.querySelector('.branch-lock')));
         await index();
+        const symmetryClosed=symmetrySections.map(()=>false);
+        const throughUnique=['opt.symmetry.right','opt.symmetry.unit','opt.symmetry.unique'];
+        assert.deepEqual(await symmetryOpen(),symmetryClosed);
+        await blocked(symmetry.locator(':scope > summary'),q(559).id);
+        await history([559]);
+        await index();
+        assert.deepEqual(await symmetryOpen(),[true,true,false,false,false,false,false]);
+        if(!await symmetry.evaluate(el=>el.open))await symmetry.locator(':scope > summary').click({position:{x:10,y:10}});
+        await blocked(symmetry.locator(':scope > details > summary').last(),'opt.symmetry.unique');
+        await history([559],throughUnique);
+        await index();
+        assert.deepEqual(await symmetryOpen(),[true,true,true,true,true,true,true]);
         await blocked(heading,q(1083).id);
         await history([1075]);
         for(const id of fair){
@@ -1092,6 +1248,7 @@ async function gameEntrance(){
         }
         await history([1092]);
         await index(...fair);
+        assert.deepEqual(await symmetryOpen(),symmetryClosed,'an old game entrance must not open the new chapter');
         await p.locator('#library-dialog .close').click();
         await history([1075,1083]);
         await index(...fair);
@@ -1146,7 +1303,7 @@ async function gameEntrance(){
         assert.equal(await p.locator('#page h1').innerText(),chains.title);
         await p.locator('#open-save').click();
         await p.locator('#open-extras').click();
-        await p.locator('#optional-content > .tree-branch > summary .branch-title').filter({hasText:'第十章'}).click();
+        await p.locator('#optional-content > .tree-branch > summary .branch-title').filter({hasText:'第十一章'}).click();
         assert.equal(await p.locator('#library-dialog:visible,#optional-sheet:visible').count(),0);
         assert.equal(await p.locator('#page h1').innerText(),chains.title);
         await p.locator(electiveRow('opt.rb.preserve')).click();await idle(p);
@@ -1295,11 +1452,88 @@ async function notationLinks(){
         console.log('Notation: 13 built-ins, set and number rules, own Fin and provided comparison table on a clean notebook OK');
     }finally{await p.close()}
 }
+async function liveReading(){
+    const p=await guided(true);
+    try{
+        await toggleExtras(p,true);
+        const jump=async id=>{
+            await p.evaluate(id=>location.hash=id,id);
+            await p.waitForFunction(id=>document.querySelector('#guide-link').hash==='#'+id,id);
+            await idle(p);
+        };
+        await jump('q-38');
+        await p.locator('#search').fill(questionTitle(38));
+        await p.locator('[data-search=questions]').click();
+        const row=p.locator('#question-results .question-row').first();
+        assert.match(await row.innerText(),/未通过/);
+        await enter(p,'mcpt b>b');
+        await p.locator('#target .primary').click();
+        await idle(p);
+        assert.match(await row.innerText(),/已验证/);
+        await enter(p,'clear');
+        await p.locator('#target .primary').click();
+        await idle(p);
+        assert.match(await row.innerText(),/已通过（存档）/);
+        assert.match(await p.locator('#target').innerText(),/已通过（存档）/);
+        assert.match(await p.locator('#target .feedback').innerText(),/尚未找到/);
+        await enter(p,'mcpt b>b');
+        await p.locator('#target .primary').click();
+        await idle(p);
+        assert.match(await row.innerText(),/已验证/);
+        await p.locator('#search-dialog .close').click();
+        const menu=p.locator('#optional-content');
+        for(const line of [790,794,1410]){
+            await jump('q-'+line);
+            assert((await rpc(p,'status')).optional.inLab);
+            assert.equal(await p.locator('#target button').filter({hasText:'数系工具'}).count(),0);
+            await p.locator('#open-index').click();
+            await p.locator('#library-dialog button').filter({hasText:'运算律与化简'}).click();
+            assert.match(await menu.innerText(),/公理实验/);
+            assert.doesNotMatch(await menu.textContent(),/可直接使用|上面的「放入规则库」/);
+            assert.equal(await menu.locator('form,[data-offer] button').count(),0);
+            assert(await menu.locator('[data-entry]').count());
+            await p.locator('#optional-sheet .close').click();
+        }
+        await jump('q-38');
+        await p.locator('#target button').filter({hasText:'数系工具'}).click();
+        assert(await menu.locator('[data-offer=polyN] form').isVisible());
+        // Reusing an earlier theorem must select its domain, even if the
+        // most recently created theorem belongs to a different number system.
+        const input=frame(p).locator('#action-input');
+        for(const domain of ['N','Z','N']){
+            await input.fill('poly '+domain+' x+y=y+x');
+            await input.press('Enter');
+            await frame(p).waitForFunction(()=>!document.querySelector('#action-input').readOnly);
+            await menu.locator('[data-domain="'+domain+'"][aria-pressed=true]').waitFor();
+            assert.equal(await input.inputValue(),'');
+            assert.equal(await menu.locator('.extra-result strong').innerText(),'Poly'+domain);
+        }
+        await p.locator('#optional-sheet .close').click();
+        const before=(await rpc(p,'snapshot')).current.tt;
+        let count=0;
+        for(const q of electives.filter(q=>q.setup?.length)){
+            await jump(q.id);
+            const target=new Set(q.target.split(/[^\p{L}\d_]+/u));
+            for(const line of q.setup){
+                const name=line.split(' := ')[0];
+                if(!target.has(name))continue;
+                const link=p.locator('#target .notation-link').filter({hasText:new RegExp('^'+name+'$')}).first();
+                await link.click();
+                await idle(p);
+                assert.equal(await frame(p).evaluate(()=>document.activeElement.dataset.symbol),name,q.id);
+                count++;
+            }
+        }
+        assert.equal((await rpc(p,'snapshot')).current.tt,before,'links must not install definitions');
+        console.log('Search follows verified work, algebra respects isolated labs, type definitions reached from the goal:',count);
+    }finally{await p.close()}
+}
 async function definitionShelf(){
     const p=await guided(true);
     try{
         const f=frame(p),shelf=f.locator('#type-list');
-        const source=()=>shelf.locator('.type-rule-family [data-symbol]').evaluateAll(nodes=>nodes.map(n=>n.title));
+        const source=()=>shelf.locator('.type-rule-family [data-symbol]').evaluateAll(nodes=>nodes.map(n=>
+            n.parentElement.querySelector('[data-definition="'+n.dataset.symbol+'"] code')?.textContent??n.title));
         const families=()=>shelf.locator(':scope > details').evaluateAll(nodes=>nodes.map(el=>({
             name:el.querySelector('summary').textContent.split(' · ')[0],
             symbols:[...el.querySelectorAll('[data-symbol]')].map(n=>n.dataset.symbol),
@@ -1379,6 +1613,231 @@ async function definitionShelf(){
         assert.equal((await rpc(p,'snapshot')).current.tt,state.current.tt);
         console.log(lessons.length,'lessons share the type shelf. No insertion on selection, name collision or toggle.');
     }finally{await p.close()}
+}
+async function groupReferences(){
+    const p=await guided(true);
+    p.setDefaultTimeout(6500);
+    const snapshot=async()=>(await rpc(p,'snapshot')).current;
+    const shelf=async()=>JSON.parse((await snapshot()).fs);
+    const close=()=>p.locator('#search-dialog .close').click();
+    const first=logicSections.length+typeSections.length;
+    const read=i=>readFromContents(p,first+i);
+    try{
+        const unopened=await snapshot();
+        await assert.rejects(rpc(p,'claimCourseRules',{key:'mapping'}),/开启/);
+        await toggleExtras(p,true);
+        await read(0);
+        assert.equal(await p.locator('#page [data-course=mapping]').count(),1);
+        const mapping=p.locator('#page [data-course=mapping]');
+        assert.deepEqual(await mapping.locator('.unlock-item code').allTextContents(),['dvFn','dfAt']);
+        assert.match(await mapping.innerText(),/5 条推理规则/);
+        assert.equal(await p.locator('#page [data-claim-rules]').count(),0);
+        const mapped=await shelf();
+        assert(mapped[4].dvFn&&mapped[4]['m.MapClose']&&mapped[4].dvGroup);
+        const folders=frame(p).locator('#deduct-list button.folder');
+        assert.equal(await folders.count(),6);
+        const chapter=folders.filter({hasText:'#对称性和群论'});
+        assert.equal(await chapter.innerText(),'▸ #对称性和群论 ('+new Set(symmetryCards.flatMap(card=>card.names)).size+')');
+        await chapter.click();
+        const titles=(await folders.allTextContents()).slice(6).map(title=>title.replace(/ \(\d+\)$/,''));
+        assert.deepEqual(titles,symmetrySections.map(s=>'▸ #'+s.title));
+        await chapter.click();await idle(p);
+        assert.equal((await snapshot()).id,unopened.id);
+        await read(1);
+        const group=p.locator('#page [data-course=base]');
+        assert.equal(await group.count(),1);
+        assert.deepEqual(await group.locator('.unlock-item code').allTextContents(),['dvGroup']);
+        assert.match(await group.innerText(),/6 条推理规则/);
+        assert.equal(await group.locator('[data-claim-rules]').count(),0);
+        await group.locator('.pack-name').click();
+        const reference=p.locator('#tool-results [data-course=base][open]');
+        assert.match(await reference.textContent(),/dvGroup[\s\S]*Fn\(m,gXg,g\)[\s\S]*m\.GunitL[\s\S]*m\.GinvL/);
+        await close();
+        assert.equal((await snapshot()).id,unopened.id);
+        const supplied=await shelf();
+        assert(supplied[4]['m.GinvL']&&supplied[4]['m.GinvR']&&supplied[4]['m.GunitR']&&supplied[4].dfGinv);
+        await reloadSaved(p);
+        assert.deepEqual((await shelf())[5],supplied[5]);
+        const search=frame(p).locator('#rule-search');
+        await search.fill('m.');
+        await frame(p).locator('#deduct-list [data-name="m.Gassoc"]').waitFor();
+        for(const [keyword,name] of [['结合律','m.Gassoc'],['左逆存在性','m.GinvL'],['乘法封闭性','m.Gclosed'],['函数值属于陪域','m.MapClose']]){
+            await search.fill(keyword);
+            const row=frame(p).locator('#deduct-list [data-name="'+name+'"]');
+            await row.waitFor();
+            assert.equal(await row.locator('.rule-source').innerText(),'内置宏');
+            assert((await row.locator('.rule-source').getAttribute('title')).includes(keyword));
+        }
+        await search.fill('dvGroup');
+        assert.equal(await frame(p).locator('[data-name="dvGroup"] .rule-source').innerText(),'集合符号定义');
+        // Use the ordinary menu. Reclaim should appear on the affected
+        // card without reselecting the exercise or reloading the page.
+        await read(2);
+        await search.fill('m.Gproduct');
+        const product=frame(p).locator('#deduct-list [data-name="m.Gproduct"] .rule-name');
+        await product.click({button:'right'});
+        p.off('dialog',unexpectedDialog);
+        p.once('dialog',dialog=>dialog.message().includes('删除规则「m.Gproduct」')?dialog.accept():unexpectedDialog(dialog));
+        await frame(p).getByRole('button',{name:'删除规则',exact:true}).click();
+        p.on('dialog',unexpectedDialog);
+        const reclaim=p.locator('#page [data-claim-rules=reverse]');
+        await reclaim.waitFor({state:'attached'});
+        assert.equal(await p.locator('#page [data-claim-rules]').count(),1);
+        assert(!(await shelf())[4]['m.Gproduct']);
+        await reclaim.click();await idle(p);
+        assert.equal(await reclaim.count(),0);
+        await product.waitFor();
+        assert.deepEqual((await shelf())[5],supplied[5]);
+        await search.fill('');
+        for(const [i,s] of symmetrySections.entries()){
+            await read(i);
+            const grants=await p.locator('#page [data-course]').evaluateAll(nodes=>nodes.map(n=>n.dataset.course));
+            const expected=symmetryCards.filter(c=>s.questions.some(q=>q.id===c.grant.anchor.id));
+            assert.deepEqual(grants,expected.map(c=>c.grant.key));
+            await p.locator('#page .section-shortcuts button').filter({hasText:'本节构造与记号'}).click();
+            assert.equal(await p.locator('#route-chapter').inputValue(),'symmetry');
+            assert.deepEqual(await p.locator('#unlock-routes [data-course]').evaluateAll(nodes=>nodes.map(n=>n.dataset.course)),grants);
+            await close();
+        }
+        const graph='opt.symmetry.graph';
+        await p.evaluate(id=>location.hash=id,graph);await checkTarget(p,exercise(graph));
+        const terms=await p.locator('#target .notation-link').allTextContents();
+        assert(terms.includes('Fn')&&terms.includes('At'));
+        await p.locator('#target .notation-link').filter({hasText:/^At$/}).first().click();
+        assert.match(await p.locator('#tool-results [data-course=mapping][open]').innerText(),/dfAt.*At\(f,x\)/);
+        await close();
+        for(const [name,key] of [['映射与函数值','mapping'],['m.GinvL','base'],['dvGroup','base'],['群的定义','base'],
+            ['右单位律','unit'],['Ginv','inverse'],['m.HomMul','hom'],['m.KerSubset','kernelSubset'],
+            ['m.SubDef','subgroupDefinition'],['m.NormalDef','normal'],['dvNormal','normal'],
+            ['dvAction','action'],['m.ActSame','samePoint']]){
+            await p.locator('#search').fill(name);
+            const selector='[data-course="'+key+'"]';
+            assert(await p.locator('#search-overview '+selector).count(),name);
+            for(const [tab,id] of [['tools','tool-results'],['routes','unlock-routes']]){
+                await p.locator('[data-search='+tab+']').click();
+                const item=p.locator('#'+id+' '+selector);
+                assert.equal(await item.count(),1,name);
+                if(!await item.evaluate(el=>el.open))await item.locator(':scope>summary').click();
+                assert(await item.locator('.unlock-condition').isVisible(),name);
+                if(tab==='routes'&&name==='m.GinvL'){
+                    assert.equal(await item.locator('[data-claim-rules]').count(),0);
+                    assert.equal(await item.locator('pre').count(),0);
+                    await item.getByRole('button',{name:'查看用例'}).click();
+                    const example=p.locator('#tool-results '+selector+'[open]');
+                    assert.match(await example.innerText(),/m\.GinvL/);
+                    assert(await example.locator('pre').first().isVisible());
+                    assert.deepEqual((await shelf())[5],supplied[5]);
+                }
+            }
+            await close();
+        }
+        await toggleExtras(p,false);
+        await p.locator('#search').fill('m.GinvL');
+        assert.equal(await p.locator('#search-overview [data-course],#route-chapter option[value=symmetry]').count(),0);
+        assert((await shelf())[4]['m.GinvL'],'turning off the course lost a recorded proof');
+        await assert.rejects(rpc(p,'claimCourseRules',{key:'right'}),/开启/);
+        await close();
+        await p.evaluate(()=>location.hash='opt.symmetry.right');
+        await idle(p);
+        assert.notEqual((await snapshot()).id,'opt.symmetry.right');
+        await toggleExtras(p,true);
+        await idle(p);
+        assert.equal((await snapshot()).id,'opt.symmetry.right','resume a link opened with electives disabled');
+        assert.equal(await p.locator('#page h1').innerText(),symmetrySections[1].title);
+    }finally{await p.close()}
+    const s=await guided();
+    try{
+        await toggleExtras(s,true);
+        await s.locator('#search').fill('m.GunitL');
+        const card=s.locator('#search-overview [data-course=base]').first();
+        assert.match(await card.innerText(),/未解锁/);
+        assert((await card.innerText()).includes(questionTitle(559)));
+        assert.equal(await card.locator('[data-claim-rules]').count(),0);
+        await assert.rejects(rpc(s,'claimCourseRules',{key:'base'}),/前置/);
+    }finally{await s.close()}
+    console.log('Chapter 10 references: ordinary book, contents, links, search, stages, reload, disabled and locked OK');
+}
+async function groupShelf(){
+    const first=exercise('opt.symmetry.right'),later=exercise('opt.symmetry.kernel');
+    const table=async p=>JSON.parse((await rpc(p,'snapshot')).current.fs);
+    function folder(records,name){
+        const tree=new RuleTree(records),entry=tree.nodes.get(name);
+        assert(entry,'missing rule '+name);
+        return tree.path(entry).slice(1,-1).map(n=>n.title);
+    }
+    const p=await guided();
+    try{
+        await fresh(p,[559],[...first.statementTools,...answers[first.id].tools]);
+        await set(p,true);
+        await assert.rejects(rpc(p,'select',{id:later.id}),/前置/);
+        await rpc(p,'select',{id:later.id,preview:true});
+        await assert.rejects(rpc(p,'setupLesson',{id:later.id}),/前置/);
+        const {layer}=await rpc(p,'select',{id:first.id});
+        assert.equal(layer,'fs');
+        const [,,verbs,,rules,shelf]=await table(p);
+        assert.equal((await rpc(p,'setupLesson',{id:first.id})).added,0);
+        assert(verbs.includes('Group')&&verbs.includes('Fn'));
+        for(const name of ['dvGroup','m.Gassoc','m.GunitL','m.GinvL','m.Gclosed','m.MapClose']){
+            assert(rules[name],name);
+            assert.deepEqual(folder(shelf,name),[]);
+        }
+        for(const name of ['FixedGinvR','m.GinvR','m.GunitR','Glr','dfGinv','dvHom','m.HomUnit','m.Fiber',
+            'dvSubgroup','m.SubDef','dvNormal','m.NormalDef',
+            'dvAction','m.ActClosed','m.ActUnit','m.ActMul','m.ActSame'])
+            assert(!rules[name],'too early for '+name);
+        assert.equal(await rpc(p,'check',{id:first.id}),false);
+        const rows=answers[first.id].blocks.flat();
+        assert.match(rows.at(-1),/^m /);
+        await enter(p,rows.slice(0,-1).join('\n'));
+        assert.equal(await rpc(p,'check',{id:first.id}),false,'an unrecorded conclusion is not a rule');
+        await enter(p,'m MyRightInverse');
+        assert.equal(await rpc(p,'check',{id:first.id}),true,'recording the required rule under a new name');
+        const earned=(await table(p))[4];
+        assert(earned['m.GinvR']&&!earned['m.GunitR']&&!earned.dfGinv);
+        await enter(p,['hyp Group(g,m,e) $','hyp a@g $','hyp b@g $',
+            'd m.Gclosed 0 1 2','d m.Gassoc 0 1 2 1','d m.GunitL 0 1','d m.GinvL 0 1 t'].join('\n'));
+        assert.deepEqual((await table(p))[6].slice(-4).map(row=>row[0]),[
+            'At(m,(a,b))@g',
+            'At(m,(At(m,(a,b)),a))=At(m,(a,At(m,(b,a))))',
+            'At(m,(e,a))=a',
+            '(Et:((t@g)&(At(m,(t,a))=e)))'
+        ]);
+    }finally{await p.close()}
+    const c=await guided(true);
+    try{
+        await enter(c,'d a7 a');
+        const before=await table(c);
+        assert(!before[4]['m.HomMul']);
+        await toggleExtras(c,true);
+        const data=await table(c),rules=data[4];
+        assert.deepEqual(data[6],before[6],'installing prerequisites changed the proof');
+        for(const name of ['dvHom','m.HomMul','m.HomUnit','m.HomInv','m.Fiber']){
+            assert(rules[name],name);
+            assert.deepEqual(folder(data[5],name),['#对称性和群论','#同态与核']);
+        }
+        for(const name of ['dvAction','m.ActClosed','m.ActUnit','m.ActMul','m.ActSame']){
+            assert(rules[name],name);
+            assert.deepEqual(folder(data[5],name),['#对称性和群论','#群作用与稳定子']);
+        }
+        assert(rules.dvClasses&&rules['m.Ccriterion']&&rules.dvOneToOne);
+        for(const name of ['KerNormal','KernelAll'])assert(!rules[name],'not a library rule: '+name);
+        await c.evaluate(id=>location.hash=id,later.id);
+        await checkTarget(c,later);
+        assert.equal(await c.locator('#target .setup-lesson').count(),0);
+        assert.equal(await rpc(c,'check',{id:later.id}),false);
+        const search=frame(c).locator('#rule-search');
+        await search.fill('m.HomMul');
+        await frame(c).locator('#deduct-list [data-name="m.HomMul"]').waitFor();
+        await search.fill('');
+        const current=await table(c);
+        assert.equal((await rpc(c,'setupLesson',{id:later.id})).added,0);
+        assert.deepEqual(await table(c),current,'adding the same definitions twice changed the workbench');
+        await enter(c,'hyp Hom(g,m,k,n,f) $\nhyp a@g $\nhyp b@g $\nd m.HomMul 0 1 2');
+        const last=(await table(c))[6].at(-1);
+        assert.equal(last[1][0],'m.HomMul');
+        assert.equal(last[0],'At(f,At(m,(a,b)))=At(n,(At(f,a),At(f,b)))');
+        console.log('Group shelf: first exercise, gated lemmas, kernel prerequisites, search and reuse OK');
+    }finally{await c.close()}
 }
 async function course(){
     const p=await guided();
@@ -2157,11 +2616,78 @@ async function creativeReal(){
         return tree.path(tree.nodes.get(name)).slice(1,-1).map(n=>n.title);
     };
     const code0=await rpc(p,'export');
-    const nativeShelf=JSON.parse(new LegacyCodec('creative').deserializeStr(code0).split('-(=)-')[2])[5];
+    const creativeCodec=new LegacyCodec('creative');
+    const nativeShelf=JSON.parse(creativeCodec.deserializeStr(code0).split('-(=)-')[2])[5];
     assert(!nativeShelf.includes('dRising'));
+    // The original UI still creates its own grouped shelf. Start there,
+    // without any guided metadata, and retain custom edits on migration.
+    const nativeFields=creativeCodec.deserializeStr(await native(null,false,true)).split('-(=)-');
+    const original=JSON.parse(nativeFields[2]);
+    const importOrder=async order=>{
+        original[5]=order;
+        nativeFields[2]=JSON.stringify(original);
+        await rpc(p,'import',{code:creativeCodec.serializeStr(nativeFields.join('-(=)-'))});
+        return JSON.parse((await rpc(p,'snapshot')).current.fs)[5];
+    };
+    const personal=new RuleTree(original[5]);
+    personal.nodes.get('mp').parent.title='常用规则';
+    personal.nodes.get('mp').parent.state='-';
+    personal.remove(personal.nodes.get('.pierce'));
+    const order=personal.serialize(),migrated=new RuleTree(await importOrder(order));
+    for(const name of ['dQ2R','dsqrt','dQsqrt2','dCauchy','dRising','dCauchy2R']){
+        const node=migrated.nodes.get(name);
+        assert.equal(node.parent.title,'#实数');
+        migrated.remove(node);
+    }
+    assert.deepEqual(migrated.serialize(),order);
+    // Native SavesParser also accepts the older five-field system
+    // without a predicate list or metarules. Use the same personal shelf.
+    const compact=nativeFields.slice(),five=JSON.parse(compact[2]);
+    five.splice(2,2);
+    compact[2]=JSON.stringify(five);
+    const early=creativeCodec.serializeStr(compact.join('-(=)-'));
+    const readByGame=creativeCodec.deserializeStr(await native(early,false,true)).split('-(=)-');
+    assert.deepEqual(JSON.parse(readByGame[2])[5],order);
+    await rpc(p,'import',{code:early});
+    const fromFive=JSON.parse((await rpc(p,'snapshot')).current.fs)[5];
+    assert.deepEqual(fromFive,await importOrder(order));
+    // Both titles can be edited. Keep their IDs, the player's deletions,
+    // and the same relative order of all surviving rules.
+    personal.nodes.get('dR').parent.title='我的实数';
+    personal.nodes.get('dR').parent.parent.title='我的数系';
+    const renamed=new RuleTree(await importOrder(personal.serialize()));
+    for(const rule of ['dQ2R','dsqrt','dQsqrt2','dCauchy','dRising','dCauchy2R']){
+        assert.equal(renamed.nodes.get(rule).parent,renamed.nodes.get('dR').parent);
+        renamed.remove(renamed.nodes.get(rule));
+    }
+    assert.deepEqual(renamed.serialize(),personal.serialize());
+    // December 1.0 has Q2R, Cauchy and friends, but no Rising. A deleted
+    // entry from that version must not be treated as missing upstream.
+    const recent=await native(null,false,true,'deductrium-20261212/deductrium-main');
+    const parts=creativeCodec.deserializeStr(recent).split('-(=)-'),system=JSON.parse(parts[2]);
+    const recentTree=new RuleTree(system[5]);
+    assert(recentTree.nodes.has('dQ2R')&&!recentTree.nodes.has('dRising'));
+    recentTree.remove(recentTree.nodes.get('dsqrt'));
+    recentTree.nodes.get('dR').parent.title='实数定义';
+    system[5]=recentTree.serialize();
+    parts[2]=JSON.stringify(system);
+    await rpc(p,'import',{code:creativeCodec.serializeStr(parts.join('-(=)-'))});
+    const upgraded=new RuleTree(JSON.parse((await rpc(p,'snapshot')).current.fs)[5]);
+    const rising=upgraded.nodes.get('dRising');
+    assert.equal(rising.parent.title,'实数定义');
+    assert.equal(rising.parent.children[rising.parent.children.indexOf(rising)+1].key,'dCauchy2R');
+    upgraded.remove(rising);
+    assert.deepEqual(upgraded.serialize(),system[5]);
+    for(const sparse of [[],['< f >留空::0::abc123::+'],['a2','mp','a1']]){
+        assert.deepEqual(await importOrder(sparse),sparse);
+        const state=await rpc(p,'snapshot');
+        await rpc(p,'restore',{state});
+        assert.deepEqual(JSON.parse((await rpc(p,'snapshot')).current.fs)[5],sparse);
+    }
     const empty=await native(code0,false,true);
     await rpc(p,'import',{code:empty});
-    assert.deepEqual(folderOf(JSON.parse((await rpc(p,'snapshot')).current.fs)[5],'dRising'),['#数系','#实数']);
+    const grouped=JSON.parse((await rpc(p,'snapshot')).current.fs)[5];
+    assert.deepEqual(folderOf(grouped,'dRising'),['#数系','#实数']);
     await set(p,true);
     await buy(p,'kitR');
     const held=kitRules('R').filter(rule=>!rule.portable).map(rule=>rule.name);
@@ -2229,7 +2755,7 @@ async function command(){
     assert.equal((await rows()).length,1);
     assert.equal(await input.inputValue(),'poly N a+b=a*b');
     await input.press('Escape');
-    for(const command of ['entr PolyN','entr p0','inln p0','entr vPolyN','entr .+s']){
+    for(const command of ['entr PolyN','entr p0','inln p0','entr vPolyN','entr kNDouble']){
         await submit(command);
         assert.match(await f.locator('#hint').textContent(),/数系工具/,command);
         await input.press('Escape');
@@ -2244,6 +2770,19 @@ async function command(){
     await input.press('Escape');
     await enter(p,'d PolyN');
     assert.equal((await rows()).length,2);
+    // The native kit remains inspectable even after poly has used it.
+    await submit('entr .+s');
+    assert.match(await f.locator('#hint').textContent(),/目前位于.*\.\+s/);
+    await input.press('Escape'); // return to the parent table
+    await input.press('Escape'); // leave the entr prompt
+    await submit('d .+s a b');
+    const before=await rows();
+    assert.equal(before.at(-1)[1][0],'.+s');
+    await submit('inln 2');
+    const after=await rows();
+    assert.equal(after.length,2+21);
+    assert.equal(after.at(-1)[0],before.at(-1)[0]);
+    assert.deepEqual(after.slice(0,2),before.slice(0,2));
     await p.close();
     console.log('poly command, invalid equation, proof inspection and inline protection OK');
 }
@@ -2350,6 +2889,6 @@ async function mixed(){
     console.log('Z, Q qualification proofs + downstream ZQR macro across real native UI OK');
 }
 try{
-    for(const test of [startup,ui,teachingExamples,mobile,readerNavigation,integratedRows,offerCards,lessonInteractions,gameChapter,gameEntrance,shortRoutes,notationLinks,definitionShelf,course,alternatingHints,stairs,splitComparisons,redBlue,gameVariants,cancelSearch,games,gameRender,constructive,prepaidNatural,algebra,creativeReal,realDefinitions,command,mixed,pell,speed])if(!process.argv[2]||process.argv.includes(test.name))await test();
+    for(const test of [startup,ui,teachingExamples,mobile,readerNavigation,visibleChapters,liveReading,integratedRows,offerCards,lessonInteractions,symmetryChapter,gameChapter,gameEntrance,shortRoutes,notationLinks,definitionShelf,groupShelf,groupReferences,course,alternatingHints,stairs,splitComparisons,redBlue,gameVariants,cancelSearch,games,gameRender,constructive,prepaidNatural,algebra,creativeReal,realDefinitions,command,mixed,pell,speed])if(!process.argv[2]||process.argv.includes(test.name))await test();
     assert.deepEqual(errors,[]);
 }finally{await browser.close()}

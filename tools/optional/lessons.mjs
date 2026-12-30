@@ -3,17 +3,24 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
-import {lessons} from '../../guided/optional/lessons.mjs';
+import {lessons,closedGoal} from '../../guided/optional/lessons.mjs';
+import {electiveById} from '../../guided/optional/model.mjs';
+import {readingOrder} from '../../guided/optional/reading-order.mjs';
 import {notation} from '../../guided/optional/notation.mjs';
 import {answers,borrowedNotes} from '../../guided/optional/answers.mjs';
 import {typeDependencies} from '../../guided/solutions/continuous-type.mjs';
 import {ASTParser} from '../../guided/engine/tt/astparser.js';
+import {supportRules} from '../fixtures/proof-fixture-tools.mjs';
 
 const {chromium} = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PACKAGE || 'playwright');
 const root = new URL('../../', import.meta.url);
 const selected = process.argv.filter(a => a.startsWith('opt.'));
 const continuous = process.argv.includes('--continuous');
 const byId = new Map(lessons.map(lesson => [lesson.id, lesson]));
+// A shared notebook must meet the chapters in the order the student sees.
+// The two kit qualifications have separate proof fixtures.
+const sequence=continuous?readingOrder.filter(q=>byId.has(q.id)):lessons;
+assert.equal(sequence.length,byId.size);
 // Keep the historical stair proof independent of the current guide. Both
 // old notebook layouts below predate the assistant-generated final line.
 const historicalStairs = [
@@ -39,9 +46,9 @@ const historicalStairs = [
     ],
 ];
 const definitions = new Map();
-assert.equal(byId.size, 41);
+assert.equal(byId.size, 67);
 assert.equal(new Set(lessons.map(q => q.sourceLine)).size, lessons.length);
-assert.equal(lessons.reduce((sum,q) => sum + q.reward, 0), 78200);
+assert.equal(lessons.reduce((sum,q) => sum + q.reward, 0), 90900);
 assert.deepEqual([...byId.keys()].sort(), Object.keys(answers).sort());
 for (const id of selected) assert(byId.has(id), id);
 
@@ -51,7 +58,7 @@ for (const q of lessons) {
     const a = answers[q.id];
     assert(a.text && a.steps.length === a.blocks.length && a.steps.every(([title, why]) => title && why), q.id);
     for (const id of q.requires) if (typeof id === 'string') assert(byId.has(id));
-    if (q.kind === 'p') continue;
+    if (q.kind !== 't') continue;
     for (const row of [...q.setup, ...answers[q.id].blocks.flat()]) {
         const name = row.split(' := ')[0];
         assert(!definitions.has(name) || definitions.get(name) === row, name);
@@ -89,7 +96,9 @@ for (const q of lessons.filter(q => q.kind === 't')) {
     }
     const expected=expand(parser.parse(q.target));
     scope.clear();
-    assert.deepEqual(expand(parser.parse(q.checkTarget)),expected,q.id);
+    const full=closedGoal(q.target,q.setup);
+    assert.deepEqual(expand(parser.parse(full)),expected,q.id);
+    assert.equal(q.checkTarget,full);
 }
 // The induction exercises take just the matching one-way rule. The
 // opposite proof must neither be given nor be required in the notebook.
@@ -108,18 +117,19 @@ for(const q of lessons){
     assert.doesNotMatch(reading,/\b(?:iffR|cellRule|sameBase|stopRule|readCell|playCell|sameGame|pairWin|pairLose|polyAll|oweK|translating|transOrder)\b/,q.id);
 }
 const unlocks = await readFile(new URL('guided/engine/unlocks.js', root), 'utf8');
+const names = ids => ids.flatMap(id => {
+    const body = unlocks.split('case "'+id+'":')[1]?.split('case "')[0] || '';
+    return [...body.matchAll(/ttGui\.unlock\("([^"]+)"/g)].map(m => m[1]);
+});
 function stage(q) {
     const {tools,prior,blocks,demo} = answers[q.id];
-    const names = ids => ids.flatMap(id => {
-        const body = unlocks.split('case "'+id+'":')[1]?.split('case "')[0] || '';
-        return [...body.matchAll(/ttGui\.unlock\("([^"]+)"/g)].map(m => m[1]);
-    });
     const prefix = prior.flatMap(p => p.blocks);
     if (q.kind === 't') {
         prefix.push(q.setup);
         for (const {rows} of borrowedNotes(answers[q.id])) prefix.push(rows);
     }
-    return {...q, tools, originalNames:names(tools), prefix, blocks,
+    const full=q.kind==='t'?closedGoal(q.target,q.setup):q.target;
+    return {...q, full,tools, support:supportRules(q), originalNames:names(tools), prefix, blocks,
         demo:demo && {...demo,originalNames:names(demo.tools)}};
 }
 
@@ -134,7 +144,7 @@ async function pageFor(browser, guided, classic = false) {
         if (!/^[\w./-]+\.m?js$/.test(path)) return route.abort();
         // Replay the same command tables in the classic editor against both
         // the original proof kernel and the kernel shipped with the editor.
-        const file = !guided && classic && /^engine\/fs\/(formalsystem|astmgr|assertion)\.js$/.test(path)
+        const file = !guided && classic && /^engine\/fs\/(formalsystem|astmgr|assertion|savesparser)\.js$/.test(path)
             ? 'original/deductrium-main/js/' + path.slice(7)
             : base + path;
         return route.fulfill({path:fileURLToPath(new URL(file,root)),contentType:'text/javascript;charset=utf-8'});
@@ -154,6 +164,9 @@ async function checkClassic(s) {
         gate.rewards.push(id);
         gate.grant(id);
     }
+    // The workbench restores this rule from the Cartesian product and
+    // projection exercises, independently of the textbook definitions.
+    for(const name of s.support)gate.addRule(name);
     const insert = block => {
         const start = performance.now();
         sheets.add();
@@ -163,8 +176,24 @@ async function checkClassic(s) {
             throw Error(block.at(-1)+' '+gui.hintText.textContent.slice(0,200));
         return performance.now() - start;
     };
+    let check=q=>sheets.check(q);
+    if(s.fsSetup){
+        const {addCourseRules,checkCourseProof,lessonRecords}=await import('/engine/course-rules.js');
+        if(s.original){
+            // The original has no textbook button. Read the same native
+            // declarations and recordings that a guided save carries over.
+            const {SavesParser}=await import('/engine/fs/savesparser.js');
+            const codec=new SavesParser(false),fs=gui.formalSystem;
+            for(const [name,record] of lessonRecords(s)){
+                if(!record[2])(name.startsWith('df')?fs.fns:fs.verbs).add(name.slice(2));
+                codec.deserializeDeduction(name,fs,record);
+                gui.addToDeductions(name);
+            }
+        }else addCourseRules(s,gui);
+        check=q=>checkCourseProof(q,sheets);
+    }
     s.prefix.forEach(insert);
-    if (sheets.check(s)) throw Error('already solved');
+    if (check(s)) throw Error('already solved');
     if (s.alternative) {
         const {provePolynomial} = await import('/engine/algebra/poly.js');
         const {equation, replace:[first,last], block} = s.alternative;
@@ -174,16 +203,20 @@ async function checkClassic(s) {
     }
     const times = s.blocks.map(insert);
     const start = performance.now();
-    if (!sheets.check(s)) throw Error('valid proof not found');
+    if (!check(s)) throw Error('valid proof not found');
     const ms = performance.now()-start;
-    const wrong = s.id === 'opt.gap' ? s.target.replace('~Prime','Prime') : s.target.replaceAll('S(x)','S(S(x))');
-    if (sheets.check({...s,id:s.id+'.wrong',target:wrong,checkTarget:wrong})) throw Error('wrong target accepted');
+    // Deleting the first structural hypothesis makes the statement stronger. A proof
+    // with that premise must never pass for the unconditional variant.
+    const wrong = s.fsSetup ? s.target.replace(/^(?:group\(g,m,e\)|map\(f,d,r\)),/,'') : s.id === 'opt.gap' ? s.target.replace('~Prime','Prime') : s.target.replaceAll('S(x)','S(S(x))');
+    if(wrong===s.target)throw Error('missing negative case for '+s.id);
+    if (check({...s,id:s.id+'.wrong',target:wrong,checkTarget:wrong})) throw Error('wrong target accepted');
     return [s.blocks.flat().length, Math.round(Math.max(...times)), Math.round(ms)];
 }
 
 async function initType(guided) {
     document.body.style.display = 'none';
     const {TTGui} = await import(guided ? '/engine/tt/gui.js' : '/js/tt/gui.js');
+    const {ASTParser}=await import(guided?'/engine/tt/astparser.js':'/js/tt/astparser.js');
     const gui = new TTGui(false,true);
     const gate = guided ? Object.assign(new (await import('/engine/unlocks.js')).Unlocks(), {ttGui:gui,rewards:[]}) : null;
     const granted = new Set(), entered = new Map();
@@ -220,11 +253,29 @@ async function initType(guided) {
         entered.set(name,row);
         return performance.now()-start;
     }
+    function reject(row,reason){
+        const parsed=new ASTParser().parse(row);
+        if(!parsed)throw Error('bad syntax: '+row);
+        let error;
+        try { insert(row) } catch(e) { error=e }
+        if(!error||!reason.test(String(error)))
+            throw Error('bad rejection '+row+' '+error);
+        const last=gui.getInhabitatArray().at(-1);
+        last.value='';
+        last.onblur({});
+    }
     window.checkGoal = ({s,profile,compare}) => {
         grant(s);
         for (const row of s.prefix.flat()) insert(row);
         // Neither the lesson order nor the student's definitions select a goal.
         const goal = s.checkTarget;
+        if(s.full!==goal){
+            // Both kernels must check the closed elaboration against the
+            // literal, unreduced expansion, independent of the solution.
+            const parser=new ASTParser();
+            const same={type:'===',name:'',nodes:[parser.parse(s.full),parser.parse(goal)]};
+            if(!gui.core.checkType(same,[],false))throw Error('abbreviation changed the goal');
+        }
         const stats={attempts:0,targetChecks:0,targetMs:0};
         const core=gui.core,check=core.check,checkType=core.checkType;
         if(profile&&guided){
@@ -301,6 +352,27 @@ async function initType(guided) {
         const bad=gui.typeQuery(wrong,{preferLast:true,constructive:false,recheck:true});
         if(bad.matches(bad.rows[0])) throw Error('wrong application accepted '+name);
         insert(name+' : '+goal);
+    };
+    window.checkGameRoot = s => {
+        // A fresh notebook with only the exercise's own notation. The W
+        // eliminator cannot expose a reply function until it sees the root.
+        grant(s);
+        for(const row of s.setup)insert(row);
+        const opaque=/非函数尝试作用|non-function attempted to be applied/i;
+        if(s.id==='opt.game.limit'){
+            const assume='Lr:Px:Board,not (firstB x)->lastB x.';
+            reject('noRoot := '+assume+'Lx:Board.Lh:not (firstB x).Li:True.r x h i',opaque);
+            insert('reply := ('+assume+'La:U.Lf:a->Board.Lh:not (firstB (treeB a f)).Li:a.r (treeB a f) h i) : '+
+                '(Pr:(Px:Board,not (firstB x)->lastB x),Pa:U,Pf:a->Board,Ph:not (firstB (treeB a f)),Pi:a,firstB (f i))');
+            return;
+        }
+        // The door of Z is known, but the two outer sums still need X and Y.
+        reject('noRoot := Lx:Board.Ly:Board.La:U.Lf:a->Board.'+
+            'Lh:lastB (sumB (sumB x (treeB a f)) (sumB y (treeB a f))).Li:a.h (inl (inr i))',opaque);
+        const start='Lx:GameD.Ly:GameD.Lz:GameD.'+
+            'Lh:lastB (sumB (sumB (asD x) (asD z)) (sumB (asD y) (asD z))).Li:szD z.';
+        insert('leftCopy := '+start+'h (inl (inr i))');
+        insert('rightCopy := '+start+'h (inr (inr i))');
     };
     window.checkOtherWitness = s => {
         grant(s);
@@ -400,7 +472,7 @@ try {
         console.log(guided ? 'guided' : 'original','| rows | max row/table (ms) | submit (ms) | absent (ms)');
         let notebook;
         const applications=process.argv.includes('--applications');
-        for (const q of lessons) {
+        for (const q of sequence) {
             if (selected.length && !selected.includes(q.id)) continue;
             if (applications) {
                 const example=answers[q.id].application;
@@ -413,14 +485,14 @@ try {
                 } finally {await page.close()}
                 continue;
             }
-            const classic = q.kind === 'p';
+            const classic = q.kind !== 't';
             const page = !classic && notebook || await pageFor(browser, guided, classic);
             try {
                 if (!classic && !notebook) {
                     await page.evaluate(initType,guided);
                     if (continuous) notebook = page;
                 }
-                const stats = classic ? await page.evaluate(checkClassic,stage(q)) :
+                const stats = classic ? await page.evaluate(checkClassic,{...stage(q),original:!guided}) :
                     await page.evaluate(args => window.checkGoal(args),{s:stage(q),profile:process.argv.includes('--profile'),compare:process.argv.includes('--compare')});
                 console.log(q.id, stats.join(' '));
             } catch (e) {
@@ -443,12 +515,14 @@ try {
         await notebook?.close();
         if(applications)continue;
         for (const [id,method] of [['opt.game.clash','checkShadow'],['opt.game.book','checkOtherWitness'],['opt.poly.give','checkLEM'],
+            ['opt.game.limit','checkGameRoot'],['opt.game.cancel','checkGameRoot'],
             ['opt.stairs','checkStairVariant'],['opt.stairs','checkStairShadow'],['opt.stairs','checkStairLegacy'],['opt.stairs','checkStairExpanded']]) {
             if (selected.length && !selected.includes(id)) continue;
             const page = await pageFor(browser, guided);
             try {
                 await page.evaluate(initType,guided);
-                const s=stage(byId.get(id));
+                const {setup,statementTools:tools}=electiveById.get(id);
+                const s=method==='checkGameRoot'?{id,setup,tools,originalNames:names(tools)}:stage(byId.get(id));
                 if(method==="checkStairLegacy"||method==="checkStairExpanded")s.blocks=historicalStairs;
                 await page.evaluate(({s,method}) => window[method](s),{s,method});
             } finally {

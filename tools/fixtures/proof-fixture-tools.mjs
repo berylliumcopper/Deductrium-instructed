@@ -119,6 +119,8 @@ export const rewardsAfter=q=>earned.get(q.sourceLine)||[];
 // At the integer construction the previously taught product laws become reusable
 // named lemmas. All three are original proved macros with native proof bodies.
 export function supportRules(q){
+    // Product and both projection exercises are explicit prerequisites here.
+    if(q.id==='opt.symmetry.ext')return ['.X'];
     return (q.sourceLine>=572 && q.sourceLine<=598 || q.sourceLine===763)
         ? ['.X','.Xi','.Pr1','.Pr2'] : [];
 }

@@ -37,6 +37,8 @@ const trials=[
 // only by a particular solution belong in the walkthrough, not in this list.
 function statementTools(q){
     const tools=new Set(requiredProofTools(q));
+    if(q.fsSetup)for(const id of ['dX','d<','dE!','d()','andor','iff','1st'])tools.add(id);
+    if(q.id==='opt.symmetry.ext')tools.add('d()pr');
     if(q.kind==='t'){
         for(const row of q.setup){
             const target=row.split(' := ')[1];
@@ -47,6 +49,8 @@ function statementTools(q){
         if(tools.has('ttsimplEq'))tools.add('ttEq');
         if(text.includes('ind_True'))tools.add('ttindTrue');
         if(text.includes('ind_False'))tools.add('ttindFalse');
+        if(/\bind_eq\b/.test(text))tools.add('ttindeq');
+        if(/\bind_Prod\b/.test(text))tools.add('ttindProd');
         if(tools.has('ttrecS1')){
             tools.add('ttap2');
             tools.add('ttransC');
@@ -57,10 +61,24 @@ function statementTools(q){
 export const electives=[...lessons.map(q=>({...q,option:'courses',statementTools:statementTools(q)})),
     ...trials.map(q=>({...q,option:'algebra',kind:'p',reward:0,hints:[]}))];
 export const electiveById=new Map(electives.map(q=>[q.id,q]));
+// Only the two follow-up verifications have a paid alternative. The
+// purchase has the very same prerequisites as doing that exercise.
+export const lessonShortcuts=[
+    ['opt.symmetry.unit','右单位律',500],['opt.symmetry.existence','左逆的唯一存在性',500]
+].map(([lesson,title,price])=>{
+    const {requires,statementTools}=electiveById.get(lesson);
+    return {id:'shortcut.'+lesson,lesson,title,price,requires,statementTools};
+});
+// Access to a lemma is separate from proving it. Use this only when
+// checking prerequisites, never for progress, verification or rewards.
+export function hasLessonAccess(id,state){
+    return !!state.creative||state.passed.includes(id)||
+        !!(state.shortcuts?.includes(id)&&lessonShortcuts.some(o=>o.lesson===id));
+}
 export function missing(item,state){
     if(state.creative||item.id==='kitN'&&state.naturalClaim)return [];
     const has=id=>typeof id==='number'?state.lines.includes(id):
-        state.passed.includes(id)||state.owned.includes(id);
+        hasLessonAccess(id,state)||state.owned.includes(id);
     const mandatory=item.requires.filter(id=>!has(id));
     for(const id of item.statementTools||[]){
         if(!hasProofTool(id,t=>state.tools.includes(t)))mandatory.push(id);

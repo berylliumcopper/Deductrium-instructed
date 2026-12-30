@@ -1,7 +1,8 @@
 import {stairLesson,stairNotes} from './stair-counting.mjs';
 import {symbolReadings} from './symbol-readings.mjs';
 import {electiveById} from './model.mjs';
-import {gameChapter,gameSections,sectionLabel} from './game-chapter.mjs';
+import {gameChapter,gameSections,gameGroupFor,gamePurposes,sectionLabel} from './game-chapter.mjs';
+import {symmetryChapter,symmetrySections,symmetryGroupFor,symmetryPurposes} from './symmetry-chapter.mjs';
 
 // The anchor on an exercise is its source in the original course. A reading
 // group, in contrast, follows a complete unit, identified by its final line.
@@ -28,7 +29,7 @@ const detectorBlocks=[
         text:'把灯列写成从 nat 到 Bool 的函数。quietD 表示灯全灭，pulseD j 表示只亮 j 号灯。给定一棵对话树 t，沿着灯列 s 给出的读数走到叶子，所得结果写作 runD t s。用刚才先问 2 号灯的探测器试一试。',
         example:'runD t quietD = 0b\nrunD t (pulseD 5) = 1b\nrunD t (pulseD 9) = 0b'}
 ];
-export const purposes=new Map();
+export const purposes=new Map([...symmetryPurposes,...gamePurposes]);
 export const additions=[
     unit('arith-order',733,'佩尔方程的解能有多大',
         '7² 是 49，2·5² 是 50。换一对数，41² 是 1681，2·29² 是 1682，又只差 1。把这种关系写成 u² + 1 = 2y²，就得到一道负佩尔方程（negative Pell equation）。如果要求两个数都大于 10，第二对就够了。无论把门槛提到多高，都能做到吗？',[
@@ -68,10 +69,17 @@ export const additions=[
         ])
 ];
 
-// Shared by the quick index and the solutions page.
+// A full chapter goes in the same place in the reader, the quick index
+// and the solutions page. The order here does not imply a prerequisite.
+const chapters=[[symmetryChapter,symmetrySections],[gameChapter,gameSections]];
+export const extraChapters=chapters.map(([chapter])=>chapter);
+export const extraSections=chapters.flatMap(([,sections])=>sections);
+export const chapterGroupFor=new Map([...symmetryGroupFor,...gameGroupFor]);
 export const readingGroups=[
     ...additions,
-    ...gameSections.map(s=>({section:s.id,title:gameChapter.label+' '+gameChapter.title+' · '+sectionLabel(s),questions:s.questions,game:s}))
+    ...chapters.flatMap(([chapter,sections])=>sections.map(s=>({
+        section:s.id,title:chapter.label+' '+chapter.title+' · '+sectionLabel(s),questions:s.questions
+    })))
 ];
 export const readingOrder=readingGroups.flatMap(g=>g.questions);
 export const unitFor=new Map(readingGroups.flatMap(g=>g.questions.map(q=>[q.id,g])));

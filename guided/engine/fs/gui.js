@@ -54,10 +54,11 @@ export class FSGui {
         this.deductions = arrD;
         this.sysfns = iniSysFnList();
         cmdBtns.forEach(btn => {
+            if (btn.dataset?.command) btn.title = btn.getAttribute("aria-label");
             btn.addEventListener("click", () => {
                 if (this.cmd.cmdBuffer.length)
                     return;
-                this.cmd.cmdBuffer.push(btn.innerText.replace(/.+\((.+)\)/g, "$1"));
+                this.cmd.cmdBuffer.push(btn.dataset?.command || btn.innerText.replace(/.+\((.+)\)/g, "$1"));
                 this.cmd.execCmdBuffer();
             });
         });
@@ -564,6 +565,12 @@ export class FSGui {
     displayProps() {
         return this.cmd.views.at(-1)?.rows ?? this.getProps();
     }
+    updateProofName(i,name) {
+        // Keep the current scroll position when naming an earlier row.
+        if(this.skipRendering)return;
+        this.proofInspector.close(false);
+        this.proofInspector.setName(i,name);
+    }
     updateSysFnList() {
         if (this.skipRendering)
             return;
@@ -604,6 +611,7 @@ export class FSGui {
         const retained = refresh ? 0 : this.propositionList.children.length / proofColumns;
         this.updateGuiList("p", this.displayProps(), this.propositionList, (p) => true, (p, itInfo, it, pname) => {
             itInfo[0].addEventListener("click", () => {
+                if(this.optionalEnabled&&this.cmd.cmdBuffer[0]==="name"&&this.cmd.cmdBuffer.length===1)return this.cmd.submit(pname);
                 if (this.cmd.cmdBuffer.length === 0) {
                     this.cmd.clearCmdBuffer();
                     this.hintText.innerText = TR("命令：");

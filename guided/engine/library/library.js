@@ -3,6 +3,8 @@ import {previewSystem, saveOrigins} from '../fs/proof-scope.js';
 import {ROOT, RuleTree, isFolder} from './rule-tree.mjs';
 import {RuleViewport} from './rule-viewport.js';
 import {RuleParser} from '../fs/metarule.js';
+import {draftRules,scopeSerial} from '../assist-source.js';
+import {symmetryRuleMeanings} from '../../optional/symmetry-reference.mjs';
 import {bindTouchDrag} from './library-touch.js';
 import {createContextMenu, editAnnotation, openContextMenu} from './annotations.js';
 
@@ -136,7 +138,11 @@ export class Library {
         // Union and Equiv are named constants in the native tokenizer.
         const display = formula.split(/(Union|Equiv|\/\|)/).map(part =>
             part==='Union'||part==='Equiv' ? part : part==='/|' ? '∣' : this.gui.prettyPrint(part)).join('');
-        return {formula, source, macro, display, keywords:(source+' '+formula+' '+display+(macro?' 宏':'')).toLowerCase()};
+        const meaning=symmetryRuleMeanings.get(formula)??'';
+        // The native save needs the star to retain a course macro.
+        const label=source==='课程引理*'&&macro?'内置宏':
+            source==='元规则生成*'&&!macro&&meaning?'集合符号定义':source;
+        return {formula, source:label, macro, display, meaning, keywords:[source,label,formula,display,meaning,macro?'宏':''].join(' ').toLowerCase()};
     }
     lookup(name) {
         const rule = this.gui.formalSystem.deductions[name];
@@ -300,8 +306,8 @@ export class Library {
                 const metadata = element('span','rule-metadata');
                 if (record.macro) metadata.append(element('span','rule-macro','[宏]'));
                 if (!this.editing && record.source) {
-                    const source = element('span','rule-source',record.source);
-                    source.title = record.source;
+                    const source = element('span','rule-source', record.source);
+                    source.title = record.meaning||record.source;
                     metadata.append(source);
                 }
                 identity.append(metadata);
@@ -309,7 +315,7 @@ export class Library {
             const formula = element('span', 'rule-formula', record?.display || node.title);
             if (!this.editing) {
                 label.title = (record?.source || '动态推理规则')+' · 使用这条规则';
-                if (record?.source === '录制*') label.title += '，右键可重命名';
+                if (record?.source === '录制*' || scopeSerial(record?.source)) label.title += '，右键可重命名';
                 label.onclick = formula.onclick = () => this.gui.cmd.onClickSubAst(node.key,record?.formula||node.title);
                 const interactive = () => {
                     let ast = this.gui.formalSystem.deductions[node.key]?.value;
@@ -398,6 +404,7 @@ export class Library {
         const cmd = this.gui.cmd;
         for (const owner of [cmd, ...sheets]) {
             const tokens = owner === cmd ? cmd.cmdBuffer : owner.pending;
+            yield* draftRules(this.gui,owner===cmd?undefined:owner);
             for (const slot of cmd.promptRuleSlots(tokens)) {
                 if (typeof tokens[slot] === 'string' && tokens[slot] !== '.')
                     yield [tokens, slot, owner.name];
@@ -503,6 +510,8 @@ export class Library {
                 shelfChanges.push([item,key]);
             }
             const refs=Array.from(this.storedRuleRefs(), ([owner,slot]) => [owner,slot,renamed(owner[slot])]);
+            if(refs.some(([owner,,key])=>owner.canRename&&!owner.canRename(key)))
+                throw Error('新名称会改变草稿中命令的分隔位置。请先提交或取消这段输入，或换一个不含分号和空白的名称。');
             const updatePrefix=this.gui.preparePrefixRename?.(renamed);
             const last=renamed(this.gui.cmd.lastDeduction);
             const views=this.gui.cmd?.views??[];
@@ -512,6 +521,7 @@ export class Library {
             fs.renameDeduction(old,title);
             updatePrefix?.();
             for (const [owner,slot,key] of refs) owner[slot]=key;
+            this.gui.refreshForwardInput?.();
             this.gui.cmd.lastDeduction=last;
             for (const [step,key] of inspected) step.deductionIdx=key;
             for (const [i,view] of views.entries()) view.item=viewNames[i];

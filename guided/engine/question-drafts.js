@@ -16,7 +16,7 @@ export function hasQuestionWork(draft,kind){
 }
 
 export function sameProof(a,b){
-    const data=s=>[s.rows,s.input||'',s.pending??[],s.inline??[],!!s.batchRetry];
+    const data=s=>[s.rows,s.rowNames??[],s.input||'',s.pending??[],s.inline??[],!!s.batchRetry,!!s.localInput,!!s.optionalDraft];
     return JSON.stringify(data(a))===JSON.stringify(data(b));
 }
 

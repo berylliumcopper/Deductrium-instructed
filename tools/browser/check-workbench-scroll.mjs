@@ -48,8 +48,18 @@ try{
     async function measure(label,selector,entries){
       const scroller=frame.locator(selector);
       await scroller.evaluate(async el=>{
-        el.scrollTop=el.scrollHeight;
+        // Resizing the reference pane also reflows type-check feedback.
+        // Finish the resize before navigating to the end of the list.
         await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+        const height=el.scrollHeight;
+        el.scrollTop=height;
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+        // Offscreen type rows use content-visibility:auto. On first reveal
+        // their measured height can replace the initial estimate.
+        if(el.id==='type-notes-scroll'&&el.scrollHeight!==height){
+          el.scrollTop=el.scrollHeight;
+          await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+        }
       });
       const row=scroller.locator(entries).last();
       await row.waitFor();
@@ -95,6 +105,47 @@ try{
     await measureRules('FS rules','#deduct-list .rule-row');
     if(height===650){
       const input=frame.locator('#action-input');
+      const lane=frame.locator('#panel-1 .lane-divider'), command=frame.locator('#panel-1 .input-divider');
+      const proof=frame.locator('#panel-1 .proof-lane');
+      const toggle=frame.locator('#panel-1 .toggle-layout');
+      const side=await proof.boundingBox();
+      assert.equal(await lane.getAttribute('aria-orientation'),'vertical');
+      assert(side.width>width*.60&&side.width<width*.70&&side.height>height*.72);
+      assert((await frame.locator(ruleScroller).boundingBox()).height>height*.5);
+      await toggle.click();
+      const before=await proof.boundingBox();
+      assert(before.width>width*.97 && before.height>height*.50);
+      assert.equal(await lane.getAttribute('aria-orientation'),'horizontal');
+      await lane.press('ArrowDown');
+      assert.equal(Math.round((await proof.boundingBox()).height),Math.round(before.height)-12);
+      await lane.press('Home');
+      await toggle.click();
+      assert.equal(await lane.getAttribute('aria-orientation'),'vertical');
+      assert.deepEqual(await proof.boundingBox(),side);
+      assert(side.width<before.width*.8&&side.height>before.height);
+      const drag=await lane.boundingBox();
+      await page.mouse.move(drag.x+4,drag.y+50);
+      await page.mouse.down();
+      await page.mouse.move(drag.x+54,drag.y+50,{steps:4});
+      await page.mouse.up();
+      assert.equal(Math.round((await proof.boundingBox()).width),Math.round(side.width)-50);
+      await toggle.click();
+      await frame.locator('#panel-1 .toggle-reference').click();
+      assert.equal((await proof.boundingBox()).height,side.height);
+      await frame.locator('#panel-1 .toggle-reference').click();
+      const oldInput=await input.boundingBox();
+      await command.press('ArrowUp');
+      assert.equal(Math.round((await input.boundingBox()).height),Math.round(oldInput.height)+12);
+      await command.press('Home');
+      assert(await frame.locator('#classic-tools').isVisible());
+      const restored=await proof.boundingBox();
+      assert.equal(restored.y+restored.height,before.y+before.height);
+      assert((await frame.locator('#classic-tools').boundingBox()).y>=restored.y+restored.height);
+      await input.fill('a');
+      const suggestions=await frame.locator('#autocomplete-list').boundingBox();
+      const shrunk=await proof.boundingBox();
+      assert(suggestions&&suggestions.y>=shrunk.y+shrunk.height);
+      await input.press('Escape');
       await input.fill(Array(160).fill('d a1 a b').join('\n'));
       await input.press('Enter');
       await frame.locator('#prop-list[total="160"]').waitFor();

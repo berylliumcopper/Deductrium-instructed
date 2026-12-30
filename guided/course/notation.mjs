@@ -3,6 +3,7 @@ import {extraReference} from '../content/reference/reference-extra.mjs';
 import {typeAbbreviations as types} from '../engine/tt/abbreviations.js';
 import {questionStatement} from '../content/statements/statements.mjs';
 import {notation,readings} from '../optional/notation.mjs';
+import {symmetrySymbols} from '../optional/symmetry-reference.mjs';
 
 // A printed abbreviation belongs to the paragraph that introduces it. Only
 // actual names in the statement link to a rule, a notebook or a definition task.
@@ -46,7 +47,10 @@ export function statementSymbols(q,library){
         const name=parts[i];
         if(result.has(name))continue;
         if(!tt){
-            if(Object.hasOwn(formal,name)&&applied(name,parts[i+1])){
+            if(q.fsSetup&&symmetrySymbols.has(name)){
+                const card=symmetrySymbols.get(name);
+                result.set(name,{line:card.line,card,formal:true});
+            }else if(Object.hasOwn(formal,name)&&applied(name,parts[i+1])){
                 const [id,line]=formal[name];
                 result.set(name,{line,card:rules.get(id),formal:true});
             }

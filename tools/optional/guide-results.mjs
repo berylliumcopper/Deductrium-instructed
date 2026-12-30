@@ -5,6 +5,7 @@ import {writeFile,readFile} from 'node:fs/promises';
 import {context} from '../fixtures/fs-fixtures.mjs';
 import {ASTParser} from '../../guided/engine/fs/astparser.js';
 import {ClassicSheets} from '../../guided/engine/classic-sheets.js';
+import {addCourseRules} from '../../guided/engine/course-rules.js';
 import {addKit} from '../../guided/engine/algebra/library.js';
 import {readingOrder} from '../../guided/optional/reading-order.mjs';
 import {answers} from '../../guided/optional/answers.mjs';
@@ -12,11 +13,12 @@ import {trials} from '../../guided/optional/trials.mjs';
 
 const output=new URL('../../guided/optional/guide-results.mjs',import.meta.url);
 const results={};
-for(const q of readingOrder.filter(q=>q.kind==='p')){
+for(const q of readingOrder.filter(q=>!q.kind.startsWith('t'))){
     const answer=answers[q.id]??trials[q.id];
     const gui=context(q,answer.tools,undefined,true),fs=gui.formalSystem;
     const parser=gui.cmd.astparser=new ASTParser();
     gui.cmd.cmdBuffer=[];
+    if(q.fsSetup)addCourseRules(q,gui);
     if(trials[q.id])await addKit(gui,null,q.requires[0].at(-1));
     function replay(commands){
         fs.propositions=[];
@@ -37,6 +39,9 @@ for(const q of readingOrder.filter(q=>q.kind==='p')){
                 const rule=gui.getDeduction(name);
                 assert(rule,command);
                 const n=rule.conditions.length;
+                // The legacy kernel may ignore surplus arguments that the
+                // guided command input rejects when a reader pastes a table.
+                assert.equal(args.length,n+rule.replaceNames.length,command);
                 fs.deduct({deductionIdx:name,conditionIdxs:args.slice(0,n).map(Number),
                     replaceValues:args.slice(n).map(value=>parser.parse(value))});
             }

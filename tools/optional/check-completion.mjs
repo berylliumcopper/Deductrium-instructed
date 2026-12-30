@@ -22,10 +22,14 @@ const rpc=(action,data={})=>p.evaluate(message=>new Promise((resolve,reject)=>{
 }),{action,...data});
 const snapshot=()=>rpc('snapshot');
 const click=selector=>p.locator(selector).click();
-async function finish(id){
+async function openQuestion(id){
     await p.evaluate(id=>location.hash='#'+id,id);
     await p.waitForFunction(id=>document.querySelector('#guide-link').hash==='#'+id,id);
     await idle();
+}
+async function finish(id){
+    await openQuestion(id);
+    assert.deepEqual(errors,[],id+' did not render');
     await click('.complete-question');await idle();
     assert.match(await p.locator('#target .feedback').innerText(),/已通过工作台验证/,id);
     const status=await rpc('status');
@@ -52,6 +56,35 @@ try{
     assert(JSON.parse(rows).length>0);
     await finish('opt.game.clash');
     assert.equal((await snapshot()).current.tt,rows);
+    // Enabling the chapter already supplied the shared notation. Opening
+    // a problem and rechecking the shelf must leave both notebooks intact.
+    const group=electives.filter(q=>q.id.startsWith('opt.symmetry.'));
+    assert.equal(group.length,26);
+    const first='opt.symmetry.graph';
+    await openQuestion(first);
+    const enter=p.locator('#target').getByRole('button',{name:'进入本题'});
+    if(await enter.count()){await enter.click();await idle()}
+    assert.equal(await p.locator('#target .setup-lesson').count(),0);
+    const installed=(await snapshot()).current;
+    assert(JSON.parse(installed.fs)[4]['m.MapValue']);
+    assert.equal(installed.tt,rows);
+    assert.equal(await rpc('check',{id:first}),false);
+    assert.equal((await rpc('setupLesson',{id:first})).added,0);
+    assert.equal((await snapshot()).current.fs,installed.fs);
+    assert(!(await rpc('status')).optional.passed.includes(first));
+    // Replay the full chapter in one workspace. Every recorded rule must
+    // remain verifiable after the active sheet changes.
+    for(const q of group)await finish(q.id);
+    const sheets=(await snapshot()).current.hsTable.classic.sheets.length;
+    await finish('opt.symmetry.coset');
+    assert.equal((await snapshot()).current.hsTable.classic.sheets.length,sheets);
+    assert.equal((await snapshot()).current.tt,rows);
+    for(const q of group){
+        await rpc('select',{id:q.id});
+        assert.equal(await rpc('check',{id:q.id}),true,q.id+' recorded rule lost');
+    }
+    await openQuestion('opt.game.clash');
+    assert.equal(await rpc('check',{id:'opt.game.clash'}),true);
     await finish('opt.gap');
     await finish('opt.test.z');
     await finish('opt.test.q');

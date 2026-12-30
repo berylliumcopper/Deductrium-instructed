@@ -1,4 +1,5 @@
 import {RuleTree} from '../../guided/engine/library/rule-tree.mjs';
+import {initFormalSystem} from '../../guided/engine/fs/initial.js';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
@@ -192,7 +193,7 @@ async function checkModes(creativeBackup){
         await ready();await bind();
         assert.equal(await page.locator('#engine').getAttribute('src'),'workbench.html'+query);
     };
-    const native=await rpc('export');
+    const native=await rpc('export'),creativeOrder=JSON.parse((await rpc('snapshot')).current.fs)[5];
     await select(668);
     await input(page).fill('hyp CreativeDraft');
     await click('#bookmark');
@@ -200,6 +201,7 @@ async function checkModes(creativeBackup){
     const survival=await rpc('snapshot');
     const code=await rpc('export');
     assert.equal(survival.current.mode,'survival');
+    assert.deepEqual(JSON.parse(survival.current.fs)[5],['mp','a1','a2']);
     assert.deepEqual((await rpc('status')).passed,[]);
     assert.equal(await input(page).inputValue(),'');
     assert.doesNotMatch(await page.locator('#wallet').innerText(),/∞/);
@@ -219,6 +221,7 @@ async function checkModes(creativeBackup){
     assert.match(await page.locator('#save-result').innerText(),/创造模式/);
     assert(await page.locator('#import-preview').isHidden());
     await switchTo('?creative');
+    assert.deepEqual(JSON.parse((await rpc('snapshot')).current.fs)[5],creativeOrder);
     assert.equal(await input(page).inputValue(),'hyp CreativeDraft');
     assert.equal(await page.locator('#bookmark').getAttribute('aria-pressed'),'true');
     const guide=await page.locator('#guide-link').getAttribute('href');
@@ -310,6 +313,10 @@ try{
         await rpc('restore',{state:baseline});
         const item=name=>workbench.locator('#deduct-list [data-name="'+name+'"]');
         await workbench.locator('[data-shelf="rules"]').click();
+        // Original creative folders are part of a fresh notebook. Their
+        // generated IDs, layout and fold state must survive a round trip.
+        const grouped=baseline,arrD=JSON.parse(baseline.current.fs)[5];
+        assert.equal(arrD.length,initFormalSystem(true).arrD.length);
         assert.equal(await item('dRising').count(),0);
         const numbers=item('#数系').locator('button.folder');
         assert.equal(await numbers.innerText(),'▸ #数系 (64)');
@@ -323,7 +330,7 @@ try{
         await list.evaluate(el=>{el.closest('.lane-scroll').scrollTop=0});
         await numbers.click();
         assert.equal(await item('dRising').count(),0);
-        await rpc('restore',{state:baseline});
+        await rpc('restore',{state:grouped});
         await command('d .pierce p q');
         assert.equal(JSON.parse((await rpc('snapshot')).current.fs)[6].at(-1)[1][0],'.pierce');
         const native=await rpc('export');
@@ -334,6 +341,7 @@ try{
         delete old.current.hsTable.creativeLibrary;
         const originalShelf=shelf[5];
         const tree=new RuleTree(originalShelf);
+        assert.deepEqual(originalShelf,arrD);
         assert.deepEqual(tree.path(tree.nodes.get('dRising')).map(n=>n.title),['规则库','#数系','#实数','dRising']);
         assert(tree.root.children.every(n=>n.children));
         tree.remove(tree.nodes.get('dRising'));
@@ -341,7 +349,7 @@ try{
         old.current.fs=JSON.stringify(shelf);
         await rpc('restore',{state:old});
         const updated=JSON.parse((await rpc('snapshot')).current.fs)[5];
-        assert.deepEqual(updated,originalShelf);
+        assert.deepEqual(updated,shelf[5],'导学档缺少版本标记时也不能补回主动删除的规则');
         old.current.hsTable.creativeLibrary=true;
         shelf[5].push('dRising');
         old.current.fs=JSON.stringify(shelf);

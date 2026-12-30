@@ -67,6 +67,26 @@ try {
     const tabs = frame.locator('#classic-sheets [role=tab]');
     const catalog = JSON.parse(await readFile(new URL('data/catalog.json', root), 'utf8'));
 
+    // Two independent grants include dQ2R. Removing the first one must
+    // not leave the second with only a label until the next save reload.
+    const opening = await rpc('snapshot');
+    const state = structuredClone(opening);
+    const embedding = catalog.find(q=>q.sourceLine===2816);
+    const extension = catalog.find(q=>q.sourceLine===2841);
+    state.current.global[0].push('macro',embedding.id,extension.id);
+    await rpc('restore',{state});
+    await rpc('collectProofUnlock',{id:embedding.id});
+    await run('d dQ2R');
+    const first = JSON.parse((await snapshot()).fs)[6];
+    assert.equal(first.length,1);
+    await run('pop','del dQ2R');
+    assert(!storedRules(await snapshot()).includes('dQ2R'));
+    await rpc('collectProofUnlock',{id:extension.id});
+    assert.deepEqual(storedRules(await snapshot()).filter(n=>n==='dQ2R'||n==='dQsqrt2'),['dQ2R','dQsqrt2']);
+    await run('d dQ2R');
+    assert.deepEqual(JSON.parse((await snapshot()).fs)[6],first);
+    await rpc('restore',{state:opening});
+
     await rpc('select', {id:'aa'});
     await run(...identity('a'));
     assert.equal(await rpc('check', {id:'aa'}), true);

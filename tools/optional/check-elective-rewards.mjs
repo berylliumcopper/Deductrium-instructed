@@ -1,4 +1,4 @@
-// node tools/optional/check-elective-rewards.mjs [--browser]
+// node tools/optional/check-elective-rewards.mjs [--browser|--groups|--shortcuts]
 // The fast pass exercises receipts and the save codec. --browser also submits
 // the published solutions through the real survival bridge and opens the
 // resulting save in the original game. No personal save is read or written.
@@ -6,8 +6,12 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
-import {electives,electiveById,offers} from '../../guided/optional/model.mjs';
+import {electives,electiveById,offers,lessonShortcuts,hasLessonAccess} from '../../guided/optional/model.mjs';
 import {readingOrder} from '../../guided/optional/reading-order.mjs';
+import {symmetrySections} from '../../guided/optional/symmetry-chapter.mjs';
+import {groupRecords} from '../../guided/engine/group-records.js';
+import {newBook} from '../../guided/course/library.mjs';
+import {toggleExtras} from './settings-ui.mjs';
 import {ledger,credit,checkAccess,transact,buyExtra,keepHistory,restoreHistory,readOptions} from '../../guided/optional/ledger.mjs';
 import {initialTools} from '../../guided/course/proof-unlocks.mjs';
 import {LegacyCodec} from '../../guided/engine/legacy-codec.js';
@@ -25,7 +29,8 @@ const sell=(wallet,id,step)=>transact(wallet,false,rewards,tasks,
 const units=n=>Math.round(n*10);
 const codec=new LegacyCodec('survival');
 const total=electives.reduce((n,q)=>n+units(q.reward),0);
-assert.equal(readingOrder.length,43,'41 lessons and two qualification exercises');
+assert.equal(readingOrder.length,69,'67 lessons and two qualification exercises');
+assert.equal(total,units(90900));
 assert.deepEqual(new Set(readingOrder.map(q=>q.id)),new Set(electiveById.keys()),'the reader covers every exercise');
 assert.equal(electiveById.size,electives.length,'duplicate elective id');
 assert.equal(new Set(electives.map(q=>q.sourceLine)).size,electives.length,'duplicate source line');
@@ -84,6 +89,9 @@ function restored(wallet){
 }
 // Use explicit short routes here, independent of the graph used to build
 // the full campaign. An alternative qualification cannot stand in for a kit.
+const groupPrerequisites=new Map([
+    ['opt.symmetry.graph',[]],['opt.symmetry.ext',[555,564,565]],['opt.symmetry.right',[]]
+]);
 function checkRoutes(){
     const state=(lines,owned=[],passed=[],tools=[])=>({enabled:true,lines,owned,passed,tools});
     const access=(id,s)=>checkAccess(electiveById.get(id)??offers.find(o=>o.id===id),s);
@@ -110,12 +118,95 @@ function checkRoutes(){
     for(const id of ['clash','mirror','ticket','sym','relay','assoc'])direct('opt.game.'+id,[1083]);
     direct('opt.game.solve',[1083,1569]);
     direct('opt.game.limit',[1083,1456]);
+    for(const [id,additional] of groupPrerequisites){
+        const lines=[559,...additional],q=electiveById.get(id);
+        assert.deepEqual(new Set(q.requires),new Set(lines),id);
+        direct(id,lines);
+        for(const skip of lines)assert.throws(()=>direct(id,lines.filter(n=>n!==skip)),/前置/,id);
+    }
+    for(const [name,reward,prices] of [['graph',200,[40]],['ext',500,[50,80]],
+        ['interchange',500,[50,80]],['translation',300,[60]],['samePoint',500,[50,80]],
+        ['predict',400,[40,70]],['changePoint',400,[40,70]],['cross',800,[80,140]]]){
+        const q=electiveById.get('opt.symmetry.'+name);
+        assert.equal(q.reward,reward);
+        assert.deepEqual(q.hints.map(h=>h.price),prices);
+    }
+    for(const [name,prior] of [['unit','right'],['unique','unit'],['existence','unique'],
+        ['equation','existence'],['reverse','existence'],['commute','reverse'],['conjugate','existence'],
+        ['coset','existence'],['homUnit','existence'],['homInv','homUnit'],['fiber','homInv'],
+        ['injective','fiber'],['kernel','fiber'],['subgroup','coset'],['need','subgroup'],
+        ['enough','coset'],['indexTwo','subgroup'],['interchange','unit'],['translation','existence'],
+        ['samePoint','existence'],['predict','samePoint'],['changePoint','samePoint'],['cross','existence']]){
+        const id='opt.symmetry.'+name,last='opt.symmetry.'+prior;
+        const path=[...groupPrerequisites.get(last),last];
+        groupPrerequisites.set(id,path);
+        const q=electiveById.get(id);
+        assert.deepEqual(q.requires,[last]);
+        direct(id,[559],path);
+        assert.throws(()=>direct(id,[559],path.slice(0,-1)),/前置/,id);
+    }
     const rb=electives.filter(q=>q.id.startsWith('opt.rb.')&&!['opt.rb.mirror','opt.rb.half'].includes(q.id));
     assert.equal(rb.length,20);
     for(const q of rb)direct(q.id,[],['opt.rb.mirror']);
     assert.throws(()=>direct('opt.rb.half',[],['opt.rb.mirror']),/前置/);
 }
 checkRoutes();
+
+function checkShortcuts(){
+    const group=name=>electiveById.get('opt.symmetry.'+name);
+    const wallet=structuredClone(seed);
+    assert.deepEqual(lessonShortcuts.map(o=>[o.lesson,o.price]),[
+        ['opt.symmetry.unit',500],['opt.symmetry.existence',500]
+    ]);
+    for(const [name,prior] of [['unit','right'],['existence','unique']]){
+        const q=group(name),ability=group(prior),o=lessonShortcuts.find(s=>s.lesson===q.id);
+        assert.equal(q.reward,300);
+        assert.deepEqual(o.requires,[ability.id]);
+        assert.throws(()=>sell(wallet,o.id),/前置/);
+        assert.throws(()=>sell(wallet,'shortcut.'+ability.id));
+        checkAccess(ability,view(wallet));
+        credit(wallet,ability,false);
+        const before=structuredClone(wallet);
+        const poor=structuredClone(wallet);
+        poor[1]=view(poor).reserve+o.price-0.1;
+        const unchanged=structuredClone(poor);
+        assert.throws(()=>sell(poor,o.id),/预留|留出|不足/);
+        assert.deepEqual(poor,unchanged);
+        poor[1]+=0.1;
+        assert(sell(poor,o.id));
+        assert.equal(units(poor[1]),units(view(poor).reserve));
+        assert(sell(wallet,o.id));
+        assert.equal(units(wallet[1]),units(before[1]-o.price));
+        assert.equal(units(wallet[2]),units(before[2]+o.price));
+        const state=view(restored(wallet));
+        assert.deepEqual(state.passed,view(before).passed);
+        assert.deepEqual(state.hints,view(before).hints);
+        assert.deepEqual(state.owned,view(before).owned);
+        assert(state.shortcuts.includes(q.id)&&hasLessonAccess(q.id,state));
+        assert.deepEqual(view(wallet,disabled).shortcuts,state.shortcuts);
+        for(const branch of name==='unit'?['interchange']:['translation','samePoint','cross']){
+            checkAccess(group(branch),state);
+        }
+        for(const branch of ['predict','changePoint'])assert.throws(()=>checkAccess(group(branch),state),/前置/);
+        const paid=structuredClone(wallet);
+        assert.equal(sell(wallet,o.id),false);
+        assert.deepEqual(wallet,paid);
+        assert.throws(()=>checkAccess(q,view(wallet,disabled)),/开启/);
+        const later=structuredClone(wallet);
+        checkAccess(q,view(later));
+        credit(later,q,false);
+        credit(later,q,false);
+        assert.equal(units(later[1]),units(wallet[1]+q.reward));
+        assert(view(later).passed.includes(q.id));
+        credit(before,q,false);
+        assert.equal(sell(before,o.id),false,'a completed exercise cannot be charged');
+    }
+    checkAccess(group('reverse'),view(wallet));
+    for(const branch of ['subgroup','need','enough','indexTwo']){
+        assert.throws(()=>checkAccess(group(branch),view(wallet)),/前置/);
+    }
+}
+checkShortcuts();
 
 function checkLedger(){
     let wallet=structuredClone(seed);
@@ -208,7 +299,7 @@ for(const [id,reward,prices] of [['opt.rb.table',1200,[350,550]],['opt.rb.chain'
     }
 }
 
-if(process.argv.includes('--browser'))await browserCheck();
+if(['--browser','--groups','--shortcuts'].some(key=>process.argv.includes(key)))await browserCheck();
 
 async function browserCheck(){
     const {answers,borrowedNotes}=await import('../../guided/optional/answers.mjs');
@@ -273,10 +364,204 @@ async function browserCheck(){
         const set=enabled=>rpc('setOption',{enabled});
         const snapshot=()=>rpc('snapshot');
         const status=()=>rpc('status');
+        const rules=async()=>JSON.parse((await snapshot()).current.fs);
+        async function assertGranted(q){
+            const [,,,,records,shelf]=await rules();
+            for(const batch of q.fsSetup){
+                for(const [name,record] of groupRecords[batch]){
+                    assert.equal(records[name]?.[0],record[0],q.id+' missing definition or lemma '+name);
+                    assert.equal(shelf.filter(n=>n===name).length,1,q.id+' expected one copy of '+name);
+                }
+            }
+            if(q.id==='opt.symmetry.ext')assert(shelf.includes('.X'),'earned projection rule missing');
+        }
         const blank=await snapshot();
         assert.equal(blank.current.mode,'survival');
+        const idle=()=>p.waitForFunction(()=>!document.body.hasAttribute('aria-busy'));
+        async function loadBook(engine,book){
+            const data=JSON.stringify({format:'deductrium-guided',version:1,engine,book});
+            await p.locator('#open-save').click();
+            await p.locator('#import-file').setInputFiles({name:'entry.json',mimeType:'application/json',buffer:Buffer.from(data)});
+            await p.locator('#import-preview button').click();await idle();
+        }
+        async function shortcutFlow(){
+            if(!(await status()).optional.enabled)await toggleExtras(p,true);
+            p.setDefaultTimeout(20000);
+            const group=name=>electiveById.get('opt.symmetry.'+name);
+            const section=symmetrySections.find(s=>s.id==='symmetry-actions'),first=group('right');
+            const engine=structuredClone(blank);
+            engine.options=enabled;
+            engine.current.global=structuredClone(seed);
+            delete engine.current.fs;
+            delete engine.current.hsTable;
+            const w=engine.current.global;
+            w[0]=[...new Set([...w[0],...section.questions.flatMap(q=>solution(q.id).tools)])];
+            const book={...newBook(),historical:[byLine.get(559).id],section:section.id,question:first.id,preview:true};
+            await loadBook(engine,book);
+            await assertGranted(first);
+            // The same desk stays visible when a locked question is only
+            // being previewed. Do not file its contents under both names.
+            const download=async()=>{
+                await p.locator('#open-save').click();
+                const pending=p.waitForEvent('download');
+                await p.locator('#export-full').click();
+                const saved=JSON.parse(await readFile(await (await pending).path(),'utf8'));
+                await p.locator('#save-dialog .close').click();
+                return saved;
+            };
+            const savedDrafts=async()=>(await download()).book.drafts;
+            const choose=async q=>{await p.locator('#page .question-row[data-question-id="'+q.id+'"]').click();await idle()};
+            const input=p.frameLocator('#engine').locator('#action-input');
+            await choose(first);
+            await input.fill('d a1 p q');
+            const active=await download();
+            await toggleExtras(p,false);
+            await loadBook(active.engine,active.book);
+            const parked=(await download()).book;
+            assert.equal(parked.lastOptional,first.id);
+            assert.equal(parked.preview,true,'opening a hidden exercise must only preview its anchor');
+            assert.equal(parked.drafts[first.id].proof.input,'d a1 p q');
+            await toggleExtras(p,true);
+            await p.evaluate(id=>location.hash=id,first.id);
+            await p.waitForFunction(id=>document.querySelector('#guide-link').hash==='#'+id,first.id);
+            await idle();
+            assert.equal(await input.inputValue(),'d a1 p q');
+            assert(!(await savedDrafts())[parked.question],'a hidden exercise must not overwrite the anchor draft');
+            await choose(group('unit'));
+            assert.equal(await p.locator('#target .primary').innerText(),'查看前置条件');
+            await toggleExtras(p,false);
+            const drafts=await savedDrafts();
+            assert.equal(drafts[first.id].proof.input,'d a1 p q');
+            assert(!drafts[group('unit').id]);
+            await toggleExtras(p,true);
+            await p.evaluate(id=>location.hash=id,first.id);
+            await p.waitForFunction(id=>document.querySelector('#guide-link').hash==='#'+id,first.id);
+            await idle();
+            await input.fill('');
+            await toggleExtras(p,false);
+            assert(!(await savedDrafts())[first.id],'a cleared draft must stay cleared');
+            await toggleExtras(p,true);
+            await loadBook(engine,book);
+            const card=q=>p.locator('#page [data-shortcut="'+q.id+'"]');
+            for(const [prior,name] of [['right','unit'],['unique','existence']]){
+                const ability=group(prior),q=group(name);
+                const o=lessonShortcuts.find(o=>o.lesson===q.id);
+                await assert.rejects(rpc('buyExtra',{id:o.id}),/前置/);
+                assert.equal(await card(q).getByRole('button',{name:/支付/}).count(),0);
+                await p.locator('#page .practice-head').getByText('下一道关键题').click();await idle();
+                assert.equal((await snapshot()).current.id,ability.id,'follow the next unfulfilled prerequisite');
+                assert.equal(await p.locator('#target .setup-lesson').count(),0,'already granted rules need no setup action');
+                await classic(solution(ability.id).blocks);
+                await p.locator('#target .primary').click();await idle();
+                const before=await status();
+                assert(before.optional.passed.includes(ability.id),ability.id);
+                await assertGranted(q);
+                const shortcutRule=q.issuedRule;
+                assert(!(await rules())[4][shortcutRule],name+' available before purchase');
+                if(name==='existence')await classic([['hyp inv(a)=a $']]);
+                await card(q).getByRole('button',{name:/支付/}).click();await idle();
+                const after=await status();
+                if(name==='existence'){
+                    const data=await rules();
+                    assert(data[4].dfGinv&&!data[4].dfinv);
+                    assert.deepEqual(data[6],[['inv(a)=a',null]]);
+                    assert.deepEqual(after.optional.courseWarnings,{});
+                }
+                assert.equal((await rules())[4][shortcutRule][1],(await rules())[4]['m.GunitL'][1]);
+                assert((await card(q).innerText()).includes(shortcutRule));
+                await assertGranted(group(name==='unit'?'unique':'reverse'));
+                assert.equal(units(after.amount),units(before.amount-o.price));
+                assert.equal(units(after.spent),units(before.spent+o.price));
+                assert.deepEqual(after.optional.passed,before.optional.passed);
+                assert(!after.verified.includes(q.id));
+                assert(after.optional.shortcuts.includes(q.id));
+                assert.match(await card(q).innerText(),/已购买/);
+                assert.equal(units((await rpc('buyExtra',{id:o.id})).amount),units(after.amount));
+                if(name==='unit'){
+                    // A retained receipt with the rule removed must still
+                    // offer a free reclaim, including after reopening a save.
+                    const saved=await download();
+                    const shelf=JSON.parse(saved.engine.current.fs);
+                    delete shelf[4][shortcutRule];
+                    shelf[5]=shelf[5].filter(n=>n!==shortcutRule);
+                    saved.engine.current.fs=JSON.stringify(shelf);
+                    await loadBook(saved.engine,saved.book);
+                    assert.match(await card(q).innerText(),/已购买.*待补领/);
+                    await p.locator('#page [data-course=unit] [data-claim-rules=unit]').click();
+                    await idle();
+                    assert((await rules())[4][shortcutRule]);
+                    assert.doesNotMatch(await card(q).innerText(),/待补领/);
+                    assert.equal((await status()).amount,after.amount);
+                    assert.equal((await status()).spent,after.spent);
+                    await p.locator('#page .entrance-destinations [data-section="symmetry-product"]').click();
+                    assert.equal(await p.locator('#index-title').innerText(),'进入条件');
+                    const pending=await p.locator('#index-results .question-row').evaluateAll(rows=>rows.map(el=>el.dataset.questionId));
+                    assert.deepEqual(pending,[group('unique').id],'do not demand a second proof of a purchased prerequisite');
+                    await p.locator('#library-dialog .close').click();
+                }
+            }
+            assert.equal(await p.locator('#page .practice-head').getByText('下一道关键题').count(),0);
+            // Only two proofs and the two shortcuts. Section 10.5 is readable,
+            // but its three coset exercises still need their own prerequisites.
+            await p.locator('#page .entrance-destinations [data-section="symmetry-product"]').click();
+            await idle();
+            assert.match(await p.locator('#page [data-course=normal]').innerText(),/已解锁/);
+            assert.match(await p.locator('#page [data-course=stable]').innerText(),/未解锁/);
+            const rows=p.locator('#page .question-row[data-elective]');
+            assert.deepEqual(await rows.evaluateAll(items=>items.map(row=>
+                [row.dataset.elective,!!row.querySelector('[data-badge=locked]')])),[
+                [group('need').id,true],[group('enough').id,true],
+                [group('indexTwo').id,true],[group('cross').id,false]
+            ]);
+            await assertGranted(group('cross'));
+            const shelf=(await rules())[4];
+            for(const name of ['m.Ccriterion','m.Hsubgroup','m.Cright','m.KerSubset'])
+                assert(!shelf[name],name+' should not come with the normal subgroup definition');
+            // The purchases must reach the original edition even if the
+            // learner has never selected a lesson that uses the results.
+            const before=await status();
+            const code=await native(await rpc('export'));
+            await rpc('restore',{state:blank});
+            const imported=await rpc('import',{code});
+            assert.deepEqual(imported.optional.shortcuts,before.optional.shortcuts);
+            assert.deepEqual(imported.optional.passed,before.optional.passed);
+            assert.equal(imported.amount,before.amount);
+            await set(true);
+            const current=group('reverse');
+            await assertGranted(current);
+            await rpc('select',{id:current.id});
+            assert.equal((await rpc('setupLesson',{id:current.id})).added,0);
+            // A reader can consult the group axioms while solving a later
+            // exercise. A full backup must preserve both selections.
+            await loadBook(await snapshot(),{...book,question:current.id});
+            assert.equal((await snapshot()).current.id,current.id);
+            assert.equal(await p.locator('#page h1').innerText(),section.title);
+            for(const {lesson:id} of lessonShortcuts){
+                const previous=await rpc('select',{id});
+                assert(!previous.verified.includes(id));
+                assert.equal(await rpc('check',{id}),false,id+' purchase is not a recording');
+                const {issuedRule:rule,reward}=electiveById.get(id);
+                const premises=['hyp Group(g,m,e) $','hyp a@g $'];
+                await classic([[...premises,'d '+rule+' 0 1','m Copy'+rule]]);
+                assert.equal(await rpc('check',{id}),true,id+' recorded with the purchased rule');
+                const paid=await status();
+                assert(paid.verified.includes(id)&&paid.optional.passed.includes(id));
+                assert.equal(units(paid.amount),units(previous.amount+reward));
+                await classic([[...premises,'d Copy'+rule+' 0 1','m Indirect'+rule]]);
+                assert.equal(await rpc('check',{id}),true);
+                await classic(solution(id).blocks);
+                assert.equal(await rpc('check',{id}),true,id+' later proof');
+                assert.equal(await rpc('check',{id}),true,id+' repeat proof');
+                assert.equal(units((await status()).amount),units(paid.amount),'reward must only be paid once');
+            }
+            assert.deepEqual(errors,[]);
+            console.log('Both chapter shortcuts: proof gates, purchase, native round trip and later awards OK');
+        }
+        if(process.argv.includes('--shortcuts'))return await shortcutFlow();
+        const groupsOnly=process.argv.includes('--groups');
+        const scope=groupsOnly?electives.filter(q=>q.fsSetup):electives;
         // Previewing a locked lesson must never allow submission or hint purchase.
-        for(const {id} of electives)await assert.rejects(rpc('select',{id,preview:true}),/开启/);
+        for(const {id} of scope)await assert.rejects(rpc('select',{id,preview:true}),/开启/);
         await p.locator('#open-save').click();
         assert(await p.locator('#open-extras').isHidden());
         await p.locator('#optional-switch').click();
@@ -287,7 +572,7 @@ async function browserCheck(){
         assert.deepEqual(listed,readingOrder.map(q=>q.id),'course menu including qualifications in reading order');
         await p.locator('#optional-sheet .close').click();
         const pristine=await status();
-        for(const q of electives){
+        for(const q of scope){
             const {id}=q;
             await assert.rejects(rpc('select',{id}),/前置/,id);
             await rpc('select',{id,preview:true});
@@ -296,14 +581,59 @@ async function browserCheck(){
         }
         assert.deepEqual((await snapshot()).current.global,blank.current.global);
         assert.deepEqual((await status()).optional,pristine.optional);
+        assert(!(await rules())[4].dvFn,'locked previews added the mapping definition');
+
+        // Earning the entrance with the option switched off does not
+        // install anything. Switching it on needs no exercise selection.
+        const pending=structuredClone(blank),right=electiveById.get('opt.symmetry.right');
+        pending.current.global[0].push(byLine.get(559).id,...right.statementTools);
+        await rpc('restore',{state:pending});
+        assert(!(await rules())[4].dvGroup);
+        const closed=await snapshot(); // includes recovered native achievements
+        await set(true);
+        await assertGranted(right);
+        const unlocked=await snapshot();
+        assert.deepEqual(unlocked.current.global,closed.current.global);
+        assert.equal(unlocked.current.id,closed.current.id);
+        assert(!JSON.parse(unlocked.current.fs)[4]['m.GinvR'],'opening the course supplied a solution');
+        for(const on of [false,true]){
+            await set(on);
+            assert.deepEqual((await rules())[5],JSON.parse(unlocked.current.fs)[5]);
+        }
+
+        // A native student may already have earned the projections and
+        // pruned the required definitions from the visible shelf. Keep
+        // those edits until the student explicitly asks to recover them.
+        const ext=electiveById.get('opt.symmetry.ext'),pruned=structuredClone(blank);
+        pruned.options=enabled;
+        pruned.current.global[0].push(...ext.requires.map(n=>byLine.get(n).id),...ext.statementTools);
+        await loadBook(pruned,{...newBook(),historical:ext.requires.map(n=>byLine.get(n).id),
+            section:'symmetry-maps',question:ext.id});
+        await p.locator('#page [data-question-id="'+ext.id+'"]').first().click();await idle();
+        const editedShelf=(await rules())[5];
+        for(const name of ['dX','d()pr','.X'])assert(!editedShelf.includes(name),name+' was deliberately removed');
+        const beforeRecovery=await snapshot();
+        const recover=p.locator('#target .setup-lesson');
+        assert.equal(await recover.count(),1,'missing projection should offer recovery');
+        await recover.click();await idle();
+        await assertGranted(ext);
+        assert.equal(await recover.count(),0,'no duplicate action after recovery');
+        assert.deepEqual((await snapshot()).current.global,beforeRecovery.current.global);
 
         // Try every lesson out of order. No completion or tool from a
         // previous iteration may disguise a hidden prerequisite.
-        for(const q of electives.filter(q=>q.option==='courses')){
+        for(const q of scope.filter(q=>q.option==='courses')){
             const {id}=q;
             const state=structuredClone(blank);
             state.options=enabled;
-            state.current.global[0].push(...q.statementTools,...q.requires.map(k=>Number.isInteger(k)?
+            // Rebuild the shelf from the native rewards below, rather
+            // than passing an unrelated three-rule shelf as a user edit.
+            if(q.fsSetup){
+                delete state.current.fs;
+                delete state.current.hsTable;
+            }
+            const required=q.fsSetup?[559,...groupPrerequisites.get(id)]:q.requires;
+            state.current.global[0].push(...q.statementTools,...required.map(k=>Number.isInteger(k)?
                 byLine.get(k).id:'[set]learning-opt:1:'+k));
             if(id==='opt.game.solve'||id==='opt.stairs'){
                 const name=id==='opt.game.solve'?'Fin':'Combin';
@@ -313,17 +643,32 @@ async function browserCheck(){
                 if(name==='Fin')state.current.global[0].push('ttindnat');
             }
             await rpc('restore',{state});
+            if(q.fsSetup)await assertGranted(q);
+            if(id==='opt.symmetry.samePoint'){
+                const data=await rules();
+                assert(data[4].dvAction&&data[4]['m.ActMul']);
+                assert(!data[4]['m.ActSame'],'the criterion is earned by solving the first action problem');
+            }
             await rpc('select',{id});
-            if(q.setup.length){
+            if(q.setup?.length){
                 await rpc('setupLesson',{id});
                 await waitRows().catch(error=>{throw Error(id+' failed to install notation',{cause:error})});
             }
+            if(q.fsSetup?.length){
+                const result=await rpc('setupLesson',{id});
+                assert.equal(result.added,0,id+' should already have all prerequisites');
+                assert(result.existing>0,id);
+            }
             assert.equal(await rpc('check',{id}),false,id+' no solution in the given definitions');
         }
-        console.log('41 independent entries with statement tools, definitions and no solutions');
+        console.log(scope.filter(q=>q.option==='courses').length,'independent entries with statement tools, definitions and no solutions');
 
-        // Retain the same wallet across questions. Each answer starts with
-        // an isolated workspace so another lesson cannot satisfy its target.
+        // Retain the same wallet across questions. Normally each answer
+        // starts in isolation. Keep the last two branches in one notebook
+        // to check that the action lemmas do not disturb the kernel proofs.
+        const chain=groupsOnly?['fiber','injective','kernel','samePoint','predict','changePoint']
+            .map(key=>'opt.symmetry.'+key):[];
+        const chainTools=chain.flatMap(id=>solution(id).tools);
         let wallet=structuredClone(seed);
         // This test wallet accumulates permissions, including the ones needed
         // by earlier notes when they are reopened after a native round trip.
@@ -331,17 +676,22 @@ async function browserCheck(){
         const paid=[],passed=[];
         let last,notes;
         for(const q of order){
+            if(groupsOnly&&!q.fsSetup)continue;
             if(!q.option){paid.push(q);continue}
             const {id}=q,a=solution(id);
             assert(a?.blocks?.length&&a.tools,id+' has no published answer');
-            const state=structuredClone(blank);
+            const keep=chain.indexOf(id)>0;
+            const state=keep?await snapshot():structuredClone(blank);
             state.options=enabled;
             state.current.global=structuredClone(wallet);
-            state.current.global[0]=[...new Set([...wallet[0],...a.tools])];
-            if(notes&&q.kind==='p')state.current.tt=notes;
-            delete state.current.fs;
-            delete state.current.hsTable;
+            state.current.global[0]=[...new Set([...wallet[0],...a.tools,...(id===chain[0]?chainTools:[])])];
+            if(notes&&q.kind!=='t')state.current.tt=notes;
+            if(!keep){
+                delete state.current.fs;
+                delete state.current.hsTable;
+            }
             await rpc('restore',{state});
+            if(q.fsSetup)await assertGranted(q);
             for(const item of paid.splice(0))await rpc('buyExtra',{id:item.id});
             const first=await rpc('select',{id});
             assert(!first.optional.passed.includes(id),id);
@@ -388,19 +738,37 @@ async function browserCheck(){
             if(q.kind==='t')notes??=saved.current.tt;
             assert.equal(saved.current.global[1],after.amount,id+' credited twice');
             const back=await rpc('restore',{state:saved});
-            assert(!back.verified.includes(id),id+' reloaded history reported as verified');
+            // The bridge immediately rechecks recorded group rules. Other
+            // exercises remain historical until the next manual submission.
+            assert.equal(back.verified.includes(id),!!q.fsSetup,id+' verification after reload');
+            for(const prior of chain.slice(0,chain.indexOf(id)+1))
+                assert(back.verified.includes(prior),id+' lost the recording for '+prior);
             assert.deepEqual(back.optional,after.optional,id+' lost history');
             if(q.kind==='t')await waitRows();
             assert.equal(await rpc('check',{id}),true,id+' recheck after restore');
             wallet=(await snapshot()).current.global;
             assert.deepEqual(wallet,saved.current.global,id+' changed ledger on recheck');
+            // Check that the group definitions and an active proof sheet
+            // survive a native save, independently of the sample below.
+            if(id==='opt.symmetry.ext'||id==='opt.symmetry.indexTwo'||id==='opt.symmetry.cross'){
+                const code=await native(await rpc('export'));
+                await rpc('restore',{state:blank});
+                const back=await rpc('import',{code});
+                assert.deepEqual([back.amount,back.spent],[after.amount,after.spent]);
+                assert.deepEqual(back.optional.passed,after.optional.passed);
+                await set(true);
+                await rpc('select',{id});
+                assert.equal((await rpc('setupLesson',{id})).added,0,id+' lost a prerequisite rule');
+                assert.equal(await rpc('check',{id}),true,id+' after native export');
+                assert.equal((await status()).amount,after.amount,id+' duplicate reward after native export');
+            }
             assert.deepEqual(errors,[]);
             console.log(id,'first, repeated, restored:',q.reward,'µg');
             last=id;
         }
         const all=await set(false);
         assert.equal(all.optional.enabled,false);
-        assert.equal(units(all.amount+all.spent),units(seed[1]+seed[2])+total);
+        assert.equal(units(all.amount+all.spent),units(seed[1]+seed[2])+scope.reduce((n,q)=>n+units(q.reward),0));
         await assert.rejects(rpc('select',{id:last}),/开启/);
         const state=await snapshot();
         const code=await native(await rpc('export'));
@@ -420,10 +788,15 @@ async function browserCheck(){
         await rpc('layer',{layer:'tt'});
         await waitRows();
         await set(true);
+        for(const id of chain){
+            await rpc('select',{id});
+            assert.equal(await rpc('check',{id}),true,id+' lost after native export');
+        }
         await rpc('select',{id:last});
         assert.equal(await rpc('check',{id:last}),true,last+' recheck after native export');
         assert.equal((await status()).amount,all.amount);
         assert.deepEqual(errors,[]);
         console.log('survival workbench, hidden settings and original game round trip:',passed.length,'exercises');
+        await shortcutFlow();
     }finally{await browser.close()}
 }

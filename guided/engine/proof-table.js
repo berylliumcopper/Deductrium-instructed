@@ -1,3 +1,5 @@
+import {validProofNames} from './fs/proof-names.js';
+
 // Old clients retain unknown settings when they save. Keep sheets there on a classic round trip.
 const marker='[set]learning-hs2:';
 export function readSavedTable(entries){
@@ -20,17 +22,20 @@ export function writeSavedTable(global,saved){
 }
 export function validateTable(saved){
   if(saved==null)return;
-  const notes=saved.ruleComments;
-  if(notes!==undefined&&(!Array.isArray(notes)||!notes.every(pair=>Array.isArray(pair)&&pair.length===2&&
-    pair.every(text=>typeof text==='string'&&text.trim()))||new Set(notes.map(([name])=>name)).size!==notes.length))
-    throw Error('推理规则注释格式错误。');
+  for(const notes of [saved.ruleComments,saved.unmatchedComments]){
+    if(notes!==undefined&&(!Array.isArray(notes)||!notes.every(pair=>Array.isArray(pair)&&pair.length===2&&
+      pair.every(text=>typeof text==='string'&&text.trim()))||
+      notes===saved.ruleComments&&new Set(notes.map(([name])=>name)).size!==notes.length))
+      throw Error('推理规则注释格式错误。');
+  }
   if(saved.reconciledPacks!==undefined && (!Array.isArray(saved.reconciledPacks)||!saved.reconciledPacks.every(id=>typeof id==='string')))throw Error('定理包记录格式错误。');
+  if(saved.courseGrants!==undefined && (!Array.isArray(saved.courseGrants)||!saved.courseGrants.every(id=>typeof id==='string')))throw Error('课程规则记录格式错误。');
   if(saved.classic){
     const {sheets,index}=saved.classic;
     if(!Array.isArray(sheets)||!Number.isInteger(index)||!sheets[index]||
       !sheets.every(s=>typeof s?.id==='string'&&typeof s.name==='string'&&typeof s.input==='string'&&
         (s.originalCommands===undefined||typeof s.originalCommands==='string')&&
-        Array.isArray(s.rows)&&s.rows.every(r=>Array.isArray(r)&&typeof r[0]==='string'&&(r[1]===null||
+        Array.isArray(s.rows)&&validProofNames(s.rows,s.rowNames)&&s.rows.every(r=>Array.isArray(r)&&typeof r[0]==='string'&&(r[1]===null||
           Array.isArray(r[1])&&typeof r[1][0]==='string'&&Array.isArray(r[1][1])&&Array.isArray(r[1][2])))))
       throw Error('推理表存档格式错误。');
   }

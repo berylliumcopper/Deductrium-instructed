@@ -260,6 +260,12 @@ try{
   await frame.locator('#autocomplete-list li').first().waitFor();
   await input.fill('');
   await closeSearch();
+  const initialFrame=await page.locator('#engine').boundingBox();
+  await frame.locator('#organize').click();
+  const dialog=await frame.locator('#rule-manager[open]').boundingBox();
+  assert(dialog.width>1280*.95&&dialog.height>720*.95,JSON.stringify(dialog));
+  await frame.locator('#organize').click();
+  assert.deepEqual(await page.locator('#engine').boundingBox(),initialFrame);
   await page.setViewportSize({width:1520,height:950});
   assert(await page.locator('.exercise-group').count()>1);
   await click('#target .target-heading');
@@ -508,7 +514,11 @@ try{
   await toolSearch.fill('mdt');
   assert(await page.locator('[data-card="dt"] pre').isVisible());
   await closeSearch();
-  assert.equal(await frame.locator('#panel-1 .work-nav button').count(),1);
+  const workNav=frame.locator('#panel-1 .work-nav');
+  assert.equal(await workNav.locator(':scope > button').count(),2);
+  assert.equal(await workNav.locator('.toggle-reference').count(),1);
+  assert.equal(await workNav.locator('.toggle-layout').count(),1);
+  assert.equal(await workNav.locator('#classic-sheets').count(),1);
   await openSearch('tools');
   await selectCategory('meta');
   assert.equal(await category('meta').getAttribute('aria-pressed'),'true');

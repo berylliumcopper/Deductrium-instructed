@@ -20,8 +20,62 @@ const rewards=await json('data/rewards'),solutions=assembleSolutions([],{},proof
 const paths=[153,193].map(exit=>[exit,branchPath({library,catalog,rewards,solutions},exit)]);
 const browser=await chromium.launch();
 try{
+    for(const version of ['deductrium-main','deductrium-20261212/deductrium-main'])
+        await checkNativePack(version);
     for(const [exit,path] of paths)await checkBranch(exit,path);
 }finally{await browser.close()}
+
+// The original map sells .prop behind the 101 µg gate. Use the same
+// walkthrough and #d gate as the guided run, including the final recording.
+async function checkNativePack(version){
+    const original=new URL('../original/'+version+'/',root);
+    const page=await browser.newPage({locale:'zh-CN'});
+    page.on('dialog',dialog=>dialog.type()==='confirm'?dialog.accept():dialog.dismiss());
+    await page.route('**/*',route=>{
+        const {origin,pathname}=new URL(route.request().url());
+        if(origin!=='http://localhost')return route.abort();
+        return route.fulfill({path:fileURLToPath(new URL('.'+pathname,original)),
+            contentType:pathname.endsWith('.js')?'text/javascript':undefined}).catch(()=>route.abort());
+    });
+    await page.goto('http://localhost/index.html');
+    const result=await page.evaluate(async ({id,plain,commands})=>{
+        const {Game}=await import('./js/game.js');
+        const game=new Game(),world=game.hyperGui.world,gui=game.fsGui;
+        const pass=key=>world.onPassGate(key,world.getBlock(key),key);
+        const grant=key=>world.onGetReward(world.getNamedBlockHash(key),world.getBlock(key),false);
+        const enter=command=>{
+            gui.actionInput.value=command;
+            gui.cmd.actionInputKeydown({key:'Enter'});
+        };
+        for(const key of ['dL','macro','hyp','neg'])grant(key);
+        const available=!!gui.getDeduction('.>TF');
+        game.addDeductriums(101);
+        const paid=pass('2,1');
+        if(paid)grant('.prop');
+        const bought=pass(id);
+        let applied;
+        for(const command of commands){
+            if(command.startsWith('m '))applied=pass(id);
+            enter(command);
+        }
+        const macro=gui.formalSystem.deductions[commands.at(-1).slice(2)];
+        const recorded=pass(id),empty=pass(plain);
+        enter('d .i b');
+        const proved=pass(plain);
+        enter('clear');
+        grant('kit+*');
+        enter('d .+s a b');
+        enter('inln 0');
+        const rows=gui.formalSystem.propositions;
+        return {available,paid,balance:game.deductriums,bought,applied,recorded,
+            steps:macro?.steps.map(s=>s.deductionIdx),empty,proved,expanded:rows.length,
+            conclusion:gui.cmd.astparser.stringifyTight(rows.at(-1).value)};
+    },{id:idFor(117),plain:idFor(38),commands:proofs[117][0].commands});
+    assert.deepEqual(result,{available:false,paid:true,balance:0,bought:false,applied:false,
+        recorded:true,steps:['.>TF'],empty:false,proved:true,expanded:21,
+        conclusion:'(a@N)>((b@N)>((a+b)=(b+a)))'},version);
+    await page.close();
+}
 
 async function checkBranch(exit,path){
     const page=await browser.newPage({viewport:{width:1300,height:850}});
@@ -53,6 +107,7 @@ async function checkBranch(exit,path){
     async function prove(n){
         const id=idFor(n),before=await rpc('select',{id});
         assert(!before.metarules.includes('cpt'));
+        if(n===117)assert.equal(await rpc('check',{id}),false,'仅购买命题逻辑包不能通过规则题');
         for(const sheet of proofs[n]){
             const macro=sheet.commands.at(-1);
             if(macro.startsWith('m ')){
@@ -63,12 +118,20 @@ async function checkBranch(exit,path){
                 recorded.set(macro,sheet.commands);
             }
             if(rows)await newSheet();
-            await submit(sheet.commands.join('\n'));
+            if(n===117){
+                await submit(sheet.commands.slice(0,-1).join('\n'));
+                assert.equal(await rpc('check',{id}),false,'还没有录成规则');
+                await submit(macro);
+            }else await submit(sheet.commands.join('\n'));
             const halted=frame.getByText(/停在第\s*\d+\s*条/);
             if(await halted.count())assert.fail('第 '+n+' 题录入失败 '+await halted.first().innerText());
             rows+=sheet.commands.length;
         }
         assert.equal(await rpc('check',{id}),true,'未通过 '+n);
+        if(n===117){
+            const records=JSON.parse((await rpc('snapshot')).current.fs)[4];
+            assert.deepEqual(records.guide117[2].map(step=>step[0]),['.>TF']);
+        }
     }
     assert.equal((await rpc('status')).amount,0);
     for(const step of path.steps){
@@ -80,6 +143,7 @@ async function checkBranch(exit,path){
         assert.equal((await rpc('status')).amount,step.balanceAfter,'余额 '+step.sourceLine);
     }
     // Afford the price first. Leave K incomplete in one run, L in the other.
+    assert(recorded.has('m guide117'));
     const blocked=await rpc('status');
     assert(blocked.amount>=130);
     await assert.rejects(purchase(path.automatic.id),/前置/);

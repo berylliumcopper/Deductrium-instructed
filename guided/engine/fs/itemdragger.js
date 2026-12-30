@@ -1,3 +1,6 @@
+// A proof index can also display a sheet-local name. Only its numeric row
+// participates in moves. Other lists keep their existing text identifiers.
+const dragKey=el=>el.dataset.proofRow===undefined?el.innerText:"p"+el.dataset.proofRow;
 export class ListDragger {
     list;
     constructor(list) {
@@ -80,7 +83,7 @@ export class ListDragger {
         }
         this.dragging = true;
         this.startY = ev.clientY;
-        this.srcName = idxEl.innerText;
+        this.srcName = dragKey(idxEl);
         document.addEventListener('mousemove', this.onMove);
         document.addEventListener('mouseup', this.onUp);
         document.addEventListener('touchmove', this.onTouchMove, { passive: false });
@@ -115,7 +118,7 @@ export class ListDragger {
             const rect = firstChild.getBoundingClientRect();
             const midY = rect.top + rect.height / 2;
             if (e.clientY < midY) {
-                this.dstName = firstChild.innerText;
+                this.dstName = dragKey(firstChild);
                 firstChild.classList.add("dragging-top");
                 inserted = true;
                 break;

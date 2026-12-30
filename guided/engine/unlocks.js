@@ -2,10 +2,22 @@ import {Assist} from "./tt/assist.js";
 import {numberMacros} from "./number-macros.js";
 // Original mathematical tool unlocks, without spatial rewards.
 export class Unlocks {
+    constructor(readBuiltins) {
+        this.readBuiltins = readBuiltins;
+    }
     // FSGui.addToDeductions also moves existing rules. Unlocks only add
     // missing entries, preserving a learner's folders and their counts.
     addRule(name, after) {
-        if (!this.fsGui.deductions.includes(name)) this.fsGui.addToDeductions(name, after);
+        if (this.fsGui.deductions.includes(name)) return;
+        // Deletion removes the proof as well as its shelf entry. A later
+        // grant must restore only that built-in, as a fresh load would.
+        const rules = this.fsGui.formalSystem?.deductions;
+        if (rules && !Object.hasOwn(rules, name) && this.readBuiltins) {
+            const builtin = this.readBuiltins();
+            if (!Object.hasOwn(builtin, name)) return;
+            rules[name] = builtin[name];
+        }
+        this.fsGui.addToDeductions(name, after);
     }
     hasReward(id) {
         return this.rewards.includes(id) || this.rewards.includes(this.rewardTiles?.get(id)?.hash);

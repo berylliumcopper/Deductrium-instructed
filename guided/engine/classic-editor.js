@@ -37,6 +37,23 @@ export function attachClassicEditor(gui, {favorites, ruleComments, changed, fsDa
     gui.cmd.deleteFromLibrary = name => library.deleteItems([name]);
     gui.cmd.renameInLibrary = (name,title) => library.renameItem(library.tree.nodes.get(name),title);
     gui.cmd.libraryCheckpoint = () => library.commandCheckpoint();
+    // A macro deleted in 1.0 can still occur in an inactive sheet or an
+    // unfinished command. Never bind that reference to an unrelated proof
+    // just because its number is free again. Scan once, after sheet restore.
+    gui.missingScopeNames = () => {
+        const missing = new Set();
+        for (const [owner, slot] of library.storedRuleRefs()) {
+            const name = owner[slot];
+            if (typeof name !== 'string' || !name.includes('Hscope')) continue;
+            const atoms = [];
+            try { gui.formalSystem.getAtomDeductionTokens(name, atoms); }
+            catch { continue; }
+            for (const key of atoms) {
+                if (/^Hscope[1-9]\d*$/.test(key) && !gui.formalSystem.deductions[key]) missing.add(key);
+            }
+        }
+        return missing;
+    };
 
     const updateRules = gui.updateDeductionList.bind(gui);
     gui.updateDeductionList = () => {
@@ -74,7 +91,7 @@ export function attachClassicEditor(gui, {favorites, ruleComments, changed, fsDa
     listen(gui.actionInput, 'input', notify);
 
     const permissionControls = [
-        ['hyp-btn', 'unlockedHyp'], ['macro-btns', 'unlockedMacro'],
+        ['hyp-btn', 'unlockedHyp'], ['macro-btns', 'unlockedMacro'], ['del-btn', 'unlockedMacro'],
         ['dir-btn', 'unlockedFolder'], ['rename-btn', 'unlockedRename'],
         ['sysrule-subpanel', 'unlockedSysRulePanel']
     ];
@@ -82,6 +99,7 @@ export function attachClassicEditor(gui, {favorites, ruleComments, changed, fsDa
     function refresh() {
         refreshing = true;
         try {
+            gui.refreshForwardInput?.();
             for (const [id, permission] of permissionControls) {
                 byId(id).classList.toggle('hide', !gui[permission]);
             }
@@ -117,6 +135,7 @@ export function attachClassicEditor(gui, {favorites, ruleComments, changed, fsDa
             delete gui.cmd.deleteFromLibrary;
             delete gui.cmd.renameInLibrary;
             delete gui.cmd.libraryCheckpoint;
+            delete gui.missingScopeNames;
         }
     };
 }

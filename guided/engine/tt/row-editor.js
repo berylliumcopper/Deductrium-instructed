@@ -1,5 +1,6 @@
 import {TypeParser, setTokenCategories} from '../v2/tt/parser.js';
-import {attachBracketHighlight,fitBracketOverlay} from '../bracket-highlight.js';
+import {fitBracketOverlay} from '../bracket-highlight.js';
+import {attachExpressionHighlight} from './editor-highlight.js';
 
 const parser = new TypeParser();
 const kinds = {类型: 'type', 构造: 'ctor', 解构: 'ind', 定义: 'def'};
@@ -21,7 +22,7 @@ function syntaxTokens(source) {
 }
 
 export function attachTypeInputHighlight(source){
-    return attachBracketHighlight(source,{overlayClass:'type-editor-colors',tokens:syntaxTokens,layout:fitBracketOverlay});
+    return attachExpressionHighlight(source,{overlayClass:'type-editor-colors',tokens:syntaxTokens,layout:fitBracketOverlay});
 }
 
 // Committing at the bottom can insert both a multiline preview and its
@@ -59,7 +60,7 @@ export function attachRowEditor(source) {
         source.style.height = '0px';
         source.style.height = (source.scrollHeight + 2) + 'px';
     };
-    attachBracketHighlight(source,{overlayClass:'type-source-colors',tokens:syntaxTokens,layout:resize});
+    attachExpressionHighlight(source,{overlayClass:'type-source-colors',tokens:syntaxTokens,layout:resize});
     source.addEventListener('focus', () => {saved=source.value;});
     source.addEventListener('keydown', event => {
         if (event.isComposing) return;

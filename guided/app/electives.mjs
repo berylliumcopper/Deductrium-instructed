@@ -1,8 +1,10 @@
-import {domains,offers,electives,electiveById,missing} from '../optional/model.mjs';
+import {domains,offers,electives,electiveById,missing,lessonShortcuts,naturalGate} from '../optional/model.mjs';
 import {offerAfter,sectionDomain} from '../optional/reading-order.mjs';
 import {kitRules} from '../engine/algebra/kit.js';
-import {mass} from './mass.mjs';
+import {hasProofTool} from '../course/proof-unlocks.mjs';
+import {mass,paymentGap} from './mass.mjs';
 import {illustrationShelf} from '../optional/illustrations.mjs';
+import {grantAfter} from '../optional/symmetry-grants.mjs';
 
 const examples={N:'(a+b)*(a+b)=a*a+2*a*b+b*b',Z:'(a+b)*(a-b)=a*a-b*b',
     Q:'a+k*(b-a)=(1q-k)*a+k*b',R:'(x+y)*z=x*z+y*z'};
@@ -20,15 +22,17 @@ const lawTitles={
 };
 const two={N:'2',Z:'+2',Q:'2q',R:'2r'};
 export function optionalReader({$,make,button,append,clear,showDialog,showSheet,closeSheet,busy,toast,
-    rpc,update,status,select,byLine,current,last,mobilePane,download,presentLayer,toolLink,
+    rpc,update,status,select,byLine,current,last,mobilePane,download,presentLayer,toolLink,afterEnable,
     list,card,conditionBlock,conditionLine,proofLink,unlockCard}){
     const demos=illustrationShelf();
     const state=()=>status().optional;
     const enabled=()=>!!state()?.enabled;
     const passed=q=>state().passed.includes(q.id);
+    const shortcutFor=q=>lessonShortcuts.find(o=>o.lesson===q.id);
     const ready=q=>!missing(q,state()).length;
     const freeClaim=o=>o.id==='kitN'&&state().naturalClaim;
-    const offerStatus=o=>state().owned.includes(o.id)?'已取得':freeClaim(o)?'可直接领取':mass(o.price);
+    const offerStatus=o=>state().owned.includes(o.id)?(state().inLab?'普通工作区已取得':'已取得'):
+        freeClaim(o)?(state().inLab?'可在普通工作区领取':'可直接领取'):mass(o.price);
     const notice=(box,text)=>{box.textContent=text;box.setAttribute('role','status')};
     const jump=q=>{closeSheet(false);select(q)};
     const item=id=>typeof id==='number'?byLine.get(id):electiveById.get(id)??offers.find(o=>o.id===id);
@@ -40,13 +44,25 @@ export function optionalReader({$,make,button,append,clear,showDialog,showSheet,
         $('open-extras').hidden=!enabled();
     }
     async function toggle(on){
-        const note=on?$('optional-note'):$('save-result');
+        let failure;
         try{
             await update(await rpc('setOption',{enabled:on}));
-            settings();
-            $('optional-warning').close();
-            $('save-result').textContent='选修课与数系工具'+(on?'已开启，可从目录进入。':'已关闭。');
-        }catch(error){notice(note,error.message)}
+        }catch(error){
+            if(enabled()!==on)return notice(on?$('optional-note'):$('save-result'),error.message);
+            // The desk has already switched even if a newer save in another
+            // tab prevented this change from being written to local storage.
+            failure=error;
+        }
+        settings();
+        $('optional-warning').close();
+        const result=$('save-result');
+        if(failure){
+            notice(result,'本页已'+(on?'开启':'关闭')+'选修课与辅助工具。'+failure.message);
+            result.scrollIntoView({block:'nearest'});
+            return false;
+        }
+        result.textContent='选修课与辅助工具'+(on?'已开启。':'已关闭。已有证明和宏仍可引用。');
+        return true;
     }
     $('optional-switch').onclick=()=>{
         if(enabled())return busy(()=>toggle(false));
@@ -54,7 +70,10 @@ export function optionalReader({$,make,button,append,clear,showDialog,showSheet,
         showDialog('optional-warning');
     };
     $('optional-cancel').onclick=()=>$('optional-warning').close();
-    $('optional-confirm').onclick=()=>busy(()=>toggle(true));
+    $('optional-confirm').onclick=async()=>{
+        // An elective link opened with the option off can now be followed.
+        if(await busy(()=>toggle(true)))await afterEnable();
+    };
     $('optional-backup').onclick=()=>busy(async()=>{
         await download(true);$('optional-note').textContent='已生成完整备份。';
     });
@@ -70,13 +89,18 @@ export function optionalReader({$,make,button,append,clear,showDialog,showSheet,
         }
         // Access in creative mode says nothing about completion. Use the
         // book's current proof status for both mandatory and alternative rows.
-        const proofs=required.map(q=>proofLink(q.sourceLine));
+        const proofs=required.map(q=>{
+            const link=proofLink(q.sourceLine),o=shortcutFor(q);
+            if(!o||passed(q)||state().creative)return link;
+            return conditionLine(link,state().shortcuts.includes(q.id)?
+                '已付费取得结论，满足此项条件。':'也可在这道题支付 '+mass(o.price)+' 取得结论。');
+        });
         if(fold&&required.length>3){
             const done=required.filter(q=>state().lines.includes(q.sourceLine)||passed(q)).length;
             const title='以下练习须全部通过 · 已通过 '+done+' / '+required.length+' 题';
             rows.push(append(make('details',null,'gate-exercises'),make('summary',title),...proofs));
         }else{
-            if(required.length>1)rows.push(conditionLine('以下练习须全部通过'));
+            if(required.length>1)rows.push(conditionLine(required.some(shortcutFor)?'以下条件均须满足':'以下练习须全部通过'));
             rows.push(...proofs);
         }
         if(record.any?.length)rows.push(conditionLine('通过任一项'),...record.any.map(id=>proofLink(item(id).sourceLine)));
@@ -173,18 +197,42 @@ export function optionalReader({$,make,button,append,clear,showDialog,showSheet,
         link.dataset.domain=domain;
         parent.append(link);
     }
-    // Only the original kit payment changes the amount reserved for the base course.
     function shortfall(o){
-        const reserve=o.id==='kitN'?0:state().reserve;
-        return Math.round(10*(o.price+reserve-status().amount))/10;
+        return paymentGap(status(),freeClaim(o)?0:o.price,o.id==='kitN'?naturalGate:null);
+    }
+    function shortcutNote(q){
+        const o=shortcutFor(q);
+        if(!o||state().creative||passed(q))return null;
+        const paid=state().shortcuts.includes(q.id),gap=shortfall(o);
+        const grant=paid&&grantAfter(q.id);
+        const absent=paid&&!state().inLab&&!state().batches.includes(grant.key);
+        const label=absent?'已购买 · 待补领':paid?'已购买':!ready(q)?'未解锁 · '+mass(o.price):state().inLab?'回到普通工作区购买':gap>0?'还差 '+mass(gap):'可购买';
+        const conditions=paid||ready(q)?null:conditionBlock(...conditionRows(q));
+        const box=unlockCard('直接取得'+o.title,label,null,conditions,null);
+        box.dataset.shortcut=q.id;
+        box.append(make('small',absent?'规则尚未加入工作台。请在本题的规则卡上点「补领推理规则」，无需再次付款。':
+            paid?'已取得 '+q.issuedRule+'。补做本题时，可以用它从题面前提推出结论，再用 m 录制规则并验题。':
+            '证明本题即可免费取得结论。也可以先付费取得，继续做后面的题。购买不计通过，回头可用这条规则补做并领取奖金。','unlock-purpose'));
+        if(!paid&&ready(q)&&!state().inLab){
+            const buy=button('支付 '+mass(o.price)+' 跳过本题',()=>busy(async()=>{
+                await update(await rpc('buyExtra',{id:o.id}));
+                toast('已取得结论，可继续做后面的题。');
+            }));
+            buy.disabled=gap>0;
+            box.append(buy);
+        }
+        return box;
     }
     function offerNotes(q,filtered=false){
         if(!enabled())return [];
+        const shortcut=!filtered&&shortcutNote(q);
+        if(shortcut)return [shortcut];
         const id=offerAfter.get(q.option?q.id:q.sourceLine);
         if(!id)return [];
         const o=item(id),owned=state().owned.includes(id),gap=shortfall(o);
         if(filtered&&(owned||!ready(o)))return [];
-        const label=owned?'已解锁':!ready(o)?'未解锁':gap>0?'还差 '+mass(gap):'可购买';
+        const label=owned?(state().inLab?'普通工作区已解锁':'已解锁'):!ready(o)?'未解锁':
+            state().inLab?'回到普通工作区购买':gap>0?'还差 '+mass(gap):'可购买';
         const contents=append(make('div',null,'unlock-contents'),make('span','解锁内容','contents-label'),
             make('span',o.poly?'poly '+o.domain:kitRules(o.domain).length+' 条运算律','unlock-items'));
         const price=conditionLine(owned?'购买条件（无需再付费）':'满足以下条件后支付 '+mass(o.price));
@@ -206,7 +254,8 @@ export function optionalReader({$,make,button,append,clear,showDialog,showSheet,
         lastDomain=d;
         const s=state();
         const [kit,poly]=offers.filter(o=>o.domain===d);
-        const balance=s.creative?'创造模式可直接使用。':'余额 '+mass(status().amount)+'，其中 '+mass(s.reserve)+' 需留给原课后续的收费入口。';
+        const balance=s.inLab?'当前在公理实验中，可以查阅规则和取得条件。请先从目录进入一道普通练习，再领取、购买或使用数系工具。':
+            s.creative?'创造模式可直接使用。':'余额 '+mass(status().amount)+'，其中 '+mass(s.reserve)+' 需留给原课后续的收费入口。';
         host.append(make('p',balance));
         const owned=o=>s.owned.includes(o.id);
         for(const o of [kit,poly]){
@@ -219,7 +268,7 @@ export function optionalReader({$,make,button,append,clear,showDialog,showSheet,
             if(!owned(o)){
                 const claim=freeClaim(o);
                 if(!claim)links(box,o);
-                if(ready(o)){
+                if(ready(o)&&!s.inLab){
                     const note=make('output');
                     const left=Math.round(10*(status().amount-(claim?0:o.price)))/10,gap=shortfall(o);
                     box.append(make('small',claim?'存档中已开通原版入口，无需再次付款。':
@@ -236,18 +285,34 @@ export function optionalReader({$,make,button,append,clear,showDialog,showSheet,
                 if(d==='N')box.append(make('p','沿用原有的 23 条规则，另加 x+x=2*x。已买过原包的玩家可直接补入这一条。'));
                 const rules=kitRules(d),detail=make('details');
                 const aliases=s.library?.kits[d];
-                if(owned(o)&&!aliases)box.append(button('放入规则库',()=>busy(async()=>{
+                if(owned(o)&&!aliases&&!s.inLab)box.append(button('放入规则库',()=>busy(async()=>{
                     await update(await rpc('buyExtra',{id:o.id}));open(d);
                 })));
                 const how=append(make('details'),make('summary','怎样用加法交换律'));
                 const comm=rules.find(rule=>rule.law==='AddComm').name;
                 const command='d '+(aliases?.[comm]??comm);
+                const has=id=>s.creative||hasProofTool(id,name=>s.tools.includes(name));
+                if(!owned(o))how.append(make('p','取得运算律包后，可以在推理层试下面的例子。'));
+                else if(!aliases&&!s.inLab)how.append(make('p','先点上面的「放入规则库」，再试下面的例子。'));
                 if(d==='N'){
-                    append(how,make('p','规则中的 $x、$y 留给你填入两个数。把 5 和 7 代进去，在推理层输入下面一行。'),
-                        make('code',command+' 5 7'),make('p','得到 5@N>7@N>5+7=7+5。这里的 > 表示蕴涵。另有 5@N 和 7@N 的证明时，依次用两次 mp 才得到 5+7=7+5。'));
+                    // A concrete instantiation triggers the kernel's binder
+                    // check, including the metarules in the recorded proof.
+                    const need=['mcvt','midt','mct','mdt','mcmt'].filter(id=>!has(id));
+                    const [a,b]=need.length?['a','b']:['5','7'];
+                    const equation=a+'+'+b+'='+b+'+'+a;
+                    append(how,make('p','把规则中的 $x、$y 分别换成 '+a+' 和 '+b+'。'),
+                        make('code',command+' '+a+' '+b),
+                        make('p','得到 '+a+'@N>'+b+'@N>'+equation+'。这里的 > 表示蕴涵。已有 '+a+'@N 和 '+b+'@N 的证明时，依次用两次 mp 就得到 '+equation+'。'));
+                    if(need.length)append(how,make('p','直接代入 5 和 7 时，工作台还要复核证明中的量词步骤。需要先取得以下工具。'),conditionLine(...need.map(toolLink)));
+                }else if(!has('1st')){
+                    append(how,make('code',command),make('p','这条定理说明，任取两个'+domains[d]+'，交换它们的次序，和都不变。取得一阶逻辑的量词与公理后，可以用 a4 把 x、y 换成指定的数。'));
                 }else{
-                    append(how,make('p','下面三行从空表开始。第一行引用对所有 x、y 成立的定理，后两行用 <a4 把 x 换成 i、y 换成 j。'),
-                        make('code',command+'\nd <a4 0 i\nd <a4 1 j'),
+                    const short=has('midt');
+                    append(how,make('p','从空表开始。第一行引用对所有 x、y 成立的定理。'+(short?
+                        '后两行用 <a4 把 x 换成 i、y 换成 j。':
+                        '先用 a4 写出「对所有 x 成立，就对 i 成立」，再用 mp 取出这个实例。剩下的量词 Vy 也这样处理，把 y 换成 j。')),
+                        make('code',command+(short?'\nd <a4 0 i\nd <a4 1 j':
+                            '\nd a4 x (Vy:(x@'+d+'>y@'+d+'>x+y=y+x)) i\nd mp 1 0\nd a4 y (i@'+d+'>y@'+d+'>i+y=y+i) j\nd mp 3 2')),
                         make('p','得到 i@'+d+'>j@'+d+'>i+j=j+i。若已有 i@'+d+' 和 j@'+d+' 的证明，按这个顺序用两次 mp，便得到 i+j=j+i。'));
                 }
                 box.append(how);
@@ -258,7 +323,7 @@ export function optionalReader({$,make,button,append,clear,showDialog,showSheet,
                     label.dataset.entry=name;
                     append(detail,label,make('code',rule.formula));
                     if(rule.portable===false)detail.append(make('small','只在导学版可用。经过原版转存后仍可恢复。'));
-                    if(owned(o)&&(aliases||rule.builtin))invoke(detail,name);
+                    if(owned(o)&&!s.inLab&&(aliases||rule.builtin))invoke(detail,name);
                 }
                 box.append(detail);
             }else{
@@ -266,13 +331,14 @@ export function optionalReader({$,make,button,append,clear,showDialog,showSheet,
                     const q=electiveById.get(o.requires.at(-1));
                     box.append(make('p','资格练习免费，不发奖金。用刚取得的运算律亲手完成一次推导。'),card(q));
                 }
-                if(owned(o))calculator(box,d);
+                if(owned(o)&&!s.inLab)calculator(box,d);
                 else box.append(make('p','例如，先分配再交换因子，就能证明下面的式子。'),make('code','a*(b+c)=b*a+c*a'));
                 const example=append(make('details'),make('summary','生成的定理有哪些前提？'));
                 append(example,make('p','输入 x+x='+two[d]+'*x。化简器给字母加上全称量词，按出现顺序列出所属条件。在这里得到'),
                     make('code','Vx:(x@'+d+'>x+x='+two[d]+'*x)'),
                     make('p','同数相加的规则本身就带有 '+two[d]+'，因此不用单独证明它属于'+domains[d]+'。用别的数代替运算律里的字母时，数字也要保留相应的条件。'));
                 if(d==='N')example.append(make('p','例如 5+7=7+5 得到 5@N>7@N>5+7=7+5。只想算出 5+7=12 时，取得 natop 后用 d .5+7。'));
+                if(d==='Q'&&owned(o))example.append(make('p','插值例子中的字母依次是 a、k、b，所以要按这个顺序取实例。除了这三个字母的所属条件，还会有 1q@Q。用 d '+(s.library?.kits.Q?.kQOne??'kQOne')+' 就能得到它。'));
                 box.append(example);
             }
             host.append(box);
@@ -330,12 +396,23 @@ export function optionalReader({$,make,button,append,clear,showDialog,showSheet,
     }
     function lesson(box,q){
         demos.append(box,q.id,'statement');
-        if(!ready(q))links(box,q);
-        else if(q.requires.length){
+        const shortcut=shortcutNote(q);
+        if(shortcut)box.append(shortcut);
+        if(!ready(q)&&!shortcut)links(box,q);
+        else if(ready(q)&&q.requires.length){
             const prior=append(make('details'),make('summary','回看前置练习与工具'));
             links(prior,q);box.append(prior);
         }
         if(q.id==='opt.poly.give')box.append(make('small','此题会检查交卷项及其引用的定义。直接或间接使用 LEM 都不能通过。'));
     }
-    return {enabled,settings,ready,lesson,links,navigation,open,refresh,sectionTools,offerNotes,demos,search};
+    function setupButton(q){
+        return button('补领记号和引理',()=>busy(async()=>{
+            const {added,existing}=await rpc('setupLesson',{id:q.id});
+            await update(await rpc('status'));
+            await presentLayer('fs');
+            mobilePane(true);
+            toast('定理库新增 '+added+' 条，已有 '+existing+' 条。');
+        }),'setup-lesson');
+    }
+    return {enabled,settings,ready,lesson,links,conditionRows,navigation,open,refresh,sectionTools,offerNotes,demos,search,setupButton};
 }

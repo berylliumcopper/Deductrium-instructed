@@ -3,11 +3,20 @@ import {SavesParser} from '../fs/savesparser.js';
 import {RuleParser} from '../fs/metarule.js';
 import {previewSystem,publishRules} from '../fs/proof-scope.js';
 import {domains} from '../../optional/model.mjs';
-import {RuleTree,isFolder} from '../library/rule-tree.mjs';
+import {RuleTree,filterShelf,restoreShelf} from '../library/rule-tree.mjs';
+import {guidedRealRules as guidedOnly} from '../number-definitions.js';
+import {macroDependencies,propagate} from '../macro-dependencies.js';
 
 const kits=new Map(),results=new Map(),codec=new SavesParser(),parser=new RuleParser();
-const key=r=>JSON.stringify([r.domain,r.equation,r.numeric,r.name]);
 const validName=s=>typeof s==='string'&&/^(?:k[NZQR]|Poly[NZQR])[A-Za-z0-9_]*$/.test(s);
+// The worker records the name only after checking the last line. The proof
+// itself uses canonical kit names, never its own label. Check the label on
+// every lookup, but store just one proof when the player renames a result.
+function proofKey({name,domain,equation,numeric}){
+    if(!validName(name)||!name.startsWith('Poly'+domain)||typeof numeric!=='boolean'||
+       typeof equation!=='string'||equation.length>512)throw Error('化简记录无效或输入超过 512 字符。');
+    return JSON.stringify([domain,equation,numeric]);
+}
 export async function prepareKit(domain){
     if(!Object.hasOwn(domains,domain))throw Error('请选择数系。');
     if(!kits.has(domain))kits.set(domain,await loadKit(domain));
@@ -16,32 +25,26 @@ export async function prepareKit(domain){
 let current;
 export function cancelAlgebra(){current?.()}
 async function prove(request){
-    const id=key(request);
+    const id=proofKey(request);
     if(results.has(id))return results.get(id);
-    if(!validName(request.name)||!request.name.startsWith('Poly'+request.domain)||typeof request.numeric!=='boolean'||
-       typeof request.equation!=='string'||request.equation.length>512)throw Error('化简记录无效或输入超过 512 字符。');
     const worker=new Worker(new URL('./worker.js',import.meta.url),{type:'module'});
     let timer;
     try{
-        const answer=await new Promise((resolve,reject)=>{
+        const {body,result}=await new Promise((resolve,reject)=>{
             current=()=>reject(Error('已停止化简，证明表没有改动。'));
             timer=setTimeout(()=>reject(Error('化简超过 45 秒。请先单独化简括号内的一部分。')),45000);
             worker.onerror=e=>reject(Error(e.message||'无法启动化简器。'));
             worker.onmessage=({data})=>data.error?reject(Error(data.error)):resolve(data);
             worker.postMessage(request);
         });
-        results.set(id,answer);
-        return answer;
+        const proof={body,target:result.target,steps:result.steps};
+        results.set(id,proof);
+        return proof;
     }finally{clearTimeout(timer);current=null;worker.terminate()}
 }
 
-function rewrite(name,aliases){
-    const visit=token=>{
-        if(token.length===1)token[0]=aliases.get(token[0])??token[0];
-        else token.slice(1).forEach(visit);
-        return token;
-    };
-    return parser.stringify(visit(parser.parse(name)));
+function renamedSteps(body,aliases){
+    return aliases.size?[body[0],body[1],body[2].map(([id,...args])=>[parser.rename(id,aliases),...args]),...body.slice(3)]:body;
 }
 function fresh(name,occupied){
     let id=name,index=1;
@@ -70,11 +73,11 @@ function bodies(data){
     }
     const unavailable=new Set([...out].filter(([,v])=>v.portable===false).map(([n])=>n));
     for(const record of data.polys){
-        const {body,result}=results.get(key(record))||{};
+        const {body,target}=results.get(proofKey(record))||{};
         const names=data.kits[record.domain];
-        if(!names||!body||record.target!==result.target||out.has(record.name))throw Error('不能重建保存的化简结果。');
+        if(!names||!body||record.target!==target||out.has(record.name))throw Error('不能重建保存的化简结果。');
         const aliases=new Map(Object.entries(names).filter(([a,b])=>a!==b));
-        const rule=aliases.size?[body[0],body[1],body[2].map(([id,...args])=>[rewrite(id,aliases),...args]),...body.slice(3)]:body;
+        const rule=renamedSteps(body,aliases);
         const portable=record.domain!=='R'||!rule[2].some(([name])=>dependency(name,unavailable));
         out.set(record.name,{body:rule,domain:record.domain,portable});
     }
@@ -102,50 +105,113 @@ export async function prepareAlgebra(raw,state){
         await prove({name:p.name,domain:p.domain,equation:p.equation,numeric:p.numeric});
     }
     const system=JSON.parse(raw.fs);
-    const records=system[4];
-    for(const [name,{body}] of bodies(data)){
-        if(Object.hasOwn(records,name)){
-            if(JSON.stringify(records[name])!==JSON.stringify(body))
-                throw Error('原版宏 '+name+' 已被改动，不能按原购买记录还原。请保留原件。');
-            delete records[name];
-        }
-    }
-    for(const [name,body] of Object.entries(data.held||{})){
-        if(Object.hasOwn(records,name)||!Array.isArray(body)||!body[2]?.length)
-            throw Error('与原版新录的宏重名或保存的宏不完整 '+name+'。请保留两份存档。');
-        records[name]=body;
-    }
-    const shelf=data.shelf;
-    if(shelf){
-        if(![shelf.native,shelf.guided].every(a=>Array.isArray(a)&&a.every(n=>typeof n==='string')))
-            throw Error('数系规则库的顺序记录损坏。');
-        // An edited native shelf can still contain the original folders
-        // under new names. Use their stable IDs, not their titles.
-        if(JSON.stringify(shelf.native)===JSON.stringify(system[5]))system[5]=shelf.guided;
-        else {
-            const prior=new RuleTree(shelf.guided);
-            const omitted=shelf.guided.filter(n=>!isFolder(n)&&!shelf.native.includes(n)&&!system[5].includes(n));
-            const tree=new RuleTree([...system[5],...omitted]);
-            for(const name of omitted){
-                const path=prior.path(prior.nodes.get(name).parent);
-                const parent=path.reverse().map(n=>tree.nodes.get(n.key)).find(n=>n?.children);
-                if(parent&&parent!==tree.root&&!parent.children.some(n=>n.title===name))tree.move([name],parent);
-            }
-            system[5]=tree.serialize();
-        }
-    }
+    const {moves,...review}=restoreMacros(raw.hsTable,system[4]);
+    if(data.shelf)system[5]=restoreShelf(system[5],data.shelf,moves.size?n=>parser.rename(n,moves):null);
     // No native work on the temporary blank table: reopen the saved
     // guided table directly. Otherwise ClassicSheets keeps both tables.
     if(data.parked){
         const book=raw.hsTable.classic;
         if(!book||!book.sheets[book.index].rows.length)throw Error('找不到随档保留的实数推理表。');
-        if(!system[6].length)system[6]=book.sheets[book.index].rows;
+        if(!system[6].length){
+            system[6]=structuredClone(book.sheets[book.index].rows);
+            if(moves.size)for(const [,step] of system[6])if(step)step[0]=parser.rename(step[0],moves);
+        }
     }
     delete data.parked;delete data.held;delete data.shelf;
     // A plain real-number notebook can require the same protection even
     // when the student has never enabled optional content.
     if(!Object.keys(data.kits).length)delete raw.hsTable.algebra;
     raw.fs=JSON.stringify(system);
+    return review;
+}
+
+// Reconcile the 1.0 macro dictionary against proofs already checked above.
+// The imported table is still detached from the active workbench.
+function restoreMacros(table,records){
+    const data=table.algebra;
+    const packaged=bodies(data);
+    const moves=new Map(table.nativeRenames??[]);
+    const shelf=data.shelf;
+    if(shelf&&![shelf.native,shelf.guided,shelf.exported??[]].every(a=>Array.isArray(a)&&a.every(n=>typeof n==='string')))
+        throw Error('数系规则库的顺序记录损坏。');
+    // 1.0 can use a name that was never sent to it. Keep its new macro
+    // and its active rows verbatim. Move only the guided copy, exactly as
+    // when buying a kit in a notebook already containing a personal rule.
+    // Older exports recorded only the shelves. For those, a missing name
+    // is conclusive only if it was listed in the guided shelf to begin with.
+    const omitted=new Set(shelf?.exported?packaged.keys():shelf?.guided);
+    for(const name of shelf?.native??[])omitted.delete(name);
+    for(const name of shelf?.exported??[])omitted.delete(name);
+    const hidden=new Map(),reused=[];
+    const kitMoves=new Map();
+    // A 1.0 rename also updates every use of that law in exported poly
+    // macros. Only substitute a new name after verifying the entire law.
+    for(const [name,alias] of moves){
+        const rule=packaged.get(name);
+        if(rule?.original&&JSON.stringify(records[alias])===JSON.stringify(rule.body))
+            kitMoves.set(name,alias);
+    }
+    const occupied=new Set([...packaged.keys(),...Object.keys(records),...Object.keys(data.held??{}),...moves.keys()]);
+    function separate(name){
+        const next=fresh(name,n=>occupied.has(n));
+        occupied.add(next);
+        hidden.set(name,next);
+        return next;
+    }
+    const polys=new Map(data.polys.map(p=>[p.name,p])),verified=new Set();
+    for(const [name,{body,domain,original}] of packaged){
+        if(!Object.hasOwn(records,name))continue;
+        const poly=polys.get(name);
+        let next;
+        if(omitted.has(name)&&(original||poly)&&records[name]?.[2]?.length){
+            next=separate(name);
+        }else{
+            const expected=JSON.stringify(original?body:renamedSteps(body,kitMoves));
+            if(JSON.stringify(records[name])===expected){
+                verified.add(name);
+                continue;
+            }
+            // 1.0 can rename the exported theorem, then record a new personal
+            // macro under the vacated name. Require the entire generated proof
+            // under the new name, not just its target.
+            const alias=moves.get(name);
+            if((original||poly)&&alias&&JSON.stringify(records[alias])===expected){
+                const swap=poly&&polys.get(alias)?.domain===domain;
+                next=swap?alias:fresh(original||'Poly'+domain,n=>occupied.has(n));
+                if(swap)verified.add(alias);
+                occupied.add(next);
+            }else if((original||poly)&&shelf?.native.includes(name)&&records[name]?.[2]?.length){
+                // 1.0 also allows del followed by m under the same name.
+                // Only an entry on its shelf can be deleted. A replacement
+                // must replay as a personal macro before the import commits.
+                next=separate(name);
+                reused.push(name);
+            }else{
+                throw Error('原版宏 '+name+' 已被改动，不能按原购买记录还原。请保留原件。');
+            }
+        }
+        if(original)data.kits[domain][original]=next;
+        else{
+            poly.name=next;
+            if(hidden.has(name))for(const [id,source] of Object.entries(data.templates??{}))
+                if(source===name)data.templates[id]=next;
+        }
+    }
+    // Defer removal until both ends of any name swap have been verified.
+    for(const name of verified)delete records[name];
+    const held=Object.entries(data.held??{});
+    for(const [name,body] of held){
+        if(!Array.isArray(body)||!body[2]?.length||packaged.has(name)||
+           Object.hasOwn(records,name)&&!records[name]?.[2]?.length)
+            throw Error('保存的宏不完整或重名 '+name+'。请保留两份存档。');
+        if(Object.hasOwn(records,name))separate(name);
+    }
+    // Apply both sets of moves simultaneously. A native rename A → B can
+    // coincide with an unrelated guided-only B → B_2.
+    for(const [name,next] of hidden)moves.set(name,next);
+    if(hidden.size)table.nativeRenames=[...moves];
+    for(const [name,body] of held)records[hidden.get(name)??name]=renamedSteps(body,moves);
+    return {moves,renamed:[...hidden],reused,verified,restored:held.map(([name])=>hidden.get(name)??name)};
 }
 // Long arithmetic proofs share many identical substitutions. Parse them
 // only if the kernel needs to inspect that step (e.g. binder checking).
@@ -169,8 +235,6 @@ export function installAlgebra(gui,data){
     if(!data)return;
     const trial=previewSystem(gui.formalSystem,[]);
     for(const [name,{body}] of bodies(data))if(!trial.deductions[name]?.packaged)publish(trial,name,body);
-    for(const {name,builtin} of kitRules('N'))if(builtin&&data.kits.N&&trial.deductions[name])
-        trial.deductions[name]={...trial.deductions[name],packaged:true};
     publishRules(gui.formalSystem,trial);
 }
 // Follow the existing bookshelf. Survival notebooks can be completely flat,
@@ -201,11 +265,18 @@ export async function addKit(gui,original,domain){
 export async function generate(gui,original,domain,equation){
     const fs=gui.formalSystem;
     const numeric=domain==='N'?fs.fastmetarules.includes('#'):domain==='Z'&&fs.fastmetarules.includes('Z');
-    const old=original.polys.find(p=>p.domain===domain&&p.numeric===numeric&&p.equation===equation);
-    if(old)return {data:original,record:old};
+    // Learning to calculate coefficients adds one more proof strategy. A
+    // proof already obtained from the laws alone still applies unchanged.
+    const old=original.polys.find(p=>p.domain===domain&&p.equation===equation&&(!p.numeric||numeric));
+    if(old){
+        // A native rename may have left only the personal alias on the
+        // shelf. Re-list the generated rule on an explicit request.
+        addToShelf(gui,domain,[old.name]);
+        return {data:original,record:old};
+    }
     const request={domain,numeric,equation,name:fresh('Poly'+domain,n=>fs.deductions[n])};
-    const {result}=await prove(request);
-    const record={...request,target:result.target,steps:result.steps};
+    const {target,steps}=await prove(request);
+    const record={...request,target,steps};
     const data=describe(original);
     data.polys.push(record);
     record.portable=bodies(data).get(record.name).portable;
@@ -214,12 +285,6 @@ export async function generate(gui,original,domain,equation){
     return {data,record};
 }
 
-function atoms(id){
-    const list=[];
-    const visit=t=>t.length===1?list.push(t[0]):t.slice(1).forEach(visit);
-    visit(parser.parse(id));
-    return list;
-}
 // Read earlier exports that already contain GivenPolyR rules. New exports
 // keep the original proof intact and never create conditional variants.
 // The remaining deductions are unchanged. Rebase every relative row number
@@ -245,24 +310,13 @@ function conditional(body,all){
     const conditions=[...seen.keys()].map(n=>all.get(n).body[0].slice(1));
     return [conditions.join(',')+body[0],'录制*',rows,...body.slice(3)];
 }
-function filterShelf(list,keep){
-    const selected=list.map(name=>name.startsWith('< f >')||keep(name));
-    return list.flatMap((name,i)=>{
-        if(!selected[i])return [];
-        if(!name.startsWith('< f >'))return [name];
-        const bits=name.split('::');
-        bits[1]=String(selected.slice(i+1,i+1+Number(bits[1])).filter(Boolean).length);
-        return [bits.join('::')];
-    });
-}
 function dependency(rule,names){
     if(!rule||rule.startsWith('< f >'))return false;
-    try{return atoms(rule).some(n=>names.has(n))}catch{return names.has(rule)}
+    try{return parser.atoms(rule).some(n=>names.has(n))}catch{return names.has(rule)}
 }
 // A proof that reads the guided definition of a real constant or product
 // cannot silently use the original game's definition on the other side.
-const guidedOnly=new Set(['dQ2R','dsqrt','dQsqrt2','dCauchy','dCauchy2R','dRising']);
-const changedDefinition=name=>name==='dR*1'||name==='dR/1'||name==='dR/2'||
+export const changedDefinition=name=>name==='dR*1'||name==='dR/1'||name==='dR/2'||
     /^d(?:R[+-]?\d+r?|[+-]?\d+r)$/.test(name);
 export function nativeAlgebra(table,system){
     const macros=system[4],shelf=system[5];
@@ -273,25 +327,10 @@ export function nativeAlgebra(table,system){
     const data=describe(table.algebra);
     const all=bodies(data),needed=new Set();
     const blocked=new Set([...all].filter(([,v])=>v.portable===false).map(([n])=>n));
-    // Follow consumers even when a rule occurs inside a fast metarule.
-    // A workbench may contain thousands of steps but few distinct names.
-    const uses=new Map(),consumers=new Map();
-    function references(rule){
-        if(!rule||rule.startsWith('< f >'))return [];
-        if(!uses.has(rule)){
-            try{uses.set(rule,atoms(rule))}catch{uses.set(rule,[rule])}
-        }
-        return uses.get(rule);
-    }
+    const {references,users}=macroDependencies(macros);
     const incompatible=n=>blocked.has(n)||guidedOnly.has(n)||changedDefinition(n);
-    for(const [name,body] of Object.entries(macros)){
-        for(const [rule] of body[2]||[])for(const n of references(rule)){
-            if(incompatible(n))blocked.add(name);
-            if(!consumers.has(n))consumers.set(n,new Set());
-            consumers.get(n).add(name);
-        }
-    }
-    for(const n of blocked)for(const name of consumers.get(n)||[])blocked.add(name);
+    for(const name of users.keys())if(incompatible(name))blocked.add(name);
+    propagate(blocked,users);
     const unavailable=rule=>references(rule).some(incompatible);
     const affected=rows=>rows.some(row=>unavailable(row[1]?.[0]));
     const holding=Object.keys(macros).filter(n=>blocked.has(n));
@@ -339,7 +378,9 @@ export function nativeAlgebra(table,system){
     // Keep an original builtin on the shelf under its native meaning.
     // Only derived uses of the different definition are guided-only.
     system[5]=filterShelf(shelf,n=>changedDefinition(n)||!unavailable(n)&&(!all.has(n)||needed.has(n)));
-    data.shelf={guided:shelf,native:system[5]};
+    // A renamed kit entry may exist only as a dependency, on neither
+    // shelf. Record which generated proofs were actually sent to 1.0.
+    data.shelf={guided:shelf,native:system[5],exported:[...needed]};
     const counts=[[unsupported.length,'条化简结果'],[holding.length,'条个人宏'],[sheets.length,'张推理表']];
     const retained=counts.filter(([n])=>n).map(pair=>pair.join(' ')).join('、');
     return (needed.size?'原版可查看 '+needed.size+' 条数系宏的完整推导。':'')+

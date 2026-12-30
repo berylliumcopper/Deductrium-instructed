@@ -36,10 +36,10 @@ export function replaySheets({q,units,kit},permissions,progress=()=>{},cache){
         if(cache.key!==key){cache.key=key;cache.entries=new WeakMap();}
     }
     if(zone)FSCmd.prototype.addWrongDeduction.call({gui,astparser:parser},zone+'x');
-    // Qualification exercises cite the actual kit installed on this shelf.
-    // Its verified library bodies are inputs, never newly recorded macros.
-    if(kit)for(const [name,record] of kit){
-        if(!permissions?.rules.includes(name)||fs.deductions[name])throw Error('无法引用运算律「'+name+'」。');
+    // Prerequisites come from checked textbook recordings. Never use a
+    // saved user macro as evidence in this independent walkthrough.
+    for(const [name,record] of kit??permissions?.lesson??[]){
+        if(!permissions?.rules.includes(name)||fs.deductions[name])throw Error('无法引用'+(kit?'运算律':'课程引理')+'「'+name+'」。');
         codec.deserializeDeduction(name,fs,record);
         gui.deductions.push(name);
     }

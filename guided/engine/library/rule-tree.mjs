@@ -1,34 +1,89 @@
+import {guidedRealRules} from '../number-definitions.js';
+
 // The original save stores each folder as a header followed by its entire subtree.
 // A colon is forbidden in rule names; "root" itself is a valid user macro.
 export const ROOT = ':root';
 export const isFolder = value => value.startsWith('< f >');
 
-// The previous creative shelf put dRising immediately after #数系.
-// Only repair that layout and newly supplied definitions, leaving
-// intentionally moved rules and a learner's folder names alone.
-export function upgradeCreativeShelf(records,existing){
+// Filtering a native shelf must also shorten every enclosing folder.
+// Keep empty folders, their IDs, display state and any trailing fields.
+export function filterShelf(records,keep){
+    const selected=records.map(name=>isFolder(name)||keep(name));
+    return records.flatMap((name,i)=>{
+        if(!selected[i])return [];
+        if(!isFolder(name))return [name];
+        const parts=name.split('::');
+        parts[1]=String(selected.slice(i+1,i+1+Number(parts[1])).filter(Boolean).length);
+        return [parts.join('::')];
+    });
+}
+
+// Preserve the edited native order. Put each guided-only rule after its
+// last surviving sibling. A dissolved folder leaves its contents one level
+// up, just like RuleTree.remove. Native deletions must stay deleted.
+export function restoreShelf(records,{guided,native},rename){
+    if(!rename&&JSON.stringify(records)===JSON.stringify(native))return guided;
+    const prior=new RuleTree(guided),tree=new RuleTree(records);
+    const visible=new Set(native),previous=new Map();
+    for(const node of prior.nodes.values()){
+        if(!node.parent)continue;
+        let ancestor=node.parent;
+        while(!tree.nodes.has(ancestor.key))ancestor=ancestor.parent;
+        const parent=tree.nodes.get(ancestor.key);
+        const key=node.children||!rename?node.key:rename(node.key);
+        const current=tree.nodes.get(key);
+        if(current?.parent===parent)previous.set(parent,current);
+        if(node.children||current||visible.has(node.key))continue;
+        // The player may have created a folder with this title in 1.0.
+        const target=parent.children.some(n=>n.title===key)?tree.root:parent;
+        const entry={key,title:key,parent:target};
+        const at=target.children.indexOf(previous.get(target))+1;
+        target.children.splice(at,0,entry);
+        tree.nodes.set(key,entry);
+        previous.set(target,entry);
+    }
+    return tree.serialize();
+}
+
+// The two native editions have different declarations. A removed rule
+// disappears from the shelf, but its built-in symbol stays in the save.
+export function upgradeCreativeShelf(records,version,system){
+    // The earlier five-field format has the macro dictionary at index 2.
+    const verbs=system.length>=7?system[2]:[];
+    const native=version==null&&records.includes('dR')&&!verbs.includes('Rising');
+    if(!native&&version!==true)return records;
+    let additions;
+    if(native){
+        const absent=system[1].includes('Q2R')?['dRising']:[...guidedRealRules];
+        additions=absent.filter(name=>!records.includes(name));
+        if(!additions.length)return records;
+        records=[...records,...additions];
+    }
     const tree=new RuleTree(records),root=tree.root;
     const folder=(parent,title)=>parent?.children.find(n=>n.children&&n.title===title);
-    const old=folder(root,'#皮亚诺算数');
-    let changed=false;
-    if(old&&!root.children.some(n=>n.title==='#皮亚诺算术')&&tree.path(tree.nodes.get('apn1')).includes(old)){
-        old.title='#皮亚诺算术';
-        changed=true;
-    }
     const numbers=folder(root,'#数系');
-    const real=folder(numbers,'#实数');
-    if(real){
-        const definitions=['dQ2R','dsqrt','dQsqrt2','dCauchy','dRising','dCauchy2R'];
-        for(const [i,name] of definitions.entries()){
-            const node=tree.nodes.get(name);
-            if(node?.parent!==root)continue;
-            const loose=name==='dRising'&&root.children.indexOf(node)===root.children.indexOf(numbers)+1;
-            if(!loose&&existing.has(name))continue;
-            const before=definitions.slice(i+1).map(k=>tree.nodes.get(k)).find(n=>n?.parent===real);
-            if(tree.move([name],real,before))changed=true;
+    if(native){
+        // Folder titles are editable in 1.0. Follow the neighbouring
+        // definitions if the player renamed the original pair of folders.
+        const parent=tree.nodes.get('dR').parent;
+        const real=folder(numbers,'#实数')??(tree.nodes.get('dR+')?.parent===parent?parent:null);
+        if(!real||real===root)return records;
+        for(const name of additions){
+            if(real.children.some(n=>n.title===name))continue;
+            const next=name==='dQ2R'?'dR+':name==='dRising'?'dCauchy2R':null;
+            tree.move([name],real,real.children.find(n=>n.key===next));
         }
+        return tree.serialize();
     }
-    return changed?tree.serialize():records;
+    // The first guided creative version placed dRising just outside
+    // #数系. Limit this repair to that version and that exact position.
+    const real=folder(numbers,'#实数');
+    if(!real)return records;
+    const loose=root.children[root.children.indexOf(numbers)+1];
+    const before=real.children.find(n=>n.key==='dCauchy2R');
+    if(loose?.key!=='dRising'||!before)return records;
+    tree.move(['dRising'],real,before);
+    return tree.serialize();
 }
 
 export class RuleTree {

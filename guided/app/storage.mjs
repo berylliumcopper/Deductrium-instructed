@@ -131,6 +131,9 @@ async function transact(record){
 }
 export function loadBook(){return transact()}
 export function storeBook(record){return transact(structuredClone(record))}
+// On a failed restore offer exactly what this tab read, before any draft
+// migration. A new loadBook() here would silently adopt another tab's revision.
+export function lastSavedText(){return lastSaved}
 
 // Navigation can discard postMessage replies and database callbacks. Queue one
 // self-contained write before returning to the browser. The next transaction

@@ -86,6 +86,14 @@ export function lessonFlow(section,readings){
   place((section.blocks||[]).filter(b=>!b.exercise),placements[section.id],'concept');
   for(const group of section.groups??[])if(group.blocks?.length)place(group.blocks,null,'concept');
   place(readings.filter(r=>r.section===section.id&&!r.exercise),readingPlacements[section.id],'reading');
-  if(section.visual)place([section.visual],[section.figureBefore??figurePlacements[section.id]],'figure');
+  if(section.visual){
+    const anchor=section.figureBefore??figurePlacements[section.id];
+    // A worked example can have its own diagram before the next definition,
+    // even when both explanations lead to the very same exercise.
+    const entries=flow.get(anchor)??[];
+    const example=entries.findIndex(e=>e.kind==='concept'&&e.item.illustrated);
+    if(example<0)place([section.visual],[anchor],'figure');
+    else entries.splice(example+1,0,{kind:'figure',item:section.visual});
+  }
   return flow;
 }

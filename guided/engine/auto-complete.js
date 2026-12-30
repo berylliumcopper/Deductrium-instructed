@@ -1,4 +1,5 @@
 import {SavesParser} from './fs/savesparser.js';
+import {lessonRecords,reusableLemma} from './course-rules.js';
 
 let worker;
 const codec=new SavesParser();
@@ -13,6 +14,7 @@ export function prepareSolution(q,fs,tt,signal,report,available,kit){
         text:input.value,
         verified:!!input.verifiedAst&&input.checkedSource===input.value
     }));
+    if(q.fsSetup)message.permissions.lesson=lessonRecords(q);
     if(kit){
         for(const name of Object.values(kit)){
             if(!fs.formalSystem.deductions[name]?.packaged||!fs.deductions.includes(name))
@@ -43,12 +45,13 @@ export function prepareSolution(q,fs,tt,signal,report,available,kit){
 
 // Store intermediary tables as their actual recorded rules. Put the final
 // calculation in a new tab, leaving unfinished work and folders untouched.
-export async function installSheets({rules,sheets},title,gui,table,editor,signal){
+export async function installSheets({rules,sheets},title,gui,table,editor,signal,lesson){
     const system=gui.formalSystem;
     const additions=[];
     for(const [name,record] of rules){
         const prior=system.deductions[name];
         if(!prior){additions.push([name,record]);continue}
+        if(lesson&&gui.deductions.includes(name)&&reusableLemma(system,name,record))continue;
         const copy=codec.serializeDeduction(prior);
         if(JSON.stringify(copy)!==JSON.stringify(record)||!gui.deductions.includes(name))
             throw Error('规则库中已有不同的「'+name+'」。请先核对或改名，原有规则已保留。');

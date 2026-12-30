@@ -135,29 +135,42 @@ export class RuleParser {
         }
         return [token];
     }
-    // Rewrite rule leaves, never a substring of a different rule or a
-    // metavariable. Share the same interpretation across the kernel and UI.
+    // A prefix or a composition is an operation, only its leaves are rule
+    // references. Use this same traversal for the workbench and saved proofs.
+    forEachAtom(tree, visit) {
+        if (tree.length === 1) visit(tree);
+        else for (let i = 1; i < tree.length; i++) this.forEachAtom(tree[i], visit);
+    }
+    atoms(name, out = [], tree = this.parse(name)) {
+        this.forEachAtom(tree, node => out.push(node[0]));
+        return out;
+    }
+    // Apply all moves once, including when the player exchanged two names.
+    // $$ parameters in a metarule are not references to personal rules.
+    replaceNames(tree, moves) {
+        let changed = false;
+        this.forEachAtom(tree, node => {
+            if (node[0].startsWith("$$") || !moves.has(node[0])) return;
+            node[0] = moves.get(node[0]);
+            changed = true;
+        });
+        return changed;
+    }
+    rename(name, moves) {
+        if (!moves.size || !name) return name;
+        const tree = this.parse(name);
+        return this.replaceNames(tree, moves) ? this.stringify(tree) : name;
+    }
     renameReferences(src, dst) {
-        const names = new Map([[src, dst]]);
+        const moves = new Map([[src, dst]]), names = new Map();
         return name => {
             if (typeof name !== "string" || !name.includes(src)) return name;
-            if (!names.has(name)) {
-                const tree = this.parse(name);
-                names.set(name, this.replaceNameByName(tree, src, dst) ? this.stringify(tree) : name);
-            }
+            if (!names.has(name)) names.set(name, this.rename(name, moves));
             return names.get(name);
         };
     }
     replaceNameByName(r, src, dst) {
-        if (r[0] === src && r.length === 1) {
-            r[0] = dst;
-            return true;
-        }
-        let changed = false;
-        for (const sub of r.slice(1)) {
-            if (this.replaceNameByName(sub, src, dst)) changed = true;
-        }
-        return changed;
+        return this.replaceNames(r, new Map([[src, dst]]));
     }
 }
 const assert = new AssertionSystem;

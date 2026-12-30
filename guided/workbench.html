@@ -1,8 +1,12 @@
 <!doctype html><html lang="zh-CN"><head><script src="app/theme.js"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>证明工作台</title><link rel="stylesheet" href="engine/original.css"><link rel="stylesheet" href="styles/workbench.css"><link rel="stylesheet" href="styles/theme.css"><link rel="stylesheet" href="styles/workbench-dark.css"><link rel="stylesheet" href="styles/rule-manager.css"><link rel="stylesheet" href="styles/type-folder-tree.css"></head><body>
     <div hidden><i id="ach"></i><i id="stat"></i><i id="creer"></i></div><div id="panel">
 <div id="panel-1" class="work-area">
-<nav class="work-nav"><strong>推理工作区</strong><button type="button" class="toggle-reference" aria-expanded="true">收起规则库</button></nav>
-<p id="hs-notice" role="status" hidden></p><nav id="classic-sheets" aria-label="推理表"></nav>
+<div class="work-nav">
+    <nav id="classic-sheets" aria-label="推理表"></nav>
+    <button type="button" class="toggle-layout">左右排列</button>
+    <button type="button" class="toggle-reference" aria-expanded="true">收起规则库</button>
+</div>
+<p id="hs-notice" role="status" hidden></p>
 <div class="lanes">
     <section class="reference-lane" aria-label="规则库">
         <nav class="shelf-tabs" aria-label="规则分类">
@@ -45,42 +49,72 @@
             <div id="sysfn-list" class="list"></div>
         </div>
     </section>
+    <div class="lane-divider" role="separator" tabindex="0" aria-label="规则库大小"></div>
     <section class="proof-lane" aria-label="推理证明">
         <div class="lane-scroll">
             <div id="copygateD-wrapper"><div id="copygateD"></div></div>
             <div class="list-wrapper"><div id="prop-list" class="list"></div></div>
-            <div class="cmd-btns">
-                <button type="button" data-command>推导(d)</button>
-                <button type="button" data-command class="hide" id="hyp-btn">假设(hyp)</button>
-                <span id="macro-btns" class="classic-macro-controls hide">
-                    <button type="button" data-command>录制定理(macro)</button>
-                    <button type="button" data-command>查看推导(entr)</button>
-                    <button type="button" data-command>展开推导(inln)</button>
-                    <button type="button" data-command>删除规则(del)</button>
+            <section id="assist-preview" aria-label="推导预览" hidden>
+                <div class="assist-heading">推导预览 · 尚未提交</div>
+                <div id="assist-rows"></div>
+                <div id="assist-message" role="status"></div>
+            </section>
+        </div>
+    </section>
+</div>
+<div class="footer">
+        <div class="input-divider" role="separator" tabindex="0" aria-label="命令栏高度" aria-orientation="horizontal"></div>
+        <div class="command-toolbar">
+            <div role="tablist" aria-label="命令分类" aria-orientation="vertical" hidden>
+                <button type="button" id="classic-ordinary-tab" role="tab" aria-selected="true" aria-controls="classic-tools">普通命令</button>
+                <button type="button" id="classic-forward-tab" role="tab" aria-selected="false" aria-controls="classic-forward-tools" tabindex="-1">局部推导</button>
+            </div>
+            <div id="classic-tools" class="cmd-btns" role="tabpanel" aria-labelledby="classic-ordinary-tab">
+                <span id="classic-shared">
+                    <button type="button" data-command="d" aria-label="推导(d)">推导</button>
+                    <button type="button" data-command="hyp" aria-label="假设(hyp)" class="hide" id="hyp-btn">假设</button>
+                    <span id="macro-btns" class="classic-macro-controls hide">
+                        <button type="button" data-command="macro" aria-label="录制定理(macro)">录制</button>
+                        <button type="button" data-command="entr" aria-label="查看推导(entr)">查看推导</button>
+                        <button type="button" data-command="inln" aria-label="展开推导(inln)">展开推导</button>
+                    </span>
+                    <button type="button" data-command="pop" aria-label="撤销末行(pop)">撤销末行</button>
+                    <button type="button" data-command="clear" aria-label="清空推理表(clear)">清空表</button>
+                    <button type="button" hidden data-assist="d msbt&gt;">正向改写</button>
+                    <button type="button" hidden data-assist="d msbt&lt;">反向改写</button>
+                    <button type="button" hidden data-assist="match">匹配前提</button>
+                    <button type="button" hidden data-assist="mcpt">命题推理</button>
+                    <button type="button" hidden data-assist="mcnt">量词换名</button>
+                    <button type="button" hidden data-command="name" aria-label="行命名(name)">行命名</button>
                 </span>
-                <button type="button" data-command class="hide" id="dir-btn">新建文件夹(mkdir)</button>
-                <button type="button" data-command class="hide" id="rename-btn">重命名(rename)</button>
-                <button type="button" data-command>元规则(meta)</button>
-                <button type="button" data-command>撤销(pop)</button>
-                <button type="button" data-command>清空(clear)</button>
+                <button type="button" data-command="meta" aria-label="元规则(meta)">元规则</button>
+                <button type="button" data-command="del" aria-label="删除规则(del)" class="hide" id="del-btn">删除规则</button>
+                <button type="button" data-command="mkdir" aria-label="新建文件夹(mkdir)" class="hide" id="dir-btn">新建文件夹</button>
+                <button type="button" data-command="rename" aria-label="重命名(rename)" class="hide" id="rename-btn">重命名</button>
+            </div>
+            <div id="classic-forward-tools" class="cmd-btns" role="tabpanel" aria-labelledby="classic-forward-tab" hidden>
+                <button type="button" hidden data-assist="cond">局部假设</button>
+                <button type="button" hidden data-assist="var">任取变量</button>
+                <button type="button" hidden data-assist="pop">收回一层</button>
             </div>
         </div>
-        <div class="footer">
-            <output id="hint" role="status"></output>
-            <ul id="autocomplete-list" class="autocomplete-list" style="display:none"></ul>
-            <div class="classic-command">
-                <div class="classic-command-field"><textarea id="action-input" rows="2" spellcheck="false" aria-label="推理命令"></textarea></div>
+        <output id="hint" role="status"></output>
+        <ul id="autocomplete-list" class="autocomplete-list" style="display:none"></ul>
+        <div class="classic-command">
+            <div class="classic-command-field"><textarea id="action-input" rows="2" spellcheck="false" aria-label="推理命令"></textarea></div>
+            <div class="classic-actions">
+                <button type="button" id="assist-check" hidden disabled>预览推导</button>
                 <button type="button" id="classic-execute">执行</button>
                 <button type="button" id="classic-cancel">取消</button>
             </div>
         </div>
-    </section>
 </div>
 </div>
 <div id="panel-2" class="work-area"><div class="tlist"><div class="float-type"></div>
 <nav class="work-nav">
     <strong>类型工作区</strong>
     <button id="retry" hidden aria-describedby="tt-status">重试未通过的行</button>
+    <button type="button" class="toggle-layout">左右排列</button>
     <button class="toggle-reference" aria-expanded="true">收起公理表</button>
 </nav>
 <div class="lanes"><section class="reference-lane"><div class="lane-scroll"><label id="displayPi-label" class="hide"><input type="checkbox" id="displayPi" />箭头表示依赖函数</label>
@@ -91,7 +125,9 @@
                     <div class="list" id="type-list">
                     </div>
                 </div>
-                </div></section><section class="proof-lane" aria-label="类型证明">
+                </div></section>
+    <div class="lane-divider" role="separator" tabindex="0" aria-label="公理表大小"></div>
+    <section class="proof-lane" aria-label="类型证明">
                 <nav class="type-bar" aria-label="类型证明行导航">
                     <button type="button" id="type-add">＋ 新增一行</button>
                     <input type="search" id="type-search" placeholder="查定义、公式或注释" aria-label="查找类型证明行">

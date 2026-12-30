@@ -1,7 +1,7 @@
 import {nativeRewards,nativeRewardGroups} from '../data/economy-map.mjs';
 import {account,allTolls,buyToll,canEnter} from '../course/economy.mjs';
 import {recordCurrencyAchievements} from '../course/achievements.mjs';
-import {electiveById,electives,offers,naturalGate,missing} from './model.mjs';
+import {electiveById,electives,offers,naturalGate,missing,lessonShortcuts,hasLessonAccess} from './model.mjs';
 import {stages} from './budget.mjs';
 export {readOptions} from './options.mjs';
 
@@ -15,20 +15,34 @@ function recorded(records,id,suffix=''){
         (formerPair.has(id)&&records.has(formerPair.get(id)+suffix));
 }
 const coins=new Map([...[...nativeRewards].flatMap(([,coins])=>coins),...nativeRewardGroups].map(c=>[c.sourceLine,c]));
-const route=stages.map(([id,lines])=>[allTolls.find(g=>g.id===id),lines.map(n=>coins.get(n))]);
+const route=stages.map(([id,lines])=>{
+    const gate=allTolls.find(g=>g.id===id);
+    // A hint sold on the same map cell is credited towards that shortcut.
+    const payments=allTolls.filter(t=>t===gate||gate.shortcut&&t.hint&&t.sourceLine===gate.sourceLine);
+    return {gate,payments,awards:lines.map(n=>coins.get(n))};
+});
 
-// In tenths of a microgram. Work backwards from the last necessary payment.
-// Each coin is counted once at its first possible collection on this route.
-export function reserve(global,rewards,tasks){
+// Count unclaimed awards once, at the first stage where they can be earned.
+// The greatest cumulative deficit is the cash needed now. Paying a gate
+// reduces deficits from that point on, never the cost of earlier stages.
+// All intermediate sums are in tenths of a microgram.
+export function reserve(global,rewards,tasks,after){
     const owned=new Set(global[0]);
     const prices=account(global,rewards,tasks).shortcutPrices;
-    let need=0;
-    for(let i=route.length-1;i>=0;i--){
-        const [gate,awards]=route[i];
-        if(!canEnter(global,'survival',gate,tasks))need+=Math.round(10*(gate.shortcut?prices[gate.id]:gate.cost));
+    let need=0,deficit=0;
+    const credits=[];
+    for(const {gate,payments,awards} of route){
         for(const coin of awards)if(!owned.has(coin.id)&&!owned.has(coin.hash))
-            need=Math.max(0,need-Math.round(10*coin.amount));
+            deficit-=Math.round(10*coin.amount);
+        if(canEnter(global,'survival',gate,tasks))continue;
+        const cost=Math.round(10*(gate.shortcut?prices[gate.id]:gate.cost));
+        if(after&&cost)for(const payment of payments){
+            credits.push([payment.id,need,Math.min(cost,Math.round(10*payment.cost))]);
+        }
+        deficit+=cost;
+        need=Math.max(need,deficit);
     }
+    if(after&&need)for(const [id,prior,credit] of credits)after[id]=Math.max(prior,need-credit)/10;
     return need/10;
 }
 export function ledger(global,options,creative,rewards,tasks){
@@ -36,18 +50,20 @@ export function ledger(global,options,creative,rewards,tasks){
     const owned=offers.filter(o=>creative||(o.id==='kitN'?
         flags.some(s=>s==='kit+*'||rewards.get(s)?.name==='kit+*'):records.has(o.id))).map(o=>o.id);
     const passed=electives.filter(q=>recorded(records,q.id)).map(q=>q.id);
+    const shortcuts=lessonShortcuts.filter(o=>records.has(o.id)).map(o=>o.lesson);
     const hints=Object.fromEntries(electives.map(q=>[q.id,creative?q.hints.length:
         q.hints.filter((_,i)=>recorded(records,q.id,'.'+i)).length]));
     const computers=['natop','dZop'].flatMap((name,i)=>flags.some(s=>s===name||rewards.get(s)?.name===name)?['NZ'[i]]:[]);
     const tools=[...new Set(flags.map(s=>rewards.get(s)?.name).filter(Boolean))];
     // In the native map the payment and the kit pickup are separate cells.
     const naturalClaim=!owned.includes('kitN')&&canEnter(global,'survival',naturalGate,tasks);
-    return {...options,owned,passed,hints,creative,computers,tools,naturalClaim,lines:flags.map(s=>tasks.get(s)?.sourceLine).filter(Boolean),
-        reserve:!creative&&(records.size||options.enabled)?reserve(global,rewards,tasks):0};
+    const reserveAfter={};
+    return {...options,owned,passed,shortcuts,hints,creative,computers,tools,naturalClaim,lines:flags.map(s=>tasks.get(s)?.sourceLine).filter(Boolean),
+        reserveAfter,reserve:!creative&&(records.size||options.enabled)?reserve(global,rewards,tasks,reserveAfter):0};
 }
 
 export function checkAccess(item,state){
-    if(!item||!state.enabled)throw Error('请先在「存档与设置」中开启「选修课与数系工具」。');
+    if(!item||!state.enabled)throw Error('请先在「存档与设置」中开启「选修课与辅助工具」。');
     if(missing(item,state).length)throw Error('尚未满足前置条件。请在书页查看缺少的练习或工具。');
 }
 export function credit(global,item,creative){
@@ -78,8 +94,8 @@ export function transact(global,creative,rewards,tasks,change,optional=false){
 }
 export function buyExtra(wallet,state,rewards,tasks,id,step){
     const hint=step!==undefined;
-    const item=hint?electiveById.get(id):offers.find(o=>o.id===id);
-    if(!hint&&state.enabled&&item&&state.owned.includes(id))return false;
+    const item=hint?electiveById.get(id):offers.find(o=>o.id===id)??lessonShortcuts.find(o=>o.id===id);
+    if(!hint&&state.enabled&&item&&(item.lesson?hasLessonAccess(item.lesson,state):state.owned.includes(id)))return false;
     checkAccess(item,state);
     if(state.creative)return false;
     if(id==='kitN'){

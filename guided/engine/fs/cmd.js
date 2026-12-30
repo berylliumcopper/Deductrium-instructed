@@ -4,8 +4,8 @@ import { ASTMgr } from "./astmgr.js";
 import { ASTParser } from "./astparser.js";
 import { RuleParser } from "./metarule.js";
 import { SavesParser } from "./savesparser.js";
-import { previewSystem, stageRules, publishRules, inlineProof, requireExpandable } from "./proof-scope.js";
-const commandText = value => value.replaceAll("`", "'");
+import { previewSystem, stageRules, publishRules, inlineProof, requireExpandable, nameProofRow } from "./proof-scope.js";
+import { commandText, commandWords, isMetaShortcut, proofIndex, validProofName } from "./proof-names.js";
 
 export class FSCmd {
     cmdBuffer = [];
@@ -23,15 +23,18 @@ export class FSCmd {
     constructor(gui) {
         this.gui = gui;
         const actionInput = this.gui.actionInput;
-        gui.propositionList.closest("#panel").addEventListener("keydown", e => {
-            if (e.key === "Escape") {
+        gui.propositionList.closest("#panel-1").addEventListener("keydown", e => {
+            // Other editors, including rule search, own their Escape key.
+            // actionInputKeydown already handles Escape in the command box.
+            if (e.key === "Escape" && !e.isComposing && !e.defaultPrevented &&
+                !e.target.closest("input,textarea,select,[contenteditable]")) {
                 this.cancel();
                 return false;
             }
         });
         actionInput.addEventListener("keydown", e => {
             e.stopPropagation();
-            this.actionInputKeydown(e);
+            if (!e.isComposing) this.actionInputKeydown(e);
         });
         this.clearCmdBuffer();
         actionInput.addEventListener("blur", ev => {
@@ -58,7 +61,7 @@ export class FSCmd {
         // autoComplete:
         let currentIndex = this.autoCompleteIdx;
         const list = document.getElementById("autocomplete-list");
-        if (e.key === "Escape") {
+        if (e.key === "Escape" && !e.isComposing) {
             this.cancel();
             return false;
         }
@@ -153,6 +156,8 @@ export class FSCmd {
             const rule = gui.metarules.includes(name) && gui.formalSystem.metaRules[name];
             if (!rule || args.length >= rule.conditionDeductionIdxs.length + rule.replaceNames.length) return false;
             if (!args.every(v => typeof v === "string")) return false;
+        } else if (op === "name") {
+            if (!gui.optionalEnabled || count > 2 || count === 2 && proofIndex(gui.getProps(),name) < 0) return false;
         } else if (!["d","meta","copy"].includes(op)) {
             if (!gui.unlockedMacro) return false;
             if (op === "hyp" && !gui.unlockedHyp || op === "rename" && !gui.unlockedRename ||
@@ -196,6 +201,10 @@ export class FSCmd {
     actionInputChange() {
         const value = commandText(this.gui.actionInput.value);
         let list = [];
+        if(this.gui.optionalEnabled && this.cmdBuffer[0]==="name" && this.cmdBuffer.length===1){
+            this.showhints(this.rowHints(value));
+            return;
+        }
         if(this.cmdBuffer[0]==="d" && this.cmdBuffer.length>=2){
             this.showhints(this.argumentHints(value));
             return;
@@ -258,7 +267,8 @@ export class FSCmd {
             }
             // cmd, only for empty cmdbuffer
             if (value && this.cmdBuffer.length === 0) {
-                const unlockedCmd = ["pop", "clear"];
+                const unlockedCmd = this.gui.localInput||this.gui.savedLocalInput ? ["clear"] : ["pop", "clear"];
+                if(this.gui.optionalEnabled)unlockedCmd.push("name");
                 if (!document.getElementById("hyp-btn").classList.contains("hide"))
                     unlockedCmd.push("hyp");
                 if (!document.getElementById("macro-btns").classList.contains("hide"))
@@ -279,6 +289,24 @@ export class FSCmd {
             }
         }
         this.showhints(list);
+    }
+    rowHints(value,preview) {
+        const gui=this.gui,rows=gui.formalSystem.propositions,filter=value.trim(),suggestions=[];
+        const exact=proofIndex(rows,filter,!!gui.optionalEnabled);
+        for(let i=0;i<rows.length&&suggestions.length<16;i++){
+            const row=rows[i],label="p"+i,name=gui.optionalEnabled&&row.proofName,byName=name&&name.startsWith(filter);
+            if(i!==exact&&!byName&&!String(i).startsWith(filter)&&!label.startsWith(filter.toLowerCase()))continue;
+            if(proofCell(gui.propositionList,i)?.classList.contains("p-match-failed"))continue;
+            let hint=this.astparser.stringifyTight(row.value);
+            if(preview){
+                try{hint+="　⇒　"+preview(i)}catch{continue}
+            }
+            const left=document.createElement("span"),right=document.createElement("span");
+            left.className="cmd";left.textContent=label+(name?" "+name:"");
+            right.className="hint";right.textContent=hint;
+            suggestions.push([[left,right],byName&&filter?name:String(i),true]);
+        }
+        return suggestions;
     }
     argumentHints(value) {
         if(this.cmdBuffer.includes("## error"))return [];
@@ -306,20 +334,8 @@ export class FSCmd {
                 replaceValues:values.map(text=>this.astparser.parse(text))});
             return this.astparser.stringifyTight(scratch.propositions[i].value);
         };
-        if(remaining){
-            if(!/^p?-?\d*$/i.test(value.trim()))return [];
-            const filter=value.trim().replace(/^p/i,"");
-            const rows=system.propositions;
-            for(let i=0;i<rows.length&&suggestions.length<16;i++){
-                if(filter.startsWith("-") ? rows.length+Number(filter)!==i : !String(i).startsWith(filter))continue;
-                if(proofCell(gui.propositionList, i)?.classList.contains("p-match-failed"))continue;
-                let hint=this.astparser.stringifyTight(rows[i].value);
-                if(remaining===1&&!replaceNames.length){
-                    try{hint+="　⇒　"+result([...inputs,i],[])}catch{continue}
-                }
-                suggestion("p"+i,hint,String(i));
-            }
-        }else if(value.trim()&&args.length+1===conditions.length+replaceNames.length&&!value.includes("##")){
+        if(remaining)return this.rowHints(value,remaining===1&&!replaceNames.length?i=>result([...inputs,i],[]):null);
+        if(value.trim()&&args.length+1===conditions.length+replaceNames.length&&!value.includes("##")){
             try{suggestion("结论预览",result(inputs,[...args.slice(conditions.length),value]),value)}catch{}
         }
         return suggestions;
@@ -333,6 +349,7 @@ export class FSCmd {
         if (this.escClear) {
             this.views.length = 0;
             this.cmdBuffer = [];
+            this.gui.savedLocalInput=this.gui.parkedAssist=false;
             this.gui.actionInput.value = "";
             this.gui.hintText.innerText = TR("请输入命令");
             if (!this.gui.isMobile)
@@ -358,7 +375,7 @@ export class FSCmd {
         }
         // Inserting a hypothesis may renumber the existing premises.
         const props = op === "hyp" ? structuredClone(live.propositions) : live.propositions.slice();
-        const simple = op === "d";
+        const simple = op === "d" || op === "name";
         const trial = simple ? stageRules(live,props) : previewSystem(live,props);
         const gui = Object.assign(Object.create(original), {
             formalSystem:trial, deductions:simple ? original.deductions : original.deductions.slice(),
@@ -420,7 +437,7 @@ export class FSCmd {
         };
     }
     execLine(input) {
-        const queue = input.replaceAll(/\s([@=\+\-\*XUI><&\|\\]|<>)\s/g, "$1").replaceAll(/([,\(\:])\s+/g, "$1").split(" ").filter(Boolean);
+        const queue = commandWords(input);
         this.cmdBuffer = [];
         this.lineTokens = queue;
         let ok = false;
@@ -432,8 +449,14 @@ export class FSCmd {
                 }
                 this.queuedCount = queue.length - i - 1;
                 this.cmdBuffer.push(queue[i]);
-                if (this.execCmdBuffer() === false || this.cmdBuffer.at(-1) === "## error")
+                if (this.execCmdBuffer() === false || this.cmdBuffer.at(-1) === "## error") {
+                    // An unknown early premise can leave several arguments
+                    // unread. Keep the original line for correction and sheet
+                    // restore. Esc can still back up through the parsed prefix.
+                    if (this.queuedCount && !this.batch && this.cmdBuffer.at(-1) === "## error")
+                        this.gui.actionInput.value = input;
                     return false;
+                }
             }
             ok = true;
         } finally {
@@ -471,6 +494,9 @@ export class FSCmd {
                     return;
                 }
                 case "d": return this.execDeduct();
+                case "name":
+                    if(this.gui.optionalEnabled)return this.execName();
+                    break; // A legacy user macro can itself be called "name".
                 // case "help": return this.execHelp();
                 case "clear": return this.execClear();
                 case "pop": return this.execPop();
@@ -516,7 +542,7 @@ export class FSCmd {
                     catch (e) {
                         // do nothing but wait for unknown cmd
                     }
-                    if (cmdBuffer[0][0] === "m" && this.gui.metarules.includes(cmdBuffer[0].slice(1))) {
+                    if (isMetaShortcut(this.gui,cmdBuffer[0])) {
                         cmdBuffer[0] = cmdBuffer[0].slice(1);
                         cmdBuffer.unshift("meta");
                         return this.execCmdBuffer();
@@ -533,12 +559,51 @@ export class FSCmd {
             return false;
         }
     }
+    execName() {
+        const {cmdBuffer,gui}=this,rows=gui.formalSystem.propositions;
+        const fail=message=>{
+            this.escClear=true;
+            this.clearCmdBuffer();
+            gui.hintText.innerText=TR(message);
+            return false;
+        };
+        if(cmdBuffer.length===1){
+            gui.hintText.innerText=TR("请输入行号或点选要命名的行。");
+            return;
+        }
+        const index=proofIndex(rows,cmdBuffer[1]);
+        if(index<0)return fail("当前推理表中没有这一行。");
+        cmdBuffer[1]=index;
+        if(cmdBuffer.length===2){
+            gui.hintText.innerText=TR("请给")+" p"+index+TR(" 取名。输入 . 可取消已有行名。");
+            return;
+        }
+        const name=[".","/","\\","0"].includes(cmdBuffer[2])?"":cmdBuffer[2];
+        if(name&&!validProofName(name))return fail("行名用小写英文字母开头，后面可用字母、数字和下划线。p 加数字保留给行号。");
+        if(name&&rows.some((row,i)=>i!==index&&row.proofName===name))return fail("这个行名已在当前推理表中使用。");
+        this.beforeWrite();
+        nameProofRow(rows,index,name);
+        gui.updateProofName?.(index,name);
+        this.clearCmdBuffer();
+    }
+    // An expansion accepts either a rule or a row. Keep the old rule
+    // shortcuts (including "." for the last rule) when a name is ambiguous.
+    expansionTarget(value,rows) {
+        if(!this.gui.optionalEnabled||value===".")return value;
+        const i=proofIndex(rows,value);
+        if(i<0)return value;
+        // A quick rule may be callable before its first use. Probe only
+        // ambiguous inputs, with the same permissions as an ordinary d.
+        const id=String(value).trim();
+        if((rows[i].proofName===id||Object.hasOwn(this.gui.formalSystem.deductions,id))&&this.gui.lookupRule(id))return id;
+        return "p"+i;
+    }
     // Navigation is presentation state. The live formal system always owns
     // the proof being edited, even if a nested view or parser fails.
     views = [];
     execExpand() {
         const {gui,views,cmdBuffer} = this;
-        const item = cmdBuffer.length > 1 ? cmdBuffer.pop() : null;
+        const item = cmdBuffer.length > 1 ? this.expansionTarget(cmdBuffer.pop(),gui.displayProps()) : null;
         if (item !== null) {
             try {
                 const parent = gui.displayProps();
@@ -596,7 +661,7 @@ export class FSCmd {
             return;
         }
         try {
-            cmdBuffer[1] = this.ruleName(cmdBuffer[1]).replace(/^p(?=\d+$)/, "");
+            cmdBuffer[1] = this.ruleName(this.expansionTarget(cmdBuffer[1],formalSystem.propositions)).replace(/^p(?=\d+$)/, "");
             const trial = previewSystem(formalSystem, formalSystem.propositions.slice());
             const inlineRule = !trial.propositions[cmdBuffer[1]];
             requireExpandable(trial,inlineRule ? cmdBuffer[1] : trial.propositions[cmdBuffer[1]].from?.deductionIdx);
@@ -784,6 +849,10 @@ export class FSCmd {
         if (this.queuedCount) this.queuedRules = trial;
         return trial;
     }
+    refreshRowPrompt() {
+        const suffix=this.gui.hintText.querySelector(".row-reference-hint");
+        if(suffix)suffix.textContent=TR(this.gui.optionalEnabled?"的行号或行名，或点选定理":"的行号，或点选定理");
+    }
     execDeduct() {
         const cmdBuffer = this.cmdBuffer;
         const hintText = this.gui.hintText;
@@ -801,6 +870,12 @@ export class FSCmd {
         let deduction;
         if (cmdBuffer[1].startsWith("d "))
             cmdBuffer[1] = cmdBuffer[1].slice(2);
+        if(cmdBuffer[1]==="."&&!this.lastDeduction){
+            this.escClear=true;
+            this.clearCmdBuffer();
+            hintText.innerText=TR("当前推理表还没有上一条推理规则。请在 d 后写出规则名。");
+            return false;
+        }
         const ruleName = this.ruleName(cmdBuffer[1]);
         const trial = this.ruleSystem(ruleName);
         try {
@@ -825,9 +900,8 @@ export class FSCmd {
         const writtenConditions = new Array(condLength); // conditions already inputted by user, used for hint
         let j = 0;
         for (let i = 2; i < 2 + condLength && i < curLength; i++, j++) {
-            let idx = Number(String(cmdBuffer[i]).replace(/^p(?=\d+$)/i,""));
-            idx = idx < 0 ? formalSystem.propositions.length + idx : idx;
-            if (!formalSystem.propositions[idx]) {
+            const idx = proofIndex(formalSystem.propositions,cmdBuffer[i],!!this.gui.optionalEnabled);
+            if (idx < 0) {
                 cmdBuffer.push("## error");
                 hintText.innerText = TR("推理已取消：条件定理不存在");
                 return;
@@ -878,7 +952,11 @@ export class FSCmd {
                     this.escClear = false;
                 //wait for conditionIdx input
                 const waitCond = deduction.conditions[cmdBuffer.length - 2];
-                infoWrap.innerHTML = TR("请输入条件") + this.astparser.stringify(waitCond) + TR("的定理编号，或点选定理");
+                infoWrap.textContent = TR("请输入条件") + this.astparser.stringify(waitCond);
+                const suffix=document.createElement("span");
+                suffix.className="row-reference-hint";
+                infoWrap.append(suffix);
+                this.refreshRowPrompt();
                 for (let i = 0; i < this.gui.formalSystem.propositions.length; i++) {
                     try {
                         trial.deduct({
@@ -998,7 +1076,15 @@ export class FSCmd {
             this.gui.updateDeductionList();
         }
     }
+    localPopHint() {
+        return TR("没有可收回的假设或变量。要撤销表中最后一行，请点「撤销末行」。");
+    }
     execPop() {
+        if(this.guardLocalPop){
+            this.clearCmdBuffer();
+            this.gui.hintText.innerText=this.localPopHint();
+            return false;
+        }
         this.beforeWrite();
         this.gui.formalSystem.removePropositions(1);
         this.gui.updatePropositionList(true);
@@ -1226,8 +1312,9 @@ export class FSCmd {
             return;
         this.resetFailure();
         const cmdBuffer = this.cmdBuffer;
-        if (cmdBuffer.length === 1 && cmdBuffer[0] === "meta" && idx.startsWith("m") &&
-            this.gui.metarules.includes(idx.slice(1))) return this.submit(idx.slice(1));
+        if(this.gui.optionalEnabled&&cmdBuffer[0]==="name"&&cmdBuffer.length===1&&/^p\d+$/.test(idx))return this.submit(idx);
+        if (cmdBuffer.length === 1 && cmdBuffer[0] === "meta" && isMetaShortcut(this.gui,idx))
+            return this.submit(idx.slice(1));
         // click prop just for copy
         if (idx.startsWith("p") && !cmdBuffer.length || cmdBuffer[0] === "copy") {
             cmdBuffer.push("copy");

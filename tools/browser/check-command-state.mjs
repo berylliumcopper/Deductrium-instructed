@@ -52,6 +52,23 @@ try {
         await input.press('Escape');
     };
 
+    // Candidate selection in the IME belongs to the text editor, even if
+    // the command box already has a matching completion.
+    const composing=(field,key)=>field.evaluate((el,key)=>el.dispatchEvent(
+        new KeyboardEvent('keydown',{key,isComposing:true,cancelable:true,bubbles:true})),key);
+    await frame.locator('#classic-sheets').getByRole('button',{name:'改名'}).click();
+    const nameField=frame.getByRole('textbox',{name:'推理表名称'});
+    await nameField.fill('未确认');
+    assert(await composing(nameField,'Enter'));
+    assert(await composing(nameField,'Escape'));
+    assert.equal(await nameField.inputValue(),'未确认');
+    await nameField.press('Escape');
+    assert.equal((await sheet()).name,'推理表 1');
+    await input.fill('d a');
+    await frame.locator('#autocomplete-list li').first().waitFor();
+    for(const key of ['ArrowDown','Tab','Enter'])assert(await composing(input,key),key);
+    assert.equal(await input.inputValue(),'d a');
+    await input.press('Escape');
     await run('d a1 A B d . C D');
     assert.deepEqual(await formulas(),['A>(B>A)','C>(D>C)']);
     for(const line of ['m Foo extra','clear d a1 A B d mp 0 0','pop bogus','d a1 C D extra',

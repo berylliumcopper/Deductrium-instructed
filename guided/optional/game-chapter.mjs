@@ -2,12 +2,13 @@ import {electiveById} from './model.mjs';
 import {symbolReadings} from './symbol-readings.mjs';
 
 export const gameChapter={
-    id:'game-theory', label:'第十章', title:'组合游戏理论',
+    id:'game-theory', label:'第十一章', title:'组合游戏理论',
     intro:['把两盘棋放到一起',
         '一堆石子，先走的人可以一次取光。两堆石子，每次只能从一堆取，先走的人还一定能赢吗？组合游戏理论（combinatorial game theory）研究的一个问题，就是怎样从各盘的走法看出合玩时谁占优势。先看两人走法相同的取石子游戏，再看两人各砍一种颜色的树。']
 };
 
 const question=id=>electiveById.get('opt.'+id);
+export const gameEntrance=question('game.clash').anchor;
 const before=id=>question(id).sourceLine;
 const concept=(id,title,text,example)=>({before:before(id),title,text,example});
 const reading=(id,title,paragraphs,example)=>({before:before(id),title,paragraphs,example});
@@ -26,7 +27,7 @@ function group(title,intro,items){
 }
 
 const play={
-    id:'games-play',previous:['games-piles','games-decision'],
+    id:'games-play',previous:['games-piles','games-decision'],entrance:[gameEntrance],previousEntrance:[1092],
     title:'公平游戏的胜负',
     lead:'桌上有两颗石子。每次从一堆取走至少一颗，轮到谁时没得取，谁就输。堆在一起，先手能一次拿完。分成两堆，先手只能拿一颗，最后一颗就留给了后手。换成两堆各一百颗，后手还能保证赢吗？',
     blocks:[
@@ -45,7 +46,7 @@ const play={
             '用 heapB n 表示一堆 n 颗石子。比如从 heapB 3 可以走到 heapB 2、heapB 1 或 heapB 0。现在面前有两堆石子，分别有 3 颗和 2 颗。把这两堆看作一盘棋，就能像刚才一样用 firstB、lastB 写出先手和后手的胜法。',
             'firstB (sumB (heapB 3) (heapB 2))　两堆分别有 3、2 颗时的先手胜法\nlastB (sumB x y)　两盘合玩时的后手胜法'),
         concept('game.solve','每局都会结束，还缺什么',
-            '想象起点有无穷多扇门，每扇都直通终点。随便走一步就结束了，逐扇查完却办不到。先限定每间屋子都标明门数 n，门号用你在「定义有限类型 Fin」里写的 Fin n。这样的树叫 MiniB。把每个 n 换成门号类型 Fin n，就能把它当作普通棋局来读。',
+            '想象起点有无穷多扇门，每扇都直通终点。随便走一步就结束了，逐扇查完却办不到。先限定每间屋子都标明门数 n，门号用第 9.1 节「定义有限类型 Fin」中的 Fin n。这样的树叫 MiniB。把每个 n 换成门号类型 Fin n，就能把它当作普通棋局来读。',
             'MiniB := Wn:nat,Fin n\nview u　把 u : MiniB 看成一盘 Board 中的棋')
     ],
     visual:'gameDoors',figureBefore:before('game.clash'),
@@ -58,14 +59,14 @@ const play={
             ['game.clash','证明同一局面不可能同时有先手和后手的必胜策略。'],
             ['game.mirror','两盘都从 x 开始，构造后手的必胜策略。想试试双方走法不同的游戏，做完这题就可以直接去第 3 节「红蓝树的比较」。']
         ]),
-        group('对方最后才选棋，你能先挑一盘稳赢吗？','桌上只有一本棋谱。你先读完整本书，摆好自己的一盘棋。对方看完你的摆法，再翻到任意一页，拿那一页的棋跟你的合玩。即使书里只有空局和一步就结束的棋，你也得用同一盘棋应付两种选择。',[
+        group('对方最后才选棋，你能先挑一盘稳赢吗？','对方给你一本棋谱，也就是一个按页码查棋局的函数 f。你先摆好一盘棋。对方看过你的摆法，再指定一个页码 i，拿那一页的棋 f i 跟你的合玩。即使书里只有空局和一步就结束的棋，你也得用同一盘棋应付两种选择。',[
             ['game.book','对任意棋谱 f，先交出一盘 x。再对每个页码 i，给出你在 x 和 f i 合玩时先走取胜的策略。']
         ]),
         group('多一张停手券，胜负会翻转吗？','先摆两堆石子，一堆 2 颗，另一堆 3 颗。然后在桌上多放一张共用的券。轮到谁，谁就可以用掉它，这一回合不取石子，把机会交给对方。哪怕石子已经取完，只要券还在，就还有一步能走。',[
             ['game.piles','不发券。左堆 n+k+1 颗，右堆 n 颗，给出先手胜法。'],
             ['game.ticket','发一张券。两堆分别有 2n 颗和 2n+1 颗，证明这次后手能赢。']
         ]),
-        group('能写一个程序，替每盘棋找出赢家吗？','给程序一棵游戏树。它要选出获胜的一方，还得交出这一方怎样应对每一步的策略。能否做到，和每个局面有多少种选择有关。',[
+        group('能写一个程序，替每盘棋找出赢家吗？','给程序一棵游戏树。它要选出获胜的一方，还得交出这一方怎样应对每一步的策略。能否做到，和每个局面有多少种选择有关。下面两题互不依赖。第一题用到第 9.1 节的有限类型，第二题用到第 8.4 节的「能否统一消去双重否定」。没学过的题可以先留着。',[
             ['game.solve','每间屋子都有一张完整的有限门号表。判断谁能赢，并给出策略。'],
             ['game.limit','允许任意门号类型。证明不存在一个通用函数，能把“先手没有必胜策略”的证明变成后手策略。']
         ])
@@ -76,7 +77,7 @@ const play={
 };
 
 const equivalence={
-    id:'games-equivalence',previous:[],
+    id:'games-equivalence',previous:[],entrance:[gameEntrance],previousEntrance:[1092],
     title:'公平游戏的等价与消去',
     lead:'一盘棋只有一扇门，另一盘有两扇门，所有门都直通终点。两盘的走法数不同，合玩时却恰好轮到后手走完最后一步。能不能把这两盘看作等价？如果各自再添一盘棋，原先的差别会不会被遮住？',
     blocks:[
@@ -103,7 +104,7 @@ const equivalence={
 };
 
 const trees={
-    id:'games-trees',previous:[],
+    id:'games-trees',previous:[],entrance:['opt.game.mirror'],
     title:'红蓝树的比较',
     lead:'左边只有一根接地的蓝边，右边的蓝边顶上还接着一根红边。两盘单独玩，蓝方都能赢。哪一盘对蓝方更有利？如果把右边那条蓝底红顶的链摆上两份，能抵得过左边的一根蓝边吗？',
     blocks:[
@@ -155,7 +156,7 @@ const trees={
 };
 
 const comparison={
-    id:'games-comparison',previous:['games-transfer'],
+    id:'games-comparison',previous:['games-transfer'],entrance:['opt.rb.mirror'],
     title:'红蓝树的并和与移项',
     lead:'蓝方在 x−y 里后走能赢，写作 x ≥ y。给两边各添一根蓝边，差局里就多出一条蓝边和一条红边。它们能改变胜负吗？这一节先研究两边同添或同去一盘，再看能不能只把一盘从左边搬到右边。',
     blocks:[
@@ -198,7 +199,7 @@ const comparison={
 };
 
 const weights={
-    id:'games-halves',previous:[],
+    id:'games-halves',previous:[],entrance:['opt.rb.mirror'],
     title:'红叶和蓝叶的分量',
     lead:'一根蓝干上挂一片红叶，另一根蓝干上挂两片红叶。单独玩这两盘，蓝方无论先走还是后走都能赢。可是两盘对蓝方一样有利吗？要是把第二棵树摆上两份，能抵得过第一棵吗？',
     blocks:[
@@ -206,7 +207,7 @@ const weights={
             '把一根接地蓝边记作 B，在它顶端挂 n 片红叶，得到 Sₙ。要说 S₂ 恰好是 S₁ 的一半，需要比较两次。先把 S₁ 换色，和两份原色的 S₂ 合玩。再把两份 S₂ 换色，和原色的 S₁ 合玩。两次都让红方先走。若蓝方都有胜法，就记作 S₂+S₂ ≈ S₁。下图先画出原来的颜色，真正比较时才把右边换色。',
             'Sₙ　写作 starR n\nS₂+S₂ ≥ S₁　写作 hold (plusR (starR 2) (starR 2)) (starR 1)\nS₁ ≥ S₂+S₂　写作 hold (starR 1) (plusR (starR 2) (starR 2))'),
         concept('rb.gain','从红叶的变化读出蓝叶的变化',
-            'T₀ 是空局，T₁ 是蓝底红顶的链。以后每次在红边顶端多挂一片蓝叶。在下方「试砍红蓝树」中选 (Tₙ + Sₙ₊₁) − Tₙ₊₁，把 n 设为 1。左边是 T₁ 和 S₂，右边的 T₂ 已经换色。把右边换回原色，和 T₁ 比，多了哪一片叶子？',
+            'T₀ 是空局，T₁ 是蓝底红顶的链。以后每次在红边顶端多挂一片蓝叶。在下方的树图中选 (Tₙ + Sₙ₊₁) − Tₙ₊₁，把 n 设为 1。左边是 T₁ 和 S₂，右边的 T₂ 已经换色。把右边换回原色，和 T₁ 比，多了哪一片叶子？',
             'S₁+T₁ ≈ B　　S₂+T₂ ≈ B'),
         concept('rb.gain','把树换成题面里的参数',
             '这题只用两族树满足的等式。用 a 表示局面的类型，g x y 表示 x ≥ y，s x y 表示 x+y。取 b 为单蓝边 B，u n 为 Sₙ，v n 为 Tₙ。要说明 x ≈ y，就要同时证明 x ≥ y 和 y ≥ x。结论中用 X 连接这两份证明的类型。',
@@ -220,7 +221,7 @@ const weights={
         group('每添一片红叶，蓝方的优势就减半吗？','先让两棵多挂一片叶子的树一起挑战原树。再调过来，让原树挑战这两棵树。第二次比较还会用到一个较小的问题，单独添一片红叶，会不会让蓝方变得更强？',[
             ['rb.twins','先证 Sₙ₊₁+Sₙ₊₁ ≥ Sₙ，说明两份至少抵得上一份原树。'],
             ['rb.decrease','只比较单棵树，证明 Sₙ ≥ Sₙ₊₁。'],
-            ['rb.half','再证 Sₙ ≥ Sₙ₊₁+Sₙ₊₁。结合第一个方向，就有了减半的结论。']
+            ['rb.half','再证 Sₙ ≥ Sₙ₊₁+Sₙ₊₁。结合第一个方向，就有了减半的结论。这一步还用到第 4 节的「中间那盘不在桌上」和「两边各添一盘相同的棋」。没做过这两题，也可以先往下看蓝叶。']
         ]),
         group('改在红边上添蓝叶，蓝方能多得到多少？','同样是添一片叶子，这次添的是蓝叶。要比较添叶前后差了多少，试找一棵树，把它和旧树并排放，恰好能抵新树。这道题把两族树的关系、减半规律和比较规则都列作前提，可以直接从这些条件出发。',[
             ['rb.gain','证明 Tₙ+Sₙ₊₁ ≈ Tₙ₊₁。比如 T₁ 上长出的第一片蓝叶，增加的分量相当于一棵 S₂。']
@@ -232,7 +233,7 @@ const weights={
 };
 
 const chains={
-    id:'games-chains',previous:[],
+    id:'games-chains',previous:[],entrance:['opt.rb.mirror'],
     title:'双色链的比较',
     lead:'左边是一根蓝边，右边是一根蓝边顶上接一根红边。对蓝方来说，多一条边反而可能更差。如果两条链下半截一样长、颜色也相同，能不能直接跳过这一截，从第一处不同的地方比起？',
     blocks:[
@@ -282,7 +283,6 @@ export const gameSectionById=new Map(gameSections.map(s=>[s.id,s]));
 export const gameSectionFor=new Map(gameSections.flatMap(s=>s.questions.map(q=>[q.id,s])));
 export const gameGroupFor=new Map(gameSections.flatMap(s=>s.groups.flatMap(g=>g.questions.map(q=>[q.id,g]))));
 export const gameQuestions=gameSections.flatMap(s=>s.questions);
-export const gameEntrance=gameQuestions[0].anchor;
 export const sectionLabel=s=>'第 '+s.number+' 节　'+s.title;
 
 // The three-section edition put all fair games on the first page, and

@@ -1,6 +1,7 @@
 import {commands} from './answers-commands.mjs';
 import {answerReadings} from './answer-readings.mjs';
 import {redBlueAnswers} from './red-blue-answers.mjs';
+import {symmetryAnswers} from './symmetry-answers.mjs';
 import {typeDependencies} from '../solutions/continuous-type.mjs';
 
 // A proof may borrow only the notation or an induction principle from another
@@ -29,6 +30,7 @@ function proof(id, text, steps, extra = {}) {
 }
 
 export const answers = {
+    ...symmetryAnswers,
     ...redBlueAnswers,
     'opt.pell': proof('opt.pell',
         '从 (a,b) 出发，令 c=a+b，d=c+b，换成 (d,c)。例如 (7,5) 先变成 (17,12)，再变成 (41,29)。7² 比 2·5² 少 1，17² 比 2·12² 多 1，41² 又比 2·29² 少 1。\n为什么恰好走两步？先证 d²+a²=2c²+2b²。由此可见，每走一步，多出的 1 就换到等式另一边。走两步后又得到原方程的解。只要再证新解的两个坐标都能超过更大的下界，就可以从 (1,1) 开始对下界归纳。',

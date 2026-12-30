@@ -6,6 +6,9 @@ import {extendGuide} from '../../guided/optional/guide.mjs';
 import {answers,borrowedNotes} from '../../guided/optional/answers.mjs';
 import {trials} from '../../guided/optional/trials.mjs';
 import {readingGroups,readingOrder} from '../../guided/optional/reading-order.mjs';
+import {groupRecords} from '../../guided/engine/group-records.js';
+import {guideAccess} from '../../guided/solutions/guide-access.mjs';
+import {hasProofTool} from '../../guided/course/proof-unlocks.mjs';
 import {proofPlans} from '../../guided/solutions/proof-plan.mjs';
 import {recordedRule} from '../../guided/solutions/classic-commands.mjs';
 import {passages,passageRanges} from '../../guided/solutions/passages/index.mjs';
@@ -27,11 +30,23 @@ for(const [line,record] of Object.entries(guide.records)){
     assert(![...guide.consumers.get(+line)?.values()??[]].flat().some(l=>!original(l)));
     assert(!plans.get(+line)?.units.some(u=>!original(u.line)),line);
 }
+const access=guideAccess(full);
 let direct=0,indirect=0,rows=0,split=0;
 for(const q of readingOrder){
     const line=q.sourceLine,answer=answers[q.id]??trials[q.id];
     const record=full.records[line],plan=plans.get(line);
     assert(record.complete&&plan,q.id);
+    if(q.fsSetup){
+        const receipts=new Set(access.earlier(q,record).flatMap(entry=>entry.ids));
+        for(const id of record.tools)assert(hasProofTool(id,k=>receipts.has(k)),q.id+' missing tool link '+id);
+        const issued=new Set(q.fsSetup.flatMap(key=>groupRecords[key].map(([name])=>name)));
+        const printed=[record.insight,...record.sections.flatMap(part=>[
+            part.title,part.why,...part.commands,...(part.groups??[]).flatMap(g=>[g.title,g.why])
+        ])];
+        for(const line of printed)for(const [name] of line.matchAll(/\bm\.[a-zA-Z]\w*/g)){
+            assert(issued.has(name),q.id+' cites unavailable rule '+name);
+        }
+    }
     const earlier=plan.units.filter(u=>u.line!==line),local=plan.units.filter(u=>u.line===line);
     const use=unit=>unit.name??unit.sheet?.commands.map(recordedRule).find(Boolean);
     const commands=unit=>unit.sheet?.commands??[unit.command];

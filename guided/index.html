@@ -67,9 +67,9 @@
     <div class="switch-setting"><span>作弊模式</span><button id="cheat-switch" type="button" aria-label="作弊模式" aria-describedby="cheat-description" role="switch" aria-checked="false"></button></div>
     <p id="cheat-description">在题目旁显示「一键完成」。关闭后保留已写入的证明。</p>
   </div>
-  <div class="switch-setting"><span>选修课与数系工具</span><button id="optional-switch" type="button" aria-label="选修课与数系工具" aria-describedby="optional-help" role="switch" aria-checked="false"></button></div>
-  <p id="optional-help">增加选做题、运算律包和多项式化简器。关闭后停用 poly，保留进度、笔记和购买记录。已生成的定理仍可引用。</p>
-  <button id="open-extras" hidden>浏览选修课与数系工具</button>
+  <div class="switch-setting"><span>选修课与辅助工具</span><button id="optional-switch" type="button" aria-label="选修课与辅助工具" aria-describedby="optional-help" role="switch" aria-checked="false"></button></div>
+  <p id="optional-help">增加选修题、数系工具、2.0 推理辅助命令和类型层联动高亮。关闭后停用辅助命令和 poly，已有证明和宏仍可引用。</p>
+  <button id="open-extras" hidden>浏览选修题和数系工具</button>
   <div class="type-time-setting">
     <label for="timeSelect">类型层单行验算时限</label>
     <select id="timeSelect" aria-describedby="time-help">
@@ -91,9 +91,9 @@
 </dialog>
 
 <dialog class="switch-warning" id="optional-warning" aria-labelledby="optional-title">
-  <h2 id="optional-title">开启选修课与数系工具？</h2>
-  <p>选修进度和证明会写入当前存档，生存模式的收支与原课共用。部分实数证明在原版中无法使用，回到导学版后可恢复。</p>
-  <p>建议先下载完整备份。</p>
+  <h2 id="optional-title">开启选修课与辅助工具？</h2>
+  <p>进度、笔记和购买记录随存档保留，生存模式与原课共用余额。原版无法使用部分实数证明，重算个别代换或展开相关宏时也可能出错、丢失后续行。</p>
+  <p>建议先下载完整备份，回到导学版重算或展开这些证明。</p>
   <div class="export-actions"><button id="optional-backup">下载完整备份</button><button id="optional-cancel" autofocus>取消</button><button id="optional-confirm" class="primary">确认开启</button></div>
   <p id="optional-note" role="status"></p>
 </dialog>

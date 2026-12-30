@@ -2,11 +2,12 @@ import * as d from './lessons-definitions.mjs';
 import {redBlueLessons} from './red-blue-lessons.mjs';
 import {redBlueGoals} from './red-blue-definitions.mjs';
 import {stairLesson} from './stair-counting.mjs';
+import {symmetryLessons} from './symmetry-lessons.mjs';
 
 // Keep the short notation in the book. Expand it for the checker so a user's
 // different definition of (say) "lastB" cannot change the question. Each
 // abbreviation below is closed over earlier ones. Binders are single letters.
-function closedGoal(target, setup) {
+export function closedGoal(target, setup) {
     const definitions = new Map();
     const expand = source => source.replace(/\b[A-Za-z]\w+\b/g, name => definitions.get(name) ?? name);
     for (const row of setup) {
@@ -17,7 +18,7 @@ function closedGoal(target, setup) {
 }
 
 function lesson(number, key, anchor, requires, reward, title, target, intro, ask, hints, setup = []) {
-    const kind = number === 101 || number === 701 ? 'p' : 't';
+    const kind = key.startsWith('symmetry.') ? 'd' : number === 101 || number === 701 ? 'p' : 't';
     // Named inputs belong to the student's current notebook. Only the
     // notation supplied by the lesson is closed over by the checker.
     return {
@@ -51,11 +52,11 @@ export const playHelpers = {
     'opt.game.piles':recordB+'\npileDeck n 是 n 颗石子的记录。pileMore 添一颗石子，旧走法 i 改记为 inl i，新走法 inr true 留下原来的一整堆。例如从 2 颗增至 3 颗，原来通往 0、1 颗的两手仍在，另添一手通往 2 颗。\n若左堆记录为 d，右盘是 y，左堆走 i 后的后手胜法为 p，写 takeL d y i p 就得到原局面的先手胜法。',
     'opt.game.ticket':recordB+'\npileDeck n 是 n 颗石子的记录。添一颗时，旧走法 i 的编号变成 inl i，另添一手 inr true，留下原来的 n 颗。\n按题面的括号，动左堆是 inl i，动右堆是 inr (inl j)，用券是 inr (inr (inr true))。最里面的 inr true 是从 1 颗取到 0 颗的走法，另外两层 inr 分别选择右组和组里的券。\n两份 GameD 记录 x、y 合玩时，用 plusD x y 记录并和。waitD x y 依次接收对左盘和右盘所有走法的应答，给出后手胜法。取石子时，takeL 和 takeR 分别用来走左盘、右盘。\nrecD 是把根写成记录的 W 归纳。给定记录 x 和每个 goD x i 处的归纳假设，要证明 asD x 处的结论。',
     'opt.game.solve':'「定义有限类型 Fin」中的 Fin 0 是 False。Fin (succ n) 把 Fin n 和 True 相加，旧门号 i 改记为 inl i，新门是 inr true。这样就能分清哪一扇门是最后添的。\nverdict x 是 (firstB x)+(lastB x) 的简写。inl p 表示先手按 p 能赢，inr q 表示后手按 q 能赢。',
-    'opt.game.limit':'外面的 not 表示要反驳一个假想函数 r。给定 x : Board，r x 还需要一个输入 h : not (firstB x)，即能把任何先手胜法送到 False 的函数。r x h 的类型是 lastB x，所以若 i 是先手的一步，r x h i 就是后手在子局中的先手胜法。',
+    'opt.game.limit':'外面的 not 表示要反驳一个假想函数 r。给定 x : Board，r x 还需要一个输入 h : not (firstB x)，即能把任何先手胜法送到 False 的函数。r x h 的类型是 lastB x。要把它用在具体的门号上，先把 x 写成 treeB a f。若 i : a，r (treeB a f) h i 就是在子局 f i 中先走取胜的策略。',
     'opt.game.sym':twoBoardsB,
     'opt.game.relay':twoBoardsB,
     'opt.game.assoc':recordB+'\nplusD x y 把两份 GameD 记录合成一份并和记录。比如左桌的记录是 plusD (plusD x y) z。asD 把记录还原成局面。\nwaitD 先区分对手走哪张桌子。桌内的走法编号仍是和类型，可以用 ind_Sum 分别处理两组。比如在左桌，先区分 X ⊕ Y 与 Z，选了 X ⊕ Y 后，还要区分 X 和 Y。',
-    'opt.game.cancel':'把假设中的后手胜法记作 h。它的输入包含两层左右标签，inl (inr i) 表示走左桌的 Z，inr (inr i) 表示走右桌的 Z。目标里的后手胜法只接收一层标签，inl i 表示走 X，inr j 表示走 Y。'
+    'opt.game.cancel':'把假设中的后手胜法记作 h。把 X、Y、Z 都写成带门号和去处的根以后，就能看出 h 的输入有两层左右标签。inl (inr i) 表示走左桌的 Z，inr (inr i) 表示走右桌的 Z。目标里的后手胜法只接收一层标签，inl i 表示走 X，inr j 表示走 Y。'
 };
 
 export const lessons = [
@@ -223,4 +224,5 @@ export const lessons = [
         const {target,setup,targetLines} = redBlueGoals[key];
         return {...lesson(number,'rb.'+key,1083,requires,reward,title,target,intro,ask,hints,setup),targetLines};
     }),
+    ...symmetryLessons(lesson),
 ];

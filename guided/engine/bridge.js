@@ -1,5 +1,7 @@
 import {lessonDefinitions} from '../optional/type-families.mjs';
-import {electiveById,offers,missing} from '../optional/model.mjs';
+import {addCourseRules,checkCourseProof,courseBatches} from './course-rules.js';
+import {symmetryGrants,grantedSetup,grantAfter} from '../optional/symmetry-grants.mjs';
+import {electiveById,offers,missing,lessonShortcuts} from '../optional/model.mjs';
 import {credit,ledger,buyExtra,checkAccess,transact,keepHistory,restoreHistory,readOptions} from '../optional/ledger.mjs';
 import {prepareAlgebra,installAlgebra,addKit,generate,nativeAlgebra,cancelAlgebra} from './algebra/library.js';
 import {mode as sessionMode,creative as creativeSession,savedMode,assertMode} from '../mode.mjs';
@@ -7,9 +9,16 @@ import {hasQuestionWork,questionProof,sameQuestionWork} from './question-drafts.
 import {createClassicGUI,attachClassicEditor} from './classic-editor.js';
 import {upgradeCreativeShelf} from './library/rule-tree.mjs';
 import {ClassicSheets} from './classic-sheets.js';
+import {reasoningAccess} from '../course/reasoning.mjs';
+import {attachForwardInput} from './forward-input.js';
+import {nativeSetRows,setMacroWarnings} from './native-set-rows.js';
+import {attachDeskLayout} from './desk-layout.js';
 import {readSavedTable,writeSavedTable,validateTable} from './proof-table.js';
-import {decodeWorkspace,escapeJson,packWorkspaces,unpackWorkspaces,validateWorkspace,validateLabs,wrongRoom} from './lab-save.js';
+import {decodeWorkspace,escapeJson,packWorkspaces,unpackWorkspaces,separateLegacyLabs,
+    rememberNativeProofs,readNativeRenames,restoreNativeNames,validateWorkspace,validateLabs,wrongRoom} from './lab-save.js';
+import {explicitMacroCalls} from './assist-source.js';
 import {TTGui} from './tt/gui.js';
+import {setExpressionHighlight} from './tt/editor-highlight.js';
 import {NotebookReplay} from './tt/notebook-replay.js';
 import {searchNotebook,checkNamedInput} from './tt/type-search.js';
 import {definitionType} from './tt/definition-checks.js';
@@ -21,6 +30,8 @@ import {SavesParser as FsSave} from './fs/savesparser.js';
 import {SavesParser as TtSave} from './tt/savesparser.js';
 import {readTypeFolders,writeTypeFolders} from './tt/folder-save.js';
 import {LegacyCodec} from './legacy-codec.js';
+import {separateOldSymbols} from './legacy-symbols.js';
+import {reviewReturnedMacros} from './returned-macros.js';
 import {Unlocks} from './unlocks.js';
 import {experiment,extensionalityTools} from './tools-for.mjs';
 import {account,buyHintStep,buyToll,canEnter,collectReward,recognizeLegacyAccess,allTolls,tollsFor} from '../course/economy.mjs';
@@ -60,18 +71,28 @@ async function purchaseExtra({id,step}){
     const copy=structuredClone(doc.global);
     const paid=transact(copy,creativeSession,rewards,tasks,wallet=>buyExtra(wallet,state,rewards,tasks,id,step),true);
     if(offer&&!offer.poly)await activateKit(offer.domain);
+    const shortcut=paid&&lessonShortcuts.find(o=>o.id===id);
+    if(shortcut){
+        // Stage the entire batch, including new symbols, before committing payment.
+        // A conflicting personal definition must leave both ledgers unchanged.
+        const grant=grantAfter(shortcut.lesson);
+        try{issueCourseRules([grant])}
+        catch(error){throw Error('没有扣款。'+(error.message??error))}
+    }
     if(paid){
         doc.global=copy;unlock.rewards=copy[0];
+        if(shortcut)editor.refresh();
     }
     // buyToll also succeeds without charging when the native entrance
     // has already been paid. Record the pickup in either case.
     if(id==='kitN'&&!creativeSession)grantAll(['kit+*']);
+    if(paid&&step===undefined)syncCourseRules();
     changed();return status();
 }
 async function polynomial({domain,equation}){
     plainWorkspace();
     const state=extras();
-    if(!options.enabled||!state.owned.includes('poly'+domain))throw Error('请先开启选修课与数系工具，并取得对应数系的化简器。');
+    if(!options.enabled||!state.owned.includes('poly'+domain))throw Error('请先开启「选修课与辅助工具」，并取得对应数系的化简器。');
     if(typeof equation!=='string'||!equation.trim())throw Error('请输入要证明的等式。');
     const start=performance.now();
     if(!algebra?.kits[domain])await activateKit(domain);
@@ -96,7 +117,7 @@ function connectPolynomialCommand(gui,sheets){
         if(e.key!=='Enter'||e.shiftKey||e.isComposing||cmd.cmdBuffer.length||
             !/^poly\s/.test(text)||text.includes('\n'))return ordinary(e);
         e.preventDefault?.();
-        if(!options.enabled){gui.hintText.textContent='poly 已停用。请在「存档与设置」中开启「选修课与数系工具」。';return}
+        if(!options.enabled){gui.hintText.textContent='poly 已停用。请在「存档与设置」中开启「选修课与辅助工具」。';return}
         const match=/^poly\s+([NZQR])\s+(.+)$/.exec(text);
         if(!match){gui.hintText.textContent='单独输入一条等式，如 poly N (a+b)*c=a*c+b*c';return}
         const sheet=sheets.sheets[sheets.current];
@@ -106,7 +127,7 @@ function connectPolynomialCommand(gui,sheets){
             try{
                 if(gui!==fs)return;
                 const {record,ms,status}=await polynomial({domain:match[1],equation:match[2]});
-                emit('polynomial',{status});
+                emit('polynomial',{status,domain:record.domain});
                 if(sheet!==sheets.sheets[sheets.current]||input.value.trim()!==text||cmd.cmdBuffer.length)return;
                 input.value='';
                 if(cmd.runProofLine('d '+record.name)){
@@ -122,9 +143,22 @@ function connectPolynomialCommand(gui,sheets){
 async function toggle({enabled}){
     if(typeof enabled!=='boolean')throw Error('未知设置。');
     if(enabled&&!zone&&!creativeSession&&!algebra?.kits?.N&&extras().owned.includes('kitN'))await activateKit('N');
+    if(enabled&&!fs.optionalEnabled&&!fs.parkedAssist){
+        const input=fs.actionInput,prior=input.value;
+        const text=explicitMacroCalls(fs);
+        if(text!==prior){
+            input.value=text;
+            if(fs.cmd.batchRemainder===prior)fs.cmd.batchRemainder=text;
+        }
+    }
     options={enabled};
+    fs.optionalEnabled=enabled;
+    setExpressionHighlight(enabled);
+    fs.refreshForwardInput();
+    fs.proofInspector?.refresh();
+    if(enabled)syncCourseRules();
     const outgoing=!enabled&&selected?.option?draft():null;
-    if(outgoing)selected=null;
+    if(outgoing){selected=null;showTarget()}
     showLessonDefinitions();
     changed();return {...status(),outgoing};
 }
@@ -132,7 +166,7 @@ async function prepareExtras(normal){
     if(!normal?.global)return;
     restoreHistory(normal.hsTable,normal.global[0],tasks,rewards);
     if(normal.hsTable?.algebra)
-        await prepareAlgebra(normal,ledger(normal.global,{},creativeSession,rewards,tasks));
+        return prepareAlgebra(normal,ledger(normal.global,{},creativeSession,rewards,tasks));
 }
 const toolCards=[...metatheorems,...mathReference,...fsReference,...extraReference,...strategyReference];
 function missingToolsMessage(ids){
@@ -180,6 +214,7 @@ function setRowLimit(ms){
 window.addEventListener('guided-edit-timeout',()=>emit('editTimeout'));
 let cheating=false;
 let doc,fs,tt,unlock,favorites,proofTable,editor,selected=null,layer='fs',silent=false;
+let courseGrants=new Set(),courseWarnings={};
 let baseState=null,zone='',labs={},route='I',notebookReplay,rowObserver,renderedTypes=false,notifyTimer;
 function emit(action,data={}){
     if(parent!==window)parent.postMessage({source:'guided-engine',action,...data},location.origin);
@@ -188,7 +223,8 @@ function changed(){
     if(silent)return;
     proofTable?.refreshActions();
     clearTimeout(notifyTimer);
-    notifyTimer=setTimeout(()=>emit('changed'),0);
+    notifyTimer=setTimeout(()=>emit('changed',options.enabled&&!zone&&courseGrants.size?
+        {shelf:{batches:courseBatches(fs),projections:fs.deductions.includes('.X')}}:{}),0);
 }
 function getRaw(){
     const ttDraft=tt.mode?.[0]?.theorem ? {
@@ -202,6 +238,7 @@ function getRaw(){
     if(hsTable&&creativeSession&&!zone.startsWith('extensionality'))hsTable.creativeLibrary=2;
     if(hsTable && !zone){
         if(algebra)hsTable.algebra=algebra;
+        if(courseGrants.size)hsTable.courseGrants=[...courseGrants];
         const packs=theoremPacks.filter(pack=>unlock.hasReward(pack.id)).map(pack=>pack.id);
         for(const id of numberRulePacks)if(unlock.hasReward(id))packs.push(id);
         if(packs.length)hsTable.reconciledPacks=packs;
@@ -224,6 +261,12 @@ function proofDrafts(){
 window.addEventListener('guided-exit-snapshot',event=>{
     if(!silent&&doc)event.detail.state=structuredClone(completionBaseline??snapshot());
 });
+// A browser can reload just the workbench while the book stays open.
+// Let the book capture this editor synchronously, before its replacement
+// can announce a fresh default shelf. A cached frame keeps its editor.
+window.addEventListener('pagehide',event=>{
+    if(!event.persisted)window.frameElement?.dispatchEvent(new CustomEvent('guided-engine-closing'));
+});
 const nativeMode=()=>baseState?.mode??doc.mode;
 // Creative access follows the notebook, independent of the opt-in
 // walkthrough button. Never issue survival receipts just to open tools.
@@ -237,7 +280,8 @@ function status(){
     const owned=creativeSession?creativeTools:[...new Set(entries.map(id=>rewards.get(id)?.name).filter(Boolean))];
     const permitted=zone.startsWith('extensionality')?extensionalityTools(route):null;
     return {
-        mode:nativeMode(),cheat:cheating,optional:{...extras(),library:algebra},retryBudget:Core.timeout,
+        mode:nativeMode(),cheat:cheating,optional:{...extras(),library:algebra,inLab:!!zone,
+            batches:options.enabled&&!zone?courseBatches(fs):[],projections:fs.deductions.includes('.X'),courseWarnings},retryBudget:Core.timeout,
         achievements:earnedAchievements(entries),
         passed:[...new Set(entries.map(id=>tasks.get(id)?.id).filter(Boolean))],
         verified:[...verified],
@@ -282,61 +326,7 @@ function decodeExact(code){
         }catch{}
     }
 }
-// Legacy saves made inside a wrong-axiom room may still contain its proof
-// library. Preserve that notebook in the matching experiment and remove the
-// transitive dependencies of its temporary axioms from the ordinary context.
-function isolateLegacy(state,keepWrong=''){
-    const arr=JSON.parse(state.fs);
-    if(arr.length===5)arr.splice(2,0,[],[]);
-    const [, , , , macros,order,props]=arr;
-    const bad=new Set(['apn5x','asepx'].filter(k=>k!==keepWrong&&k in macros));
-    if(!bad.size)return state;
-    if(!keepWrong)for(const key of bad){const room=key==='apn5x'?'apn5':'asep';labs[room]={...isolateLegacy(structuredClone(state),key),nativeRoom:room};}
-    const names=new Map();
-    function tainted(name){
-        if(bad.has(name))return true;
-        if(!names.has(name)){
-            const atoms=[];
-            try{fs.formalSystem.getAtomDeductionTokens(name,atoms);}catch{}
-            names.set(name,atoms);
-        }
-        return names.get(name).some(atom=>bad.has(atom));
-    }
-    let before;
-    do{
-        before=bad.size;
-        for(const [id,value] of Object.entries(macros)){
-            if(value[2]?.some(step=>tainted(step[0])))bad.add(id);
-        }
-    }while(bad.size!==before);
-    for(const key of bad)delete macros[key];
-    const keep=order.map(name=>name.startsWith('< f >')||!tainted(name));
-    arr[5]=order.flatMap((name,index)=>{
-        if(!keep[index])return [];
-        if(!name.startsWith('< f >'))return [name];
-        const bits=name.split('::'), oldCount=Number(bits[1]);
-        bits[1]=String(keep.slice(index+1,index+1+oldCount).filter(Boolean).length);
-        return [bits.join('::')];
-    });
-    function ordinaryRows(rows){
-        const remap=new Map(),safe=[];
-        for(const [index,row] of (rows||[]).entries()){
-            let step=row[1];
-            if(step){
-                const deps=step[1].map(i=>i<0?index+i:i);
-                if(tainted(step[0])||deps.some(i=>!remap.has(i)))continue;
-                step=[step[0],deps.map(i=>remap.get(i)),step[2]];
-            }
-            remap.set(index,safe.length);safe.push([row[0],step]);
-        }
-        return safe;
-    }
-    arr[6]=ordinaryRows(props);
-    const hsTable=structuredClone(state.hsTable);
-    for(const sheet of hsTable?.classic?.sheets||[])sheet.rows=ordinaryRows(sheet.rows);
-    return {...state,hsTable,fs:JSON.stringify(arr),...(!keepWrong?{nativeLab:bad.has('apn5x')?'apn5':'asep'}:{})};
-}
-function encode(withDetails=false){
+async function encode(withDetails=false){
     const live=getRaw(),normal=baseState??live;
     const records=zone?{...labs,[zone]:live}:labs;
     // A direct re-export of an imported room should reopen it in the map.
@@ -345,6 +335,17 @@ function encode(withDetails=false){
     const primary=wrongRoom(zone)?zone:reopen?live.nativeLab:'';
     const {current,table,system}=packWorkspaces(normal,records,primary);
     const report=nativeAlgebra(table,system);
+    const setIssues=[];
+    // Use the active shelf only for the worksheet it belongs to. Never
+    // change a parked proof or the original rows saved with the textbook.
+    if(current===live&&table.classic&&system[6].length){
+        const rows=nativeSetRows(fs,system[6],setIssues);
+        if(rows!==system[6]){
+            table.classic.setSubstitution=true;
+            system[6]=rows;
+        }
+    }
+    if(withDetails&&current===live)setIssues.push(...setMacroWarnings(fs.formalSystem,system[4]));
     keepHistory(table,live.global[0],tasks,rewards);
     const legacy=[legacyAchievementEntries(live.global[0]),...live.global.slice(1)];
     let hy=current.hy;
@@ -356,6 +357,7 @@ function encode(withDetails=false){
         }
         if(current.nativeRoom!==primary)hy=rewards.get(id).hash+':1.000,0.000,0.000,0.000:';
     }
+    await rememberNativeProofs(table,system);
     const global=writeTypeFolders(writeSavedTable(legacy,table),current.ttFolders,current.tt);
     // The native codec splits before parsing JSON and expands backtick
     // tokens without checking whether they came from the player's text.
@@ -363,7 +365,9 @@ function encode(withDetails=false){
     const text=new LegacyCodec(nativeMode()).serializeStr([escapeJson(JSON.stringify(global)),hy,
         escapeJson(fsText),escapeJson(current.tt),...(normal.extra||[])].join(delimiter));
     const note=(table.algebra?.parked?'当前表使用了导学版实数定义。原版会打开一张空表。':
-        '已将当前表的 '+system[6].length+' 行写入原版证明区。其他推理表随存档保留。')+report;
+        '已将当前表的 '+system[6].length+' 行写入原版证明区。其他推理表随存档保留。')+report+
+        (setIssues.length?'导学版的 '+setIssues.slice(0,3).join('、')+(setIssues.length>3?' 等':'')+
+            ' 已按原结论写入，可以在原版继续引用。原版 1.0 重算集合代换时可能漏换同名变量或报错，展开相关宏（inln）还可能丢失后续行。请在导学版重算或展开。':'');
     return withDetails?{text,note}:text;
 }
 function markPending(start=0){
@@ -425,6 +429,7 @@ async function prepareSheetReader(records){
     }))return;
     ({sheetReader}=await import('./hs/restore-sheets.js'));
 }
+let detachDeskLayout;
 function boot(raw){
     validate(raw);notebookReplay?.stop();rowObserver?.disconnect();clearTimeout(notifyTimer);
     silent=true;
@@ -436,12 +441,17 @@ function boot(raw){
         if(nativeMode()==='survival')recoverAchievements(doc.global,tasks,rewards);
         selected=task(raw.id)??null;
         algebra=zone?null:raw.hsTable?.algebra??null;
+        courseGrants=new Set(!zone&&raw.fs?raw.hsTable?.courseGrants:[]);
+        courseWarnings={};
         editor?.dispose();proofTable=null;editor=null;
+        detachDeskLayout?.();
         tt?.disposePresentation();
         byId('panel').replaceWith(layout.cloneNode(true));
         const creative=creativeSession&&!zone.startsWith('extensionality');
         Assist.disableDestructEq=Assist.disableDestructConds=Assist.disableMultipleApply=true;
         fs=createClassicGUI(creative);
+        fs.optionalEnabled=options.enabled;
+        setExpressionHighlight(options.enabled);
         tt=new TTGui(creative,true);
         tt.checkBudgetForRow=text=>slowWorkedRows.has(text.trim())&&hasWorkedProof()?300000:
             completion&&cheating?10000:0;
@@ -449,7 +459,7 @@ function boot(raw){
         Core.timeout=rowLimits.has(limit)?limit:defaultTimeout;
         tt.invalidateAfter=input=>markPending(tt.getInhabitatArray().indexOf(input));
         favorites=new Set(raw.favorites||[]);
-        unlock=new Unlocks();
+        unlock=new Unlocks(()=>initFormalSystem(false).fs.deductions);
         Object.assign(unlock,{fsGui:fs,ttGui:tt,rewards:doc.global[0],rewardTiles:rewards});
         const permitted=zone.startsWith('extensionality')?extensionalityTools(route):null;
         for(const id of doc.global[0]){
@@ -466,13 +476,8 @@ function boot(raw){
         if(raw.fs){
             const earnedMeta=[...fs.metarules];
             new FsSave(creative).deserialize(fs,raw.fs);
-            // A native or older creative shelf can predate new definitions.
-            // Reconcile once so later edits, including removals, stay intact.
-            if(creative&&raw.hsTable?.creativeLibrary!==2){
-                const existing=new Set(fs.deductions);
-                if(!raw.hsTable?.creativeLibrary)installBuiltinRules();
-                fs.deductions=upgradeCreativeShelf(fs.deductions,existing);
-            }
+            const version=raw.hsTable?.creativeLibrary;
+            if(creative&&version!==2)fs.deductions=upgradeCreativeShelf(fs.deductions,version,JSON.parse(raw.fs));
             for(const rule of earnedMeta)if(!fs.metarules.includes(rule))fs.metarules.push(rule);
         }
         // Restore a collected pack even when an old notebook omitted some of
@@ -540,22 +545,97 @@ function boot(raw){
         rowObserver.observe(tt.inhabitList,{childList:true});
         markPending();
         setLayer(raw.layer);
-        editor=attachClassicEditor(fs,{favorites,ruleComments:raw.hsTable?.ruleComments,fsData:raw.fs,creative,changed,proofDrafts,
+        const sheetData=restoreNativeNames(fs,raw.hsTable);
+        editor=attachClassicEditor(fs,{favorites,ruleComments:sheetData?.ruleComments,fsData:raw.fs,creative,changed,proofDrafts,
             inactiveSheets:()=>proofTable.sheets.filter((_,i)=>i!==proofTable.current),onRuleUsed:()=>{
                 if(narrowWorkbench.matches){byId('panel-1').classList.remove('mobile-reference');refreshReferenceButtons();}
             }});
-        proofTable=new ClassicSheets(fs,raw.hsTable,changed,sheetReader);
+        proofTable=new ClassicSheets(fs,sheetData,changed,sheetReader);
+        syncCourseRules();
+        attachForwardInput(fs,()=>reasoningAccess(id=>
+            (!permitted||permitted.has(id))&&(creativeSession||unlock.hasReward(id))));
         connectPolynomialCommand(fs,proofTable);
+        detachDeskLayout=attachDeskLayout();
         if(!raw.hsTable?.classic && raw.commandText)fs.actionInput.value=[...(raw.command||[]),raw.commandText].join(' ');
         proofTable.refreshActions();
         refreshReferenceButtons();
-        if(selected)showTarget(selected);
+        showTarget();
     }finally{silent=false;}
+}
+// Reconcile the ordinary notebook once per newly earned group, like the
+// original packs. The saved keys prevent a later reload from undoing a
+// deliberate removal. Only current mathematical access can grant rules.
+function issuedBatches(){
+    return new Set([...symmetryGrants.values()].filter(g=>courseGrants.has(g.key)).flatMap(grantedSetup));
+}
+function issueCourseRules(grants,newChapter=!courseGrants.size,issued=issuedBatches()){
+    const fsSetup=[...new Set(grants.flatMap(grantedSetup))];
+    addCourseRules({fsSetup},fs,{creative:creativeSession,newChapter,issued});
+    for(const {key} of grants){
+        courseGrants.add(key);
+        delete courseWarnings[key];
+    }
+}
+function syncCourseRules(){
+    if(!options.enabled||zone)return;
+    const state=extras();
+    // If a conflict forces a batch-by-batch retry, it is still the same
+    // first installation. Create the remaining sections in that pass.
+    const newChapter=!courseGrants.size;
+    const pending=[...symmetryGrants.values()].filter(g=>
+        !courseGrants.has(g.key)&&!missing(g.exercise,state).length);
+    const before=fs.deductions.length;
+    if(pending.length){
+        const issued=issuedBatches();
+        const issue=grants=>issueCourseRules(grants,newChapter,issued);
+        // Stage the full batch first. A conflict with a personal definition
+        // must not overwrite it, block the save or prevent unrelated grants.
+        try{issue(pending)}
+        catch{
+            for(const grant of pending){
+                try{issue([grant])}
+                catch(error){courseWarnings[grant.key]=String(error.message??error)}
+            }
+        }
+    }
+    if(!creativeSession&&!courseGrants.has('projections')&&!missing(electiveById.get('opt.symmetry.ext'),state).length){
+        restoreProductLemmas(new Set(state.lines));
+        if(fs.deductions.includes('.X'))courseGrants.add('projections');
+    }
+    if(before!==fs.deductions.length){editor.refresh();changed()}
+}
+function installCourseRules(fsSetup,projections=false){
+    const result=addCourseRules({fsSetup},fs,{creative:creativeSession});
+    for(const {key} of symmetryGrants.values())if(fsSetup.includes(key)){
+        courseGrants.add(key);
+        delete courseWarnings[key];
+    }
+    // If the player removed .X or its prerequisite definitions, only
+    // an explicit reclaim may put those entries back on the shelf.
+    if(projections&&!fs.deductions.includes('.X')){
+        const before=fs.deductions.length;
+        if(creativeSession)unlock.addRule('.X');
+        else{
+            for(const name of ['dX','d()pr'])if(unlock.hasReward(name))unlock.addRule(name);
+            restoreProductLemmas(new Set(extras().lines));
+        }
+        result.added+=fs.deductions.length-before;
+    }
+    if(result.added){editor.refresh();changed()}
+    return result;
+}
+function claimCourseRules(key){
+    if(zone)throw Error('请先离开公理实验，回到普通工作区再加入推理规则。');
+    const grant=symmetryGrants.get(key);
+    if(!grant)throw Error('没有这组推理规则。');
+    requireAccess(grant.exercise);
+    return installCourseRules(grantedSetup(grant));
 }
 function addLessonDefinitions(id){
     const q=electiveById.get(id);
-    if(!q?.setup?.length||selected?.id!==id||zone)throw Error('请先选择这道选修题。');
+    if(!(q?.setup?.length||q?.fsSetup?.length)||selected?.id!==id||zone)throw Error('请先选择这道选修题。');
     requireAccess(q);
+    if(q.fsSetup)return installCourseRules(q.fsSetup,q.id==='opt.symmetry.ext');
     if(tt.editingRow)throw Error('请先结束正在编辑的公式。');
     const inputs=tt.getInhabitatArray();
     return insertRows(inputs,inputs.map(e=>e.value.trim()),q.setup);
@@ -566,12 +646,14 @@ function showLessonDefinitions(){
     if(tt.ruleShelf.lesson===q)return;
     tt.ruleShelf.setLesson(q,q?lessonDefinitions(q):[],ast=>tt.ast2HTML('',ast),()=>addLessonDefinitions(q.id));
 }
-function showTarget(q){
-    if(q.kind==='p'||q.kind==='d'){
-        if(doc.mode==='creative'||unlock.hasReward('copygateD'))fs.showWaitingAst(fs.cmd.astparser.parse(q.target));
-        return;
-    }
-    if(q.kind==='t'&&(tt.unlockedTactics?.has('intro')||doc.mode==='creative')){
+function showTarget(){
+    // Both layers share the book's current question. Drop stale copy
+    // buttons without touching a running tactic or either notebook.
+    const q=selected?.option&&!options.enabled?null:selected;
+    if((q?.kind==='p'||q?.kind==='d')&&(doc.mode==='creative'||unlock.hasReward('copygateD'))){
+        fs.showWaitingAst(fs.cmd.astparser.parse(q.target));
+    }else byId('copygateD').replaceChildren();
+    if(q?.kind==='t'&&(tt.unlockedTactics?.has('intro')||doc.mode==='creative')){
         tt.setLastGateTarget(q.target,q.checkTarget??q.target);
     }else byId('copygate').replaceChildren();
 }
@@ -622,6 +704,7 @@ function closeExperiment(){
         const name=rewards.get(id)?.name;
         if(allowedTool(name)&&!previous.has(name))unlock.grant(name);
     }
+    syncCourseRules();
 }
 function setExperiment(q,nextRoute){
     const name=experiment(q);
@@ -652,17 +735,19 @@ function requireAccess(q){
 }
 function select(q,preview=false){
     if(!q)throw new Error('题目不存在');
-    if(q.option&&!options.enabled)throw Error('请先在「存档与设置」中开启「选修课与数系工具」。');
-    const active=experiment(q);
-    if(!preview){
+    if(q.option&&!options.enabled)throw Error('请先在「存档与设置」中开启「选修课与辅助工具」。');
+    if(preview){
+        // A preview never opens a lab. Keep a restored experiment only
+        // while its own exercise is on screen, with its warning visible.
+        if(zone&&experiment(q)!==zone.split(':')[0])closeExperiment();
+    }else{
         requireAccess(q);
-        if(zone && (!active || !zone.startsWith(active)))closeExperiment();
         setExperiment(q,route);
     }
     selected=q;
     showExperiment(q);
     setLayer(q.kind==='t'||q.kind==='t:='?'tt':'fs');
-    showTarget(q);
+    showTarget();
     changed();
     return {...status(),layer};
 }
@@ -691,6 +776,12 @@ function recheckLibrary(){
     for(const q of completed){
         if((q.kind==='d'||q.kind==='p')&&!experiment(q)&&proofTable.check(q))verified.add(q.id);
     }
+    for(const id of extras().passed){
+        const q=electiveById.get(id);
+        if(!q?.fsSetup)continue;
+        // A missing definition does not erase historical credit.
+        try{if(checkCourseProof(q,proofTable))verified.add(id)}catch{}
+    }
 }
 function collectProofUnlock(q){
     if(creativeSession)return [];
@@ -699,6 +790,7 @@ function collectProofUnlock(q){
     const passedLines=new Set([...passed].map(id=>tasks.get(id).sourceLine));
     const newTools=grantAll([...unlocksAfter(q,passedLines,flag=>flag&&unlock.hasReward(flag.id)),...mathematicalRewardsAfter(q,passed)]);
     restoreProductLemmas(passedLines);
+    syncCourseRules();
     return newTools;
 }
 function appendWorkedProof(q){
@@ -800,7 +892,14 @@ async function check(q,explain=false){
     if(experiment(q)!==zone.split(':')[0])throw new Error('请先从题卡进入本题专用的公理环境');
     let valid=false;
     if(q.kind==='p'||q.kind==='d'){
-        valid=proofTable.check(q);
+        try{
+            valid=q.fsSetup?checkCourseProof(q,proofTable):proofTable.check(q);
+        }catch(error){
+            if(!explain||!q.fsSetup)throw error;
+            return {passed:false,reason:String(error.message??error)};
+        }finally{
+            if(!valid)verified.delete(q.id);
+        }
     }else{
         renderTypes();
         if(tt.editingRow?.isConnected)throw new Error('请先应用或取消正在展开编辑的公式，再提交证明。');
@@ -819,7 +918,7 @@ async function check(q,explain=false){
     }
     if(valid){
         verified.add(q.id);
-        if(q.option){credit(doc.global,q,creativeSession);changed();return true;}
+        if(q.option){credit(doc.global,q,creativeSession);syncCourseRules();changed();return true;}
         if(!doc.global[0].includes(q.name??q.id)&&!doc.global[0].includes(q.hash)){
             doc.global[0].push(q.name??q.id);
             if(!creativeSession)doc.global[3]++;
@@ -941,6 +1040,11 @@ async function complete(q,title){
         // are installed on first use. Include that operation in the same
         // rollback as recording the proof, including any renamed rules.
         const kit=q.option==='algebra' && offers.find(o=>!o.poly&&q.requires.includes(o.id));
+        if(q.fsSetup){
+            previous=completionBaseline=structuredClone(snapshot());
+            addLessonDefinitions(q.id);
+            if(signal.aborted)throw Error('已取消。');
+        }
         if(kit&&!algebra?.kits?.[kit.domain]){
             previous=completionBaseline=structuredClone(snapshot());
             await activateKit(kit.domain);
@@ -956,7 +1060,7 @@ async function complete(q,title){
             previous.current.global=structuredClone(previous.current.global);
         }
         report('正在将证明写入工作区…');
-        const added=formal?await installSheets(result,title,fs,proofTable,editor,signal):
+        const added=formal?await installSheets(result,title,fs,proofTable,editor,signal,q.fsSetup):
             await installRows(result,tt,notebookReplay,signal,report);
         if(signal.aborted)throw Error('已取消。');
         const verdict=await check(q,true);
@@ -985,6 +1089,7 @@ async function handle(message){
             setLayer('fs');proofTable.fillLine('d '+name);return true;
         }
         case 'setupLesson':return addLessonDefinitions(message.id);
+        case 'claimCourseRules':return claimCourseRules(message.key);
         case 'showDefinition':{
             if(!selected?.kind.startsWith('t')||message.id!==selected.id||zone) return false;
             requireAccess(selected);
@@ -1036,6 +1141,7 @@ async function handle(message){
                 throw error;
             }
             const newTools=nativeMode()==='creative'?[]:grantAll(gate.grants);
+            syncCourseRules();
             changed();return {...status(),newTools};
         }
         case 'layer':setLayer(message.layer);changed();return layer;
@@ -1048,32 +1154,37 @@ async function handle(message){
         case 'import':{
             const state=decodeWorkspace(message.code,decode);
             assertMode(state.mode);
+            await readNativeRenames(state);
             restoreHistory(state.hsTable,state.global[0],tasks,rewards);
             const saved=unpackWorkspaces(state,blank);
-            await prepareExtras(saved.normal);
+            // Reunite the native proof with any macros and active rows
+            // parked for real-number compatibility before resolving names.
+            const returned=await prepareExtras(saved.normal);
+            const migration=separateOldSymbols([['',saved.normal],...Object.entries(saved.labs)]);
+            migration.renamedMacros=returned?.renamed;
+            migration.isolatedMacros.push(...reviewReturnedMacros(saved.normal,returned,rewards));
+            separateLegacyLabs(saved);
             await prepareSheetReader([saved.normal,...Object.values(saved.labs||{})]);
             const restored=await replaceAtomically(()=>{
-                cheating=false;zone='';route='I';baseState=null;labs={};
-                const normal=saved.primary?saved.normal:isolateLegacy(saved.normal);
-                for(const [room,record] of Object.entries(saved.labs)){
-                    // A native save may have advanced since the old parallel
-                    // labTables/labSystems extension was written.
-                    labs[room]=labs[room]?{...labs[room],hsTable:record.hsTable}:record;
-                }
+                cheating=false;zone='';route='I';baseState=null;labs=saved.labs;
+                const normal=saved.normal;
                 validateWorkspace(normal,'',validate);
                 validateLabs(labs,validate);
                 boot(normal);
                 if(doc.nativeLab)doc.initialFs=new FsSave().serialize(fs);
             });
-            changed();return restored;
+            changed();return {...restored,...migration};
         }
         case 'restore':{
             const state=message.state;
             if(message.importing)state.options={...options};
             assertMode(savedMode(state));
             await prepareExtras(state.base??state.current);
+            const migration=separateOldSymbols([[state.zone||'',state.current],['',state.base],
+                ...Object.entries(state.labs??{})],message.drafts);
             await prepareSheetReader([state?.current,state?.base,...Object.values(state?.labs||{})]);
-            return replaceAtomically(()=>{restore(state);return status();});
+            const restored=await replaceAtomically(()=>restore(state));
+            return migration.symbolChanges.length?{...restored,...migration,convertedDrafts:message.drafts}:restored;
         }
         default:throw new Error('未知工作台操作');
     }
